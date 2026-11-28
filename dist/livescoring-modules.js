@@ -60,7 +60,7 @@ typeof window < "u" && Object.assign(window, {
   fmtTime: pe,
   tnDateTs: fe,
   normalizeTimestampMs: k,
-  isTodayTimestamp: be
+  isTodayTimestamp: he
 });
 function ce(e) {
   if (!e) return "—";
@@ -105,7 +105,7 @@ function k(e) {
   var a = Number(e);
   return (!isFinite(a) || a <= 0) && (a = typeof e == "string" ? Date.parse(e) : 0), a > 0 && a < 1e11 && (a *= 1e3), isFinite(a) && a > 0 ? a : 0;
 }
-function be(e, a) {
+function he(e, a) {
   var r = k(e);
   if (!r) return !1;
   var n = new Date(k(a || Date.now())), i = new Date(r);
@@ -147,7 +147,7 @@ function C(e, a) {
     active: !s && (i !== null || o !== null)
   };
 }
-function he(e, a) {
+function be(e, a) {
   return !a || !a.active ? e.slice() : e.filter(function(r) {
     var n = U(r && r[1]);
     return !(!n || a.from !== null && n < a.from || a.to !== null && n > a.to);
@@ -250,7 +250,7 @@ function ge() {
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: he, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: be, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
 function j(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
@@ -265,7 +265,7 @@ function we(e, a) {
   e && (e.innerHTML = a == null ? "" : String(a));
 }
 typeof window < "u" && Object.assign(window, { esc: j, html: ve, setSafeHtml: we });
-var H = 3e3;
+var L = 3e3;
 function z() {
   if (typeof document > "u" || !document.body) return null;
   var e = document.getElementById("toast-root");
@@ -276,7 +276,7 @@ function K(e) {
 }
 function M(e, a, r) {
   a = a || "success", r = r || {};
-  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : H;
+  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : L;
   try {
     if (typeof document > "u" || !document.body) return null;
     var i = z();
@@ -291,7 +291,7 @@ function M(e, a, r) {
       }
     var s = document.createElement("div");
     s.className = "toast t-" + a + (r.clubNotification ? " t-club" : ""), s.setAttribute("role", "status");
-    var f = r.html ? e == null ? "" : String(e) : W(e);
+    var f = r.html ? e == null ? "" : String(e) : Q(e);
     s.innerHTML = '<span class="toast-ico">' + K(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + n + 'ms"></span></span>';
     var c = !1, u = function(_) {
       if (!c) {
@@ -336,7 +336,7 @@ function Se(e, a) {
   a = a || {};
   var r = (e || []).slice();
   if (r.length) {
-    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = H + n;
+    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = L + n;
     r.forEach(function(o, s) {
       setTimeout(function() {
         typeof o == "string" ? M(o, a.type || "warn", a.toastOpts || {}) : M(o.msg || o.html || "", o.type || a.type || "warn", o.opts || a.toastOpts || {});
@@ -344,7 +344,7 @@ function Se(e, a) {
     });
   }
 }
-function Q(e) {
+function W(e) {
   try {
     return localStorage.getItem(e) === "1";
   } catch {
@@ -354,7 +354,7 @@ function Q(e) {
 function ke(e) {
   if (navigator.vibrate) {
     var a = e ?? 50;
-    Q("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, n) {
+    W("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, n) {
       return n % 2 === 0 ? Math.min(650, Math.max(35, Math.round((parseInt(r) || 0) * 1.45))) : Math.min(260, Math.max(20, Math.round((parseInt(r) || 0) * 0.9)));
     }) : a = Math.min(650, Math.max(70, Math.round((parseInt(a) || 50) * 1.5))));
     try {
@@ -363,19 +363,19 @@ function ke(e) {
     }
   }
 }
-function W(e) {
+function Q(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: H, ensureToastRoot: z, toastIconFor: K, toast: M, toastSequence: Se, isPlayerModeEnabled: Q, vib: ke, escapeHtml: W });
-var b = function() {
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: z, toastIconFor: K, toast: M, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
+var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
   } catch {
     return "ru";
   }
-}(), h = {
+}(), b = {
   ru: {
     ui_bc997c1edb: "Управление клубом",
     ui_31e9780267: "Разделы админки",
@@ -1488,7 +1488,14 @@ var b = function() {
     pin_pos_image_title: "Схема грина для лунки",
     pin_pos_image_hint: "Загрузите картинку грина (скриншот из приложения, фото схемы): флажок будет нарисован прямо на ней по числам UP/SIDE/DEPTH. Передний край — снизу картинки.",
     pin_pos_image_pick: "Загрузить схему",
-    pin_pos_image_clear: "Убрать схему"
+    pin_pos_image_clear: "Убрать схему",
+    pin_pos_measure_side: "число и сторона",
+    pin_pos_side_aria: "Сторона: лево или право",
+    pin_pos_point_title: "Флажок прямо на схеме",
+    pin_pos_point_hint: "Нажмите на схему справа или перетащите флажок — точка сохранится вместе с лункой. Если заданы DEPTH и WIDTH, UP и SIDE пересчитаются по точке автоматически.",
+    pin_pos_point_clear: "Убрать точку",
+    pin_pos_preview_green_aria: "Схема грина: нажмите или перетащите флажок",
+    pin_pos_preview_drag: "Нажмите на схему или перетащите флажок"
   },
   en: {
     ui_bc997c1edb: "Club management",
@@ -2579,33 +2586,40 @@ Catalina = Natalia`,
     pin_pos_image_title: "Green layout for the hole",
     pin_pos_image_hint: "Upload a green image (an app screenshot, a photo of the layout): the flag is drawn on it using UP/SIDE/DEPTH. The front edge is at the bottom of the image.",
     pin_pos_image_pick: "Upload layout",
-    pin_pos_image_clear: "Remove layout"
+    pin_pos_image_clear: "Remove layout",
+    pin_pos_measure_side: "number and side",
+    pin_pos_side_aria: "Side: left or right",
+    pin_pos_point_title: "Flag right on the layout",
+    pin_pos_point_hint: "Tap the layout on the right or drag the flag — the point is saved with the hole. If DEPTH and WIDTH are set, UP and SIDE are recalculated from the point automatically.",
+    pin_pos_point_clear: "Remove the point",
+    pin_pos_preview_green_aria: "Green layout: tap or drag the flag",
+    pin_pos_preview_drag: "Tap the layout or drag the flag"
   }
 };
 (function() {
   var e = (/* @__PURE__ */ new Date()).getFullYear();
-  h.ru && (h.ru.footer_club = "© " + e + " Пестово"), h.en && (h.en.footer_club = "© " + e + " Pestovo");
+  b.ru && (b.ru.footer_club = "© " + e + " Пестово"), b.en && (b.en.footer_club = "© " + e + " Pestovo");
 })();
 function Y(e) {
-  var a = typeof b < "u" && b ? b : "ru";
+  var a = typeof h < "u" && h ? h : "ru";
   try {
-    if (h[a] && h[a][e] !== void 0)
-      return h[a][e];
-    if (h.ru && h.ru[e] !== void 0)
-      return h.ru[e];
+    if (b[a] && b[a][e] !== void 0)
+      return b[a][e];
+    if (b.ru && b.ru[e] !== void 0)
+      return b.ru[e];
   } catch (r) {
     console.warn("[silent]", r);
   }
   return e;
 }
 function Pe() {
-  b = b === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = b);
+  h = h === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = h);
   try {
-    localStorage.setItem("pestovo_lang", b);
+    localStorage.setItem("pestovo_lang", h);
   } catch {
   }
   try {
-    document.documentElement.setAttribute("lang", b);
+    document.documentElement.setAttribute("lang", h);
   } catch (i) {
     console.warn("[silent]", i);
   }
@@ -2622,7 +2636,7 @@ function Pe() {
   } catch (i) {
     console.warn("[silent]", i);
   }
-  if (typeof toast == "function" && toast(b === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
+  if (typeof toast == "function" && toast(h === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
     var n = document.getElementById("group-setup") || document.getElementById("setup");
     n && !n.classList.contains("hidden") && showGroupSetup();
   }
@@ -2630,26 +2644,26 @@ function Pe() {
 }
 function J() {
   typeof document > "u" || document.querySelectorAll(".lang-btn").forEach(function(e) {
-    e.innerHTML = b === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
+    e.innerHTML = h === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
   });
 }
 function x() {
   typeof document > "u" || (document.querySelectorAll("[data-i18n]").forEach(function(e) {
     var a = e.getAttribute("data-i18n");
-    a && h[b] && h[b][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = h[b][a] + " — " + Y("brand_name") : e.innerHTML = h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = b[h][a] + " — " + Y("brand_name") : e.innerHTML = b[h][a]);
   }), document.querySelectorAll("[data-i18n-placeholder]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-placeholder");
-    a && h[b] && h[b][a] !== void 0 && e.setAttribute("placeholder", h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && e.setAttribute("placeholder", b[h][a]);
   }), document.querySelectorAll("[data-i18n-title]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-title");
-    a && h[b] && h[b][a] !== void 0 && e.setAttribute("title", h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && e.setAttribute("title", b[h][a]);
   }), document.querySelectorAll("[data-i18n-aria-label]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-aria-label");
-    a && h[b] && h[b][a] !== void 0 && e.setAttribute("aria-label", h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && e.setAttribute("aria-label", b[h][a]);
   }), typeof refreshDateRangeFilters == "function" && refreshDateRangeFilters());
 }
 try {
-  document.documentElement && typeof document.documentElement.setAttribute == "function" && document.documentElement.setAttribute("lang", b);
+  document.documentElement && typeof document.documentElement.setAttribute == "function" && document.documentElement.setAttribute("lang", h);
 } catch (e) {
   console.warn("[silent]", e);
 }
@@ -2670,7 +2684,7 @@ function N() {
   }
 }
 N();
-typeof window < "u" && Object.assign(window, { currentLang: b, I18N: h, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
+typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
 function D(e, a, r, n, i) {
   var o = !!i, s = o ? escapeHtml : function(d) {
     return String(d);
@@ -2748,7 +2762,7 @@ function Te(e, a, r, n, i, o, s) {
     console.error("❌ Telegram Fetch Error (" + r + "):", l), toast("❌ Ошибка сети / Таймаут Telegram: " + d, "error");
   });
 }
-function L(e, a, r, n, i, o) {
+function H(e, a, r, n, i, o) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
   var s = D(r, n, i, o, !0), f = typeof AbortController < "u" ? new AbortController() : null, c = f ? setTimeout(function() {
     try {
@@ -2842,9 +2856,9 @@ function T(e, a, r, n, i) {
         "telegram:channel": !!(l.channelToken && l.channelId),
         vk: !!(m.token && m.peerId)
       }, p = [];
-      return g["telegram:group"] ? p.push(L(l.groupToken, l.groupId, e, a, r, n).then(function(y) {
+      return g["telegram:group"] ? p.push(H(l.groupToken, l.groupId, e, a, r, n).then(function(y) {
         d["telegram:group"] = y;
-      })) : d["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(L(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
+      })) : d["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(H(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
         d["telegram:channel"] = y;
       })) : d["telegram:channel"] = "not_configured", g.vk ? p.push($(m.token, m.peerId, e, a, r, n).then(function(y) {
         d.vk = y;
@@ -2874,30 +2888,30 @@ function X(e, a, r) {
     return console.warn("[alerts] delivery report not saved", o && o.message), n;
   });
 }
-typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: L, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: O, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
+typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: H, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: O, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
 export {
   ee as ADDR,
   Z as CLUB,
   re as COURSE_RATINGS,
   R as DATE_RANGE_PRESETS,
   w as HOLES,
-  h as I18N,
+  b as I18N,
   ae as TEES,
   te as TEE_ORDER,
   G as TIMINGS,
-  H as TOAST_DURATION_MS,
+  L as TOAST_DURATION_MS,
   xe as TOTAL_PAR,
   x as applyTranslations,
   D as buildOfficialCallText,
-  b as currentLang,
+  h as currentLang,
   V as dateInputToEndTs,
   B as dateInputToStartTs,
   I as datePresetRange,
   P as dateRangeFilters,
   z as ensureToastRoot,
   j as esc,
-  W as escapeHtml,
-  he as filterEntriesByDateRange,
+  Q as escapeHtml,
+  be as filterEntriesByDateRange,
   ce as fmtDate,
   _e as fmtScore,
   pe as fmtTime,
@@ -2911,8 +2925,8 @@ export {
   se as holeTiming,
   ve as html,
   me as initDateRangeFilter,
-  Q as isPlayerModeEnabled,
-  be as isTodayTimestamp,
+  W as isPlayerModeEnabled,
+  he as isTodayTimestamp,
   k as normalizeTimestampMs,
   T as pestovoDeliverOfficialCall,
   A as pestovoOfficialChannels,
@@ -2923,7 +2937,7 @@ export {
   le as scoreClass,
   Te as sendTelegramDirectAlert,
   Re as sendTelegramOfficialAlert,
-  L as sendTelegramSilentAlert,
+  H as sendTelegramSilentAlert,
   Ce as sendVKDirectAlert,
   Ae as sendVKOfficialAlert,
   $ as sendVKSilentAlert,

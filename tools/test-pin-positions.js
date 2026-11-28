@@ -444,8 +444,13 @@ function swipe(win, el, dx) {
     // Точка — то, что админ поставил пальцем; она главнее чисел, иначе
     // картинка и цифры противоречили бы друг другу.
     const green = doc.getElementById('pin-pos-preview-green');
-    check(!!green && green.getAttribute('data-act') === 'pinAdminDragStart',
-        'схема грина в превью принимает нажатие через data-act');
+    check(!!green && green.getAttribute('data-pd-act') === 'pinAdminDragStart',
+        'схема грина в превью принимает жест через data-pd-act (только pointerdown)');
+    // Общий data-act на pointerdown — двойное срабатывание: кнопки с data-act
+    // получали бы действие и на нажатии, и на клике (в админке это ломало
+    // «Отменить» в другой вкладке).
+    check(green.getAttribute('data-act') === null,
+        'на схеме нет общего data-act — иначе клик и нажатие сработают дважды');
     green.getBoundingClientRect = function () {
         return { left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100 };
     };

@@ -26,6 +26,9 @@
 //   data-prevent="1"     — preventDefault (вместо onclick="return false")
 //   data-ev="1"          — последним аргументом передать само событие
 //                          (было onclick="fn(event)")
+//   data-pd-act="имя"     — жест «нажал и веду» (только pointerdown):
+//                          обработчик получает событие с clientX/clientY и
+//                          вешает свои move/up; остальные data-* те же
 //   data-checked="1"     — последним аргументом передать checked (было
 //                          onchange="fn(this.checked)")
 //   data-then="имя"      — вызвать второе действие следом (было
@@ -130,6 +133,12 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     document.addEventListener('click', function (e) { pestovoHandleAction('click', e); });
     document.addEventListener('change', function (e) { pestovoHandleAction('change', e); });
     document.addEventListener('input', function (e) { pestovoHandleAction('input', e); });
+    // Нажатие пальцем/мышью — только для явного префикса pd-:
+    //   data-pd-act="fn" data-pd-ev="1"
+    // Общий data-act на pointerdown нельзя: кнопка с data-act получила бы
+    // действие дважды (pointerdown + click), и «Отменить» срабатывало бы
+    // два раза подряд. Жесты вроде перетаскивания флажка пишутся с pd-.
+    document.addEventListener('pointerdown', function (e) { pestovoHandleAction('pointerdown', e, 'pd-'); });
     // Клавиатура: атрибуты с префиксом kd- (onkeydown="fn(event, id)" →
     // data-kd-act="fn" data-kd-arg="id"), событие приходит первым аргументом.
     document.addEventListener('keydown', function (e) { pestovoHandleAction('keydown', e, 'kd-'); });

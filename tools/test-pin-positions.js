@@ -320,6 +320,9 @@ function swipe(win, el, dx) {
     function pestovoKey(key) { return key; }
     win.localStorage.clear();
     win.eval(read('js/pin-position.js'));
+    // ui-events.js — делегирование data-act: перетаскивание флажка на схеме
+    // приходит именно оттуда (pointerdown на #pin-pos-preview-green).
+    win.eval(read('js/ui-events.js'));
     win.eval(read('js/admin-pin-positions.js'));
 
     const doc = win.document;
@@ -409,10 +412,97 @@ function swipe(win, el, dx) {
         'без SIDE измерение не сохраняется (нужны все три числа)');
     check(doc.getElementById('pin-pos-measure-hint').textContent.indexOf('Нужны все три числа') !== -1,
         'подсказка говорит, какого числа не хватает');
+
+    // ── Сторона числом и буквой L/R (1.143.0) ─────────────────────────
+    // Админ набирает 3,5 и нажимает L — знак меняется сам. В базе по-прежнему
+    // одно число side: буква не должна становиться вторым полем, иначе
+    // старые записи и панель игрока разъедутся.
+    win.pinAdminSelectHole(12);
+    typeInto('pin-pos-up', '7');
+    typeInto('pin-pos-depth', '30');
+    typeInto('pin-pos-width', '24');
+    typeInto('pin-pos-side', '3,5');
+    check(doc.getElementById('pin-pos-side-r').getAttribute('aria-pressed') === 'true',
+        'положительное SIDE подсвечивает R');
+    win.pinAdminSetSideLetter('L');
+    check(doc.getElementById('pin-pos-side').value === '-3,5',
+        'нажатие L ставит минус в поле SIDE');
+    check(doc.getElementById('pin-pos-side-l').getAttribute('aria-pressed') === 'true',
+        'после L подсвечена буква L');
+    check(win.pinAdminPayload().holes[12].measure.side === -3.5,
+        'L попадает в сохраняемое число как минус');
+    check(!Object.prototype.hasOwnProperty.call(win.pinAdminPayload().holes[12], 'sideMode'),
+        'в базе нет второго поля стороны — только число side');
+    win.pinAdminSetSideLetter('R');
+    check(doc.getElementById('pin-pos-side').value === '3,5' &&
+        win.pinAdminPayload().holes[12].measure.side === 3.5,
+        'нажатие R убирает минус');
+    check(doc.getElementById('pin-pos-side-caption').textContent.indexOf('3,5 R') !== -1,
+        'подпись под SIDE читается как «3,5 R»');
+
+    // ── Флажок на схеме перетаскиванием (1.143.0) ─────────────────────
+    // Точка — то, что админ поставил пальцем; она главнее чисел, иначе
+    // картинка и цифры противоречили бы друг другу.
+    const green = doc.getElementById('pin-pos-preview-green');
+    check(!!green && green.getAttribute('data-pd-act') === 'pinAdminDragStart',
+        'схема грина в превью принимает жест через data-pd-act (только pointerdown)');
+    // Общий data-act на pointerdown — двойное срабатывание: кнопки с data-act
+    // получали бы действие и на нажатии, и на клике (в админке это ломало
+    // «Отменить» в другой вкладке).
+    check(green.getAttribute('data-act') === null,
+        'на схеме нет общего data-act — иначе клик и нажатие сработают дважды');
+    green.getBoundingClientRect = function () {
+        return { left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100 };
+    };
+    const pointer = function (type, x, y) {
+        const event = new win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+        event.pointerId = 1;
+        return event;
+    };
+    win.pinAdminSelectHole(13);
+    green.dispatchEvent(pointer('pointerdown', 120, 30));
+    const markerStyle = doc.getElementById('pin-pos-preview-marker').style;
+    check(markerStyle.left === '60%' && markerStyle.top === '30%',
+        'нажатие на схеме ставит флажок в точку нажатия: ' + markerStyle.left + '/' + markerStyle.top);
+    check(!!win.pinAdminDraftOrLoad().holes[13].point,
+        'точка запоминается в черновике лунки');
+    doc.dispatchEvent(pointer('pointermove', 40, 80));
+    doc.dispatchEvent(pointer('pointerup', 40, 80));
+    const dragged = win.pinAdminDraftOrLoad().holes[13].point;
+    check(dragged && Math.abs(dragged.x - 0.2) < 0.01 && Math.abs(dragged.y - 0.8) < 0.01,
+        'перетаскивание двигает флажок за пальцем: ' + JSON.stringify(dragged));
+    check(win.pinAdminPayload().holes[13].point &&
+        Math.abs(win.pinAdminPayload().holes[13].point.x - dragged.x) < 0.001,
+        'точка уходит в сохраняемое значение лунки');
+    check(doc.getElementById('pin-pos-preview-marker').classList.contains('is-exact'),
+        'поставленная вручную точка выделяется на превью');
+    check(doc.getElementById('pin-pos-point-clear').hidden === false,
+        'появляется кнопка «Убрать точку»');
+
+    // С DEPTH и WIDTH точка пересчитывает UP и SIDE — цифры не врут.
+    win.pinAdminSelectHole(14);
+    typeInto('pin-pos-depth', '30');
+    typeInto('pin-pos-width', '20');
+    win.pinAdminSetPoint({ x: 0.75, y: 0.5 }, true);
+    const synced = win.pinAdminDraftOrLoad().holes[14].measure;
+    check(synced && synced.up === 15 && synced.side === 5,
+        'UP и SIDE пересчитываются из точки по DEPTH и WIDTH: ' + JSON.stringify(synced));
+    check(doc.getElementById('pin-pos-up').value === '15' &&
+        doc.getElementById('pin-pos-side').value === '5',
+        'пересчитанные числа видны в полях');
+    win.pinAdminClearPoint();
+    check(win.pinAdminDraftOrLoad().holes[14].point === null,
+        '«Убрать точку» возвращает флажок к числам');
+    check(win.pinAdminPayload().holes[14].point === undefined,
+        'удалённая точка не уходит в базу');
     check(typeof saved.value.updatedAt === 'number' && saved.value.updatedAt > 0,
         'сохранение проставляет время обновления');
+    // Подтверждение сохранения: до наших правок текст был от первого
+    // сохранения, теперь проверяем именно последнее.
+    win.pinAdminSave();
+    await new Promise(resolve => setTimeout(resolve, 0));
     check(doc.getElementById('pin-pos-status').textContent.indexOf('сохранены') !== -1,
-        'администратор видит подтверждение сохранения');
+        'администратор видит подтверждение сохранения: ' + doc.getElementById('pin-pos-status').textContent);
     check(win.pestovoPinPositions().holes[7].zone === 'bl',
         'сохранённые позиции сразу видны на этом экране (живое применение)');
 
@@ -482,6 +572,11 @@ function swipe(win, el, dx) {
                 'положение описано словами: сколько метров вперёд');
             check(sheet.querySelector('.pin-sheet__words').textContent.indexOf('левее центральной линии') !== -1,
                 'SIDE со знаком минус читается как «левее центральной линии»');
+            check(sheet.querySelector('.pin-measure').textContent.indexOf('4,0 L') !== -1,
+                'SIDE в таблице чисел читается как «4,0 L», а не «-4.0»');
+            check(win.pinSideText(4.6) === '4,6 R' && win.pinSideText(-4.6) === '4,6 L' &&
+                win.pinSideText(0) === '0,0',
+                'сторона форматируется числом и буквой L/R');
 
             // Точка флажка: UP/DEPTH = 0.25 вглубь → y=0.75 на схеме (перед снизу),
             // SIDE −4 при WIDTH 24 → x = 0.5 − 4/24 = 0.333.
@@ -530,6 +625,48 @@ function swipe(win, el, dx) {
             check(green.querySelector('.pin-green__flag') !== null, 'флажок остаётся поверх картинки');
             check(green.querySelector('.pin-green__tee') === null,
                 'на картинке не рисуется эллипс-заглушка и подпись «ти»');
+
+            // Ручная точка админа главнее чисел: перетащенный на схеме флажок
+            // должен встать ровно туда, куда его поставили, даже если числа
+            // говорят другое.
+            win.pestovoPinPositionsApply({
+                enabled: true,
+                holes: { 8: {
+                    zone: 'mc',
+                    measure: { up: 6, side: 0, depth: 24, width: 20 },
+                    point: { x: 0.12, y: 0.88 },
+                    image: png
+                } }
+            });
+            win.pestovoPinPanelHole('scorer', 8);
+            const pinned = host.querySelector('.pin-green__flag');
+            check(Math.abs(parseFloat(pinned.style.left) - 12) < 0.6 &&
+                Math.abs(parseFloat(pinned.style.top) - 88) < 0.6,
+                'ручная точка со схемы ставит флажок игрока ровно туда же (12%/88%)');
+
+            // Точка работает и без чисел: картинка + точка — полноценная позиция.
+            win.pestovoPinPositionsApply({
+                enabled: true,
+                holes: { 9: { zone: 'mc', image: png, point: { x: 0.5, y: 0.25 } } }
+            });
+            win.pestovoPinPanelHole('scorer', 9);
+            const pointOnly = host.querySelector('.pin-green__flag');
+            check(Math.abs(parseFloat(pointOnly.style.top) - 25) < 0.6,
+                'точка без чисел тоже ставит флажок на схеме');
+            check(host.querySelector('.pin-measure') === null,
+                'без чисел таблица метров не показывается — только точка на схеме');
+
+            // Мусор в точке отбрасывается, а не превращается в флажок в углу.
+            const withJunkPoint = win.normalizePinPositions({
+                holes: { 10: { zone: 'mc', point: { x: 'abc', y: 50 } } }
+            });
+            check(!withJunkPoint.holes[10].point && !withJunkPoint.holes[10].measure,
+                'битая точка отбрасывается, а не превращается в флажок в углу');
+            const clamped = win.normalizePinPositions({
+                holes: { 11: { zone: 'mc', point: { x: 140, y: -20 } } }
+            });
+            check(clamped.holes[11].point.x === 1 && clamped.holes[11].point.y === 0,
+                'точка за пределами схемы зажимается в 0..1');
 
             // Мусор в числах не должен ломать панель.
             const dirty = win.normalizePinPositions({

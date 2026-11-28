@@ -7708,8 +7708,11 @@ body.sun-mode .pin-sheet__default{color:#4a4a4a;background:rgba(0,0,0,.05);borde
     border:1px solid rgba(201,168,76,.3);
 }
 .pin-green__img{
-    display:block;width:100%;height:auto;max-height:240px;
-    object-fit:contain;pointer-events:none;
+    /* height:auto без max-height: контейнер .pin-green__canvas должен точно
+       совпадать с картинкой, иначе проценты флажка разъедутся с тем, что
+       нарисовано. Панель прокручивается, поэтому высокую схему не режем. */
+    display:block;width:100%;height:auto;max-height:none;
+    pointer-events:none;
     -webkit-user-drag:none;user-select:none;
 }
 /* Линия переднего края по нижней кромке схемы: подсказывает, откуда
@@ -7740,18 +7743,25 @@ body.sun-mode .pin-sheet__default{color:#4a4a4a;background:rgba(0,0,0,.05);borde
     color:var(--white,#f3f8f4);
 }
 /* Числа грина: три колонки, читаются как таблица на поле. */
+/* SIDE пишется с буквой («3,5 L»), поэтому тексту нужно больше места: колонки
+   чуть шире, значение в одну строку, единица «м» — мелкой подписью рядом. */
 .pin-measure{
-    display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px;
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;
     margin:9px 0 0;padding:0;
 }
 .pin-measure__row{
     display:flex;flex-direction:column;gap:2px;min-width:0;
-    padding:7px 8px;border-radius:10px;
+    padding:7px;border-radius:10px;
     background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);
 }
-.pin-measure dt{font-size:9px;font-weight:900;letter-spacing:.1em;color:var(--gold,#d8b263);}
-.pin-measure dd{margin:0;font-size:15px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--white,#f3f8f4);}
-.pin-measure dd span{font-size:9.5px;font-weight:700;color:var(--muted,#a2b7a8);margin-left:2px;}
+.pin-measure dt{font-size:8.5px;font-weight:900;letter-spacing:.08em;color:var(--gold,#d8b263);}
+/* SIDE теперь пишется с буквой («3,5 L»), поэтому значение не переносим:
+   иначе единица «м» уезжает на вторую строку и таблица прыгает по высоте. */
+.pin-measure dd{
+    margin:0;font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;
+    font-variant-numeric:tabular-nums;color:var(--white,#f3f8f4);
+}
+.pin-measure dd span{font-size:9px;font-weight:700;color:var(--muted,#a2b7a8);margin-left:2px;}
 body.sun-mode .pin-measure__row{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.12);}
 body.sun-mode .pin-measure dt{color:#7a5d14;}
 body.sun-mode .pin-measure dd{color:#111;}
@@ -7984,17 +7994,72 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 .pin-preview__green.has-photo{
     border-radius:12px;background:#0b1a0e;border-color:rgba(201,168,76,.34);
 }
-.pin-preview__green.has-photo{aspect-ratio:auto;max-height:220px;}
+.pin-preview__green.has-photo{aspect-ratio:auto;max-height:none;}
+/* На загруженной схеме подпись «ти» и пунктирный круг — лишний шум: передний
+   край у настоящей картинки свой, а координаты флажка считаются от самой
+   картинки. */
+.pin-preview__green.has-photo .pin-preview__tee,
+.pin-preview__green.has-photo .pin-preview__ring{display:none;}
 .pin-preview__photo{
-    display:block;width:100%;height:auto;max-height:220px;
-    object-fit:contain;opacity:.92;border-radius:10px;
+    /* Как и в панели игрока: превью-схема — это ровно картинка, иначе точка,
+       поставленная пальцем, не совпадёт с местом на схеме. */
+    display:block;width:100%;height:auto;max-height:none;
+    opacity:.92;border-radius:10px;
+}
+
+/* SIDE = число + буква L/R (v1.143.0). Поле ввода и две крупные буквы в
+   одной рамке: админ набирает 3,5 и нажимает сторону — в поле появляется
+   «-3,5», а в базе остаётся одно число. Нажатие на букву не должно звать
+   клавиатуру, поэтому это отдельные кнопки, а не select. */
+.pin-pos-measure__field--side{grid-column:span 2;}
+.pin-pos-measure__side-top{display:flex;flex-direction:column;gap:3px;cursor:text;}
+.pin-pos-side-row{display:flex;align-items:stretch;gap:6px;margin-top:2px;}
+.pin-pos-side-row .form-input{flex:1 1 auto;min-width:0;}
+.pin-pos-side-letters{display:flex;gap:4px;flex:0 0 auto;}
+.pin-pos-side-letter{
+    min-width:42px;min-height:40px;padding:0 10px;border-radius:9px;cursor:pointer;
+    font-size:13px;font-weight:900;letter-spacing:.04em;
+    color:var(--muted,#a2b7a8);background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.14);
+    transition:background .15s ease,color .15s ease,border-color .15s ease;
+}
+.pin-pos-side-letter[aria-pressed="true"]{
+    color:#0b1a0e;background:#2ecc71;border-color:#2ecc71;
+    box-shadow:0 0 0 3px rgba(46,204,113,.18);
+}
+.pin-pos-side-letter:focus-visible{outline:2px solid var(--gold,#d8b263);outline-offset:2px;}
+.pin-pos-side-caption{
+    margin:5px 0 0;font-size:10px;line-height:1.35;color:var(--muted,#a2b7a8);
+}
+/* Схема грина как поле ввода: админ ставит флажок пальцем прямо на картинке.
+   touch-action:none обязателен, иначе на телефоне жест уйдёт в скролл и точка
+   не встанет. Курсор — прицел: видно, что по схеме можно попасть. */
+.pin-preview__green{cursor:crosshair;touch-action:none;}
+.pin-preview__green.is-dragging{cursor:grabbing;}
+.pin-preview__green.has-photo{max-height:none;}
+.pin-preview__green:focus-visible{outline:2px solid var(--gold,#d8b263);outline-offset:2px;}
+.pin-preview__marker.is-exact{box-shadow:0 0 0 5px rgba(46,204,113,.28),0 3px 12px rgba(0,0,0,.5);}
+.pin-preview__hint{
+    margin:6px 0 0;font-size:10px;line-height:1.35;text-align:center;
+    color:var(--muted,#a2b7a8);
+}
+.pin-pos-point-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 12px;}
+.pin-pos-point-hint{
+    flex:1 1 200px;min-width:0;margin:0;font-size:11px;line-height:1.45;
+    color:var(--muted,#a2b7a8);
 }
 
 @media (max-width: 620px){
     .pin-pos-measure{grid-template-columns:repeat(2,minmax(0,1fr));}
+    .pin-pos-measure__field--side{grid-column:span 2;}
 }
 @layer post164-compat {
     body.sun-mode .pin-pos-measure__field{background:#fff;border-color:#000;}
+    body.sun-mode .pin-pos-side-letter{background:#fff;border-color:#000;color:#3d3d3d;}
+    body.sun-mode .pin-pos-side-letter[aria-pressed="true"]{background:#0a7a3d;border-color:#0a7a3d;color:#fff;}
+    body.sun-mode .pin-pos-side-caption,
+    body.sun-mode .pin-pos-point-hint,
+    body.sun-mode .pin-preview__hint{color:#3d3d3d;}
     body.sun-mode .pin-pos-measure__name{color:#7a5d14;}
     body.sun-mode .pin-pos-measure__sub,
     body.sun-mode .pin-pos-measure-hint,

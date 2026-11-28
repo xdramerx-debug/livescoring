@@ -1017,14 +1017,20 @@ var I18N = {
         pin_pos_measure_title: "Размеры грина в метрах",
         pin_pos_measure_hint: "UP — сколько метров вперёд от переднего края, SIDE — сколько метров в сторону от центральной линии (+ вправо, − влево), DEPTH — глубина грина. По этим числам флажок встаёт на схеме точно, а не по зоне 3×3.",
         pin_pos_measure_up: "вперёд",
-        pin_pos_measure_side: "сторона",
+        pin_pos_measure_side: "число и сторона",
         pin_pos_measure_depth: "глубина",
         pin_pos_measure_width: "ширина",
         pin_pos_measure_clear: "Очистить числа",
         pin_pos_image_title: "Схема грина для лунки",
         pin_pos_image_hint: "Загрузите картинку грина (скриншот из приложения, фото схемы): флажок будет нарисован прямо на ней по числам UP/SIDE/DEPTH. Передний край — снизу картинки.",
         pin_pos_image_pick: "Загрузить схему",
-        pin_pos_image_clear: "Убрать схему"
+        pin_pos_image_clear: "Убрать схему",
+        pin_pos_side_aria: "Сторона: лево или право",
+        pin_pos_point_title: "Флажок прямо на схеме",
+        pin_pos_point_hint: "Нажмите на схему справа или перетащите флажок — точка сохранится вместе с лункой. Если заданы DEPTH и WIDTH, UP и SIDE пересчитаются по точке автоматически.",
+        pin_pos_point_clear: "Убрать точку",
+        pin_pos_preview_green_aria: "Схема грина: нажмите или перетащите флажок",
+        pin_pos_preview_drag: "Нажмите на схему или перетащите флажок"
     },
     en: {
         ui_bc997c1edb: "Club management",
@@ -2027,14 +2033,20 @@ var I18N = {
         pin_pos_measure_title: "Green measurements in metres",
         pin_pos_measure_hint: "UP is how many metres forward from the front edge, SIDE is how far from the centre line (+ right, − left), DEPTH is the depth of the green. These numbers place the flag precisely instead of using the 3×3 zone.",
         pin_pos_measure_up: "forward",
-        pin_pos_measure_side: "side",
+        pin_pos_measure_side: "number and side",
         pin_pos_measure_depth: "depth",
         pin_pos_measure_width: "width",
         pin_pos_measure_clear: "Clear numbers",
         pin_pos_image_title: "Green layout for the hole",
         pin_pos_image_hint: "Upload a green image (an app screenshot, a photo of the layout): the flag is drawn on it using UP/SIDE/DEPTH. The front edge is at the bottom of the image.",
         pin_pos_image_pick: "Upload layout",
-        pin_pos_image_clear: "Remove layout"
+        pin_pos_image_clear: "Remove layout",
+        pin_pos_side_aria: "Side: left or right",
+        pin_pos_point_title: "Flag right on the layout",
+        pin_pos_point_hint: "Tap the layout on the right or drag the flag — the point is saved with the hole. If DEPTH and WIDTH are set, UP and SIDE are recalculated from the point automatically.",
+        pin_pos_point_clear: "Remove the point",
+        pin_pos_preview_green_aria: "Green layout: tap or drag the flag",
+        pin_pos_preview_drag: "Tap the layout or drag the flag"
     }
 };
 

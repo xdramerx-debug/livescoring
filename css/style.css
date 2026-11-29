@@ -7866,8 +7866,10 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 }
 .pin-pos-hole.is-active .pin-pos-hole__dot{background:#142017;box-shadow:none;}
 
+/* Превью занимает почти половину ширины: по маленькой схеме не попасть
+   пальцем в нужную точку, а именно это теперь основной способ задать флажок. */
 .pin-pos-editor-grid{
-    display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
     gap:18px;align-items:start;margin-top:6px;
 }
 .pin-pos-editor-col{min-width:0;}
@@ -7920,7 +7922,7 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 .pin-preview__tab .fa-flag{font-size:12px;color:#2ecc71;}
 .pin-preview__tab .fa-chevron-left{font-size:8px;color:var(--muted,#a2b7a8);}
 .pin-preview__sheet{
-    width:78%;max-width:230px;padding:10px 11px 12px;
+    width:94%;max-width:420px;padding:10px 11px 12px;
     background:linear-gradient(180deg,rgba(15,32,21,.985),rgba(9,20,13,.985));
     border:1px solid rgba(201,168,76,.34);border-right:0;border-radius:14px 0 0 14px;
     box-shadow:-8px 10px 24px rgba(0,0,0,.4);
@@ -8002,9 +8004,10 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 .pin-preview__green.has-photo .pin-preview__ring{display:none;}
 .pin-preview__photo{
     /* Как и в панели игрока: превью-схема — это ровно картинка, иначе точка,
-       поставленная пальцем, не совпадёт с местом на схеме. */
+       поставленная пальцем, не совпадёт с местом на схеме. Ширина — на весь
+       превью-лист: чем крупнее схема, тем точнее попадание пальцем. */
     display:block;width:100%;height:auto;max-height:none;
-    opacity:.92;border-radius:10px;
+    opacity:.96;border-radius:10px;
 }
 
 /* SIDE = число + буква L/R (v1.143.0). Поле ввода и две крупные буквы в
@@ -8031,6 +8034,29 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 .pin-pos-side-caption{
     margin:5px 0 0;font-size:10px;line-height:1.35;color:var(--muted,#a2b7a8);
 }
+/* «Можно без минуса»: подпись-напоминание, что буква L/R — метка, а не
+   переключатель знака. Скрыта, пока метка выбрана. */
+.pin-pos-side-free{
+    margin:4px 0 0;font-size:9.5px;line-height:1.3;color:rgba(162,183,168,.8);
+}
+.pin-pos-side-free[hidden]{display:none;}
+/* UP «от центра грина»: маленький чекбокс под полем, чтобы отсчёт для пар-3
+   переключался одним тапом и не занимал отдельную строку. */
+.pin-pos-from-center{
+    display:flex;align-items:center;gap:5px;margin-top:4px;
+    font-size:9.5px;line-height:1.2;color:var(--muted,#a2b7a8);cursor:pointer;
+}
+.pin-pos-from-center input{
+    width:15px;height:15px;min-width:15px;margin:0;accent-color:#2ecc71;cursor:pointer;
+}
+.pin-pos-from-center input:focus-visible{outline:2px solid var(--gold,#d8b263);outline-offset:2px;}
+/* Качество схемы: натуральный размер и пережатие уже загруженной картинки. */
+.pin-pos-image-quality{
+    display:flex;flex-direction:column;gap:4px;margin:10px 0 0;
+    font-size:11px;font-weight:700;color:var(--muted,#a2b7a8);
+}
+.pin-pos-image-quality .form-input{min-height:44px;}
+#pin-pos-image-recompress{min-height:40px;}
 /* Схема грина как поле ввода: админ ставит флажок пальцем прямо на картинке.
    touch-action:none обязателен, иначе на телефоне жест уйдёт в скролл и точка
    не встанет. Курсор — прицел: видно, что по схеме можно попасть. */
@@ -8055,6 +8081,9 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 }
 @layer post164-compat {
     body.sun-mode .pin-pos-measure__field{background:#fff;border-color:#000;}
+    body.sun-mode .pin-pos-from-center,
+    body.sun-mode .pin-pos-side-free,
+    body.sun-mode .pin-pos-image-quality{color:#3d3d3d;}
     body.sun-mode .pin-pos-side-letter{background:#fff;border-color:#000;color:#3d3d3d;}
     body.sun-mode .pin-pos-side-letter[aria-pressed="true"]{background:#0a7a3d;border-color:#0a7a3d;color:#fff;}
     body.sun-mode .pin-pos-side-caption,
@@ -8070,7 +8099,7 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
     .pin-pos-editor-grid{grid-template-columns:1fr;gap:12px;}
     .pin-preview{min-height:0;justify-content:center;}
     .pin-preview__tab{display:none;}
-    .pin-preview__sheet{width:100%;max-width:280px;border-radius:14px;border-right:1px solid rgba(201,168,76,.34);}
+    .pin-preview__sheet{width:100%;max-width:100%;border-radius:14px;border-right:1px solid rgba(201,168,76,.34);}
 }
 @media (max-width: 480px){
     .pin-pos-holes{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;}

@@ -68,7 +68,9 @@ function pinAdminClone(value) {
 
 function pinMeasureClone(measure) {
     if (!measure) return null;
-    return { depth: measure.depth, up: measure.up, side: measure.side, width: measure.width };
+    var out = { depth: measure.depth, up: measure.up, side: measure.side, width: measure.width };
+    if (measure.fromCenter) out.fromCenter = true;
+    return out;
 }
 
 // Черновик из сохранённого значения. Заполняем все 18 лунок: редактор должен
@@ -89,6 +91,9 @@ function pinAdminDraftFrom(value) {
             rawMeasure: measure ? pinAdminMeasureFieldValues({ measure: measure }) : null,
             // Точка флажка на схеме (доли 0..1): админ поставил её пальцем.
             point: pin && pin.point ? { x: pin.point.x, y: pin.point.y } : null,
+            // Отсчёт UP от центра грина (удобно на пар-3) и буква-метка SIDE.
+            fromCenter: !!(measure && measure.fromCenter),
+            sideLetter: pin && pin.sideLetter ? normalizeSideLetter(pin.sideLetter) : '',
             image: pin && pin.image ? pin.image : '',
             explicit: !!pin
         };
@@ -179,26 +184,34 @@ function pinAdminMeasureRaw(field) {
     return raw === '' ? null : raw;
 }
 
-// Буква стороны меняет только знак числа: админ набирает «3,5» и нажимает L —
-// в поле становится «-3,5». В базе остаётся одно число side (+вправо,
-// −влево), поэтому буква — способ ввода и чтения, а не второе поле: старые
-// записи без буквы читаются точно так же.
+// Буква стороны — подпись, а не преобразование числа: админ сам решает, писать
+// «3,5», «-3,5» или «3,5» + L. Нажатие L/R только запоминает метку и НЕ
+// переписывает поле — иначе админ не мог бы выставить сторону так, как хочет.
+// Метка уходит в базу отдельным полем sideLetter и уточняет чтение SIDE.
 function pinAdminSetSideLetter(letter) {
+    var mark = normalizeSideLetter(letter);
+    if (!mark) return;
     var draft = pinAdminDraftOrLoad();
     var pin = draft.holes[pinAdminActiveHole] || { zone: 'mc', note: '', measure: null, image: '' };
+    // Повторное нажатие на ту же букву снимает метку: сторона снова читается
+    // по знаку числа, как в старых записях.
+    pin.sideLetter = pin.sideLetter === mark ? '' : mark;
+    pin.explicit = true;
     draft.holes[pinAdminActiveHole] = pin;
     pinAdminDirty = true;
-    var sideEl = pinAdminMeasureInput('side');
-    if (sideEl) {
-        var abs = Math.abs(parseFloat(String(sideEl.value || '').replace(',', '.')));
-        if (isFinite(abs)) {
-            var next = abs === 0 ? '0' : (letter === 'L' ? '-' : '') + String(abs).replace('.', ',');
-            if (sideEl.value !== next) sideEl.value = next;
-        }
-    }
-    pin.rawMeasure = pinAdminMeasureRawFromInputs();
-    pin.measure = pinAdminMeasureFromRaw(pin.rawMeasure);
+    pinAdminRefreshMeasureFeedback();
+}
+
+// Переключатель «от переднего края / от центра грина». Само число UP не
+// пересчитываем: админ видит подсказку и сам решает, что вписать.
+function pinAdminSetFromCenter(fromCenter) {
+    var draft = pinAdminDraftOrLoad();
+    var pin = draft.holes[pinAdminActiveHole] || { zone: 'mc', note: '', measure: null, image: '' };
+    pin.fromCenter = !!fromCenter;
+    pin.explicit = true;
+    if (pin.rawMeasure) pin.measure = pinAdminMeasureFromRaw(pin.rawMeasure, pin.fromCenter);
     draft.holes[pinAdminActiveHole] = pin;
+    pinAdminDirty = true;
     pinAdminRefreshMeasureFeedback();
 }
 
@@ -231,7 +244,9 @@ function pinAdminMeasureFieldValues(pin) {
 }
 
 // Полное измерение из сырых строк. null — если заполнено не всё нужное.
-function pinAdminMeasureFromRaw(raw) {
+// fromCenter — отсчёт UP от центра грина (тогда UP не может быть больше
+// половины глубины: за задний край флажок не ставится).
+function pinAdminMeasureFromRaw(raw, fromCenter) {
     if (!raw) return null;
     var depth = pinNumberOrNull(raw.depth, PIN_MEASURE_RANGE.depth);
     var up = pinNumberOrNull(raw.up, PIN_MEASURE_RANGE.up);
@@ -239,6 +254,10 @@ function pinAdminMeasureFromRaw(raw) {
     var width = pinNumberOrNull(raw.width, PIN_MEASURE_RANGE.width);
     if (width !== null && !(width > 0)) width = null;
     if (depth === null || up === null || side === null) return null;
+    if (fromCenter) {
+        if (up > depth / 2) return null;
+        return { depth: depth, up: up, side: side, width: width, fromCenter: true };
+    }
     if (up > depth) return null;
     return { depth: depth, up: up, side: side, width: width };
 }
@@ -247,7 +266,8 @@ function pinAdminMeasureFromRaw(raw) {
 function pinAdminMeasureHint() {
     var pin = pinAdminActivePin();
     var raw = pin.rawMeasure || null;
-    var measure = pinAdminMeasureFromRaw(raw);
+    var fromCenter = !!pin.fromCenter;
+    var measure = pinAdminMeasureFromRaw(raw, fromCenter);
     var anyFilled = !!raw;
     if (!anyFilled) return pinAdminRu(
         'Необязательно. Заполните UP, SIDE и DEPTH — тогда флажок встанет по числам, а не по зоне 3×3.',
@@ -255,7 +275,12 @@ function pinAdminMeasureHint() {
     if (!measure) {
         var up = raw ? pinNumberOrNull(raw.up, PIN_MEASURE_RANGE.up) : null;
         var depth = raw ? pinNumberOrNull(raw.depth, PIN_MEASURE_RANGE.depth) : null;
-        if (up !== null && depth !== null && up > depth) {
+        if (up !== null && depth !== null && fromCenter && up > depth / 2) {
+            return pinAdminRu(
+                'От центра до заднего края — только половина DEPTH: уменьшите UP или переключитесь на отсчёт от переднего края.',
+                'From the centre to the back edge is only half of DEPTH: reduce UP or switch to the front-edge reference.');
+        }
+        if (up !== null && depth !== null && !fromCenter && up > depth) {
             return pinAdminRu(
                 'UP больше DEPTH — такого не бывает: флажок не может стоять дальше заднего края.',
                 'UP is greater than DEPTH: the flag cannot stand past the back edge.');
@@ -264,7 +289,7 @@ function pinAdminMeasureHint() {
             'Нужны все три числа: UP, SIDE и DEPTH. Сейчас позиция считается по зоне 3×3.',
             'All three numbers are required: UP, SIDE and DEPTH. The position uses the 3×3 zone for now.');
     }
-    var text = pinMeasureWords(measure);
+    var text = pinMeasureWords(measure, pin.sideLetter);
     if (measure.width === null || measure.width === undefined) {
         text += ' · ' + pinAdminRu(
             'WIDTH не задан — на схеме покажем только глубину, по центру.',
@@ -281,7 +306,7 @@ function pinAdminSetMeasure(field) {
     var draft = pinAdminDraftOrLoad();
     var pin = draft.holes[pinAdminActiveHole] || { zone: 'mc', note: '', measure: null, image: '' };
     pin.rawMeasure = pinAdminMeasureRawFromInputs();
-    pin.measure = pinAdminMeasureFromRaw(pin.rawMeasure);
+    pin.measure = pinAdminMeasureFromRaw(pin.rawMeasure, pin.fromCenter);
     if (pin.measure) pin.explicit = true;
     draft.holes[pinAdminActiveHole] = pin;
     pinAdminDirty = true;
@@ -292,7 +317,7 @@ function pinAdminSetMeasure(field) {
 // полей: фокус и курсор должны остаться там, где их поставил админ.
 function pinAdminRefreshMeasureFeedback() {
     var pin = pinAdminActivePin();
-    var measure = pinAdminMeasureFromRaw(pin.rawMeasure || null);
+    var measure = pinAdminMeasureFromRaw(pin.rawMeasure || null, pin.fromCenter);
     var hint = pinAdminGet('pin-pos-measure-hint');
     if (hint) hint.textContent = pinAdminMeasureHint();
     var clear = pinAdminGet('pin-pos-measure-clear');
@@ -306,26 +331,52 @@ function pinAdminRefreshMeasureFeedback() {
     }
     pinAdminRefreshSideUI(pin);
     pinAdminRefreshPointHint(pin);
+    pinAdminRefreshCenterUI(pin);
     var dirtyNote = pinAdminGet('pin-pos-dirty');
     if (dirtyNote) dirtyNote.hidden = !pinAdminDirty;
 }
 
-// Подпись под полем SIDE: «3,5 R» словами. Без неё админ не понимает, что
-// буква и знак — одно и то же, и зачем вообще переключатель.
+// Переключатель «от центра» и подпись под UP: точечно, без перерисовки формы,
+// чтобы фокус оставался в поле и галочка не «прыгала».
+function pinAdminRefreshCenterUI(pin) {
+    var fromCenter = !!(pin && pin.fromCenter);
+    var checkbox = pinAdminGet('pin-pos-from-center');
+    if (checkbox) checkbox.checked = fromCenter;
+    var hint = pinAdminGet('pin-pos-up-hint');
+    if (hint) {
+        hint.textContent = fromCenter
+            ? pinAdminRu('назад от центра', 'back from the centre')
+            : pinAdminRu('вперёд', 'forward');
+    }
+    var field = pinAdminGet('pin-pos-up');
+    if (field) field.placeholder = fromCenter ? '4,0' : '8,0';
+}
+
+// Буквы L/R — это метки к числу SIDE, а не переключатель знака: нажатие
+// подсвечивает букву и уходит в базу отдельным полем, само число не трогается.
 function pinAdminRefreshSideUI(pin) {
     var raw = pin && pin.rawMeasure ? pin.rawMeasure : null;
     var side = raw ? pinNumberOrNull(raw.side, PIN_MEASURE_RANGE.side) : null;
-    var letter = side !== null && side < 0 ? 'L' : 'R';
+    var mark = pin && pin.sideLetter ? pin.sideLetter : '';
     ['L', 'R'].forEach(function (name) {
         var btn = pinAdminGet('pin-pos-side-' + name.toLowerCase());
-        if (btn) btn.setAttribute('aria-pressed', name === letter ? 'true' : 'false');
+        if (btn) btn.setAttribute('aria-pressed', mark === name ? 'true' : 'false');
     });
+    var free = pinAdminGet('pin-pos-side-free');
+    if (free) free.hidden = !!mark;
     var caption = pinAdminGet('pin-pos-side-caption');
     if (caption) {
-        caption.textContent = side === null
-            ? pinAdminRu('Число и буква: 3,5 R — вправо, 3,5 L — влево', 'Number and letter: 3.5 R — right, 3.5 L — left')
-            : pinAdminRu('Сейчас: ' + pinSideText(side) + ' — ' + pinSidePhrase(side),
-                'Now: ' + pinSideText(side) + ' — ' + pinSidePhrase(side));
+        if (side === null) {
+            caption.textContent = pinAdminRu(
+                'Пишите как удобно: 3,5 или -3,5. Буква L/R — необязательная метка стороны.',
+                'Write it your way: 3.5 or -3.5. The L/R letter is an optional side label.');
+        } else {
+            var asText = pinSideText(side, mark);
+            var phrase = pinSidePhrase(side, mark);
+            caption.textContent = pinAdminRu(
+                'Сейчас: ' + asText + ' — ' + phrase + (mark ? ' (буква ' + mark + ')' : ' (по знаку числа)'),
+                'Now: ' + asText + ' — ' + phrase + (mark ? ' (letter ' + mark + ')' : ' (by the sign of the number)'));
+        }
     }
 }
 
@@ -379,12 +430,15 @@ function pinAdminPointFromEvent(event) {
 
 // Пересчёт UP и SIDE по точке: глубина и ширина грина уже известны, значит
 // «палец на 30% вверх от переднего края» — это конкретные метры.
-function pinAdminMeasureFromPoint(raw, point) {
+function pinAdminMeasureFromPoint(raw, point, fromCenter) {
     if (!point) return null;
     var depth = raw ? pinNumberOrNull(raw.depth, PIN_MEASURE_RANGE.depth) : null;
     var width = raw ? pinNumberOrNull(raw.width, PIN_MEASURE_RANGE.width) : null;
     if (depth === null || width === null || !(width > 0)) return null;
-    var up = Math.round((1 - point.y) * depth * 10) / 10;
+    // UP от переднего края — доля глубины; от центра — смещение от середины.
+    var ratio = Math.round((1 - point.y) * 1000) / 1000;
+    var up = Math.round((fromCenter ? (ratio - 0.5) * depth : ratio * depth) * 10) / 10;
+    if (up < 0) up = 0;
     var side = Math.round((point.x - 0.5) * width * 10) / 10;
     return { up: up, side: side };
 }
@@ -401,7 +455,7 @@ function pinAdminSetPoint(point, silent) {
     // Числа подтягиваем к точке, но только когда глубина и ширина уже заданы:
     // иначе метры выдумывались бы из воздуха, а админ не понял бы, откуда они.
     var raw = Object.assign({}, pin.rawMeasure || {});
-    var synced = pinAdminMeasureFromPoint(raw, pin.point);
+    var synced = pinAdminMeasureFromPoint(raw, pin.point, pin.fromCenter);
     if (synced) {
         raw.up = String(synced.up).replace('.', ',');
         raw.side = String(synced.side).replace('.', ',');
@@ -411,7 +465,7 @@ function pinAdminSetPoint(point, silent) {
             if (el.value !== raw[field]) el.value = raw[field];
         });
         pin.rawMeasure = raw;
-        pin.measure = pinAdminMeasureFromRaw(raw);
+        pin.measure = pinAdminMeasureFromRaw(raw, pin.fromCenter);
     }
     draft.holes[pinAdminActiveHole] = pin;
     pinAdminDirty = true;
@@ -499,6 +553,8 @@ function pinAdminClearMeasure() {
     var pin = draft.holes[pinAdminActiveHole] || { zone: 'mc', note: '', measure: null, image: '' };
     pin.measure = null;
     pin.rawMeasure = null;
+    pin.fromCenter = false;
+    pin.sideLetter = '';
     // Точка на схеме перекрывает числа: если её оставить, «очистить числа»
     // визуально ничего не изменит. Поэтому чистим и её.
     pin.point = null;
@@ -518,8 +574,16 @@ function pinAdminClearMeasure() {
 // settings/pin_positions рядом с числами. Это держит размер базы
 // предсказуемым (~60–120 КБ на лунку) и не требует новых правил и биллинга.
 
-var PIN_ADMIN_IMAGE_MAX_SIDE = 900;
-var PIN_ADMIN_IMAGE_MAX_CHARS = 900000;
+// Схема грина должна оставаться читаемой: 900 px по длинной стороне мылили
+// номера и подписи на скриншотах, поэтому по умолчанию 1600 px и JPEG 0.92.
+// Лимит символов — 1.8 МБ data:URL: одна картинка на лунку, 18 лунок ≈ 32 МБ,
+// что для Realtime Database уже много, поэтому есть выбор «как в файле» и
+// кнопка «крупнее/компактнее» в самой форме.
+var PIN_ADMIN_IMAGE_MAX_SIDE = 1600;
+var PIN_ADMIN_IMAGE_QUALITY = 0.92;
+var PIN_ADMIN_IMAGE_QUALITY_FALLBACK = 0.78;
+var PIN_ADMIN_IMAGE_MAX_CHARS = 1800000;
+var PIN_ADMIN_IMAGE_FULL_SIDE = 2400;
 
 function pinAdminImageTooBig() {
     pinAdminStatus(pinAdminRu(
@@ -528,9 +592,12 @@ function pinAdminImageTooBig() {
 }
 
 // Пережатие в браузере. Колбэк получает data:URL или null, если файл не
-// похож на изображение.
-function pinAdminPrepareImage(file, callback) {
+// похож на изображение. quality — 'max' (максимальное разрешение и качество)
+// или 'compact' (меньше файл); по умолчанию 'max': схема важнее размера.
+function pinAdminPrepareImage(file, callback, quality) {
     if (!file) { callback(null); return; }
+    var mode = quality === 'compact' ? 'compact' : 'max';
+    var maxSide = mode === 'compact' ? PIN_ADMIN_IMAGE_MAX_SIDE : PIN_ADMIN_IMAGE_FULL_SIDE;
     if (!/^image\/(png|jpe?g|webp)$/i.test(file.type || '')) {
         pinAdminStatus(pinAdminRu(
             'Нужен файл PNG, JPEG или WebP.',
@@ -548,20 +615,42 @@ function pinAdminPrepareImage(file, callback) {
             var w = img.width || img.naturalWidth || 0;
             var h = img.height || img.naturalHeight || 0;
             if (!w || !h) { callback(null); return; }
-            var scale = Math.min(1, PIN_ADMIN_IMAGE_MAX_SIDE / Math.max(w, h));
+            var scale = Math.min(1, maxSide / Math.max(w, h));
             var cw = Math.max(1, Math.round(w * scale));
             var ch = Math.max(1, Math.round(h * scale));
+            var qualities = mode === 'compact'
+                ? [PIN_ADMIN_IMAGE_QUALITY, PIN_ADMIN_IMAGE_QUALITY_FALLBACK, 0.6]
+                : [PIN_ADMIN_IMAGE_QUALITY, 0.85, PIN_ADMIN_IMAGE_QUALITY_FALLBACK];
             try {
                 var canvas = document.createElement('canvas');
                 canvas.width = cw;
                 canvas.height = ch;
                 var ctx = canvas.getContext('2d');
+                // Белая подложка: у PNG с прозрачностью JPEG иначе почернеет.
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cw, ch);
                 ctx.drawImage(img, 0, 0, cw, ch);
-                var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-                if (!dataUrl || dataUrl.length > PIN_ADMIN_IMAGE_MAX_CHARS) {
-                    dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+                var dataUrl = '';
+                for (var i = 0; i < qualities.length; i++) {
+                    dataUrl = canvas.toDataURL('image/jpeg', qualities[i]);
+                    if (dataUrl && dataUrl.length <= PIN_ADMIN_IMAGE_MAX_CHARS) break;
+                    dataUrl = '';
                 }
-                if (!dataUrl || dataUrl.length > PIN_ADMIN_IMAGE_MAX_CHARS) {
+                if (!dataUrl) {
+                    // Не влезло даже в сжатом виде — уменьшаем вдвое и пробуем ещё.
+                    var halfW = Math.max(1, Math.round(cw / 2));
+                    var halfH = Math.max(1, Math.round(ch / 2));
+                    var small = document.createElement('canvas');
+                    small.width = halfW;
+                    small.height = halfH;
+                    var sctx = small.getContext('2d');
+                    sctx.fillStyle = '#ffffff';
+                    sctx.fillRect(0, 0, halfW, halfH);
+                    sctx.drawImage(canvas, 0, 0, halfW, halfH);
+                    dataUrl = small.toDataURL('image/jpeg', PIN_ADMIN_IMAGE_QUALITY_FALLBACK);
+                    if (!dataUrl || dataUrl.length > PIN_ADMIN_IMAGE_MAX_CHARS) dataUrl = '';
+                }
+                if (!dataUrl) {
                     pinAdminImageTooBig();
                     callback(null);
                     return;
@@ -579,6 +668,11 @@ function pinAdminPrepareImage(file, callback) {
 
 // Файл выбран в <input type="file">. Кнопка «Сохранить» отправит его в базу
 // вместе с числами — отдельного «загрузить» нет, чтобы не было двух шагов.
+function pinAdminImageQualityMode() {
+    var input = pinAdminGet('pin-pos-image-quality');
+    return input && input.value === 'compact' ? 'compact' : 'max';
+}
+
 function pinAdminImageChosen(input) {
     var file = null;
     if (input && input.files && input.files.length) file = input.files[0];
@@ -600,7 +694,40 @@ function pinAdminImageChosen(input) {
         pinAdminStatus(pinAdminRu(
             'Схема грина добавлена к лунке ' + pinAdminActiveHole + ' — сохраните пин-позиции.',
             'Green layout added to hole ' + pinAdminActiveHole + ' — save the pin positions.'), 'info');
-    });
+    }, pinAdminImageQualityMode());
+}
+
+// Пережать уже загруженную схему заново: «максимально чётко» или «компактнее».
+// Полезно, когда картинка загружена раньше (900 px) и выглядит мыльной.
+function pinAdminRecompressImage(quality) {
+    var pin = pinAdminActivePin();
+    if (!pin.image) return;
+    var mode = quality === 'compact' ? 'compact' : 'max';
+    pinAdminStatus(pinAdminRu('Пережимаем схему…', 'Re-encoding the layout…'), 'info');
+    var done = function (dataUrl) {
+        if (!dataUrl) return;
+        var draft = pinAdminDraftOrLoad();
+        var entry = draft.holes[pinAdminActiveHole] || { zone: 'mc', note: '', image: '' };
+        entry.image = dataUrl;
+        entry.explicit = true;
+        draft.holes[pinAdminActiveHole] = entry;
+        pinAdminDirty = true;
+        renderPinPositionsAdmin();
+        pinAdminStatus(pinAdminRu(
+            'Схема пережата (' + Math.round(dataUrl.length / 1024) + ' КБ) — сохраните пин-позиции.',
+            'Layout re-encoded (' + Math.round(dataUrl.length / 1024) + ' KB) — save the pin positions.'), 'info');
+    };
+    // Из data:URL обратно в файл — тот же путь сжатия, что и при загрузке.
+    try {
+        var bin = atob(String(pin.image).split(',')[1] || '');
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var file = new File([bytes], 'green.jpg', { type: 'image/jpeg' });
+        pinAdminPrepareImage(file, done, mode);
+    } catch (e) {
+        console.warn('[pin-admin] recompress failed', e);
+        pinAdminStatus(pinAdminRu('Не удалось пережать схему.', 'Could not re-encode the layout.'), 'error');
+    }
 }
 
 function pinAdminClearImage() {
@@ -617,7 +744,10 @@ function pinAdminClearImage() {
 function pinAdminResetAll() {
     var draft = pinAdminDraftOrLoad();
     PIN_ADMIN_HOLES.forEach(function (h) {
-        draft.holes[h] = { zone: 'mc', note: '', measure: null, rawMeasure: null, point: null, image: '', explicit: false };
+        draft.holes[h] = {
+            zone: 'mc', note: '', measure: null, rawMeasure: null, point: null,
+            fromCenter: false, sideLetter: '', image: '', explicit: false
+        };
     });
     pinAdminDirty = true;
     pinAdminStatus(pinAdminRu(
@@ -637,9 +767,13 @@ function pinAdminPayload() {
         var measure = pinMeasureClone(pin.measure);
         if (!pin.explicit && pin.zone === 'mc' && !pin.note && !measure && !pin.image && !pin.point) return;
         var entry = { zone: pin.zone, note: pin.note || '' };
-        if (measure) entry.measure = measure;
+        if (measure) {
+            if (pin.fromCenter) measure.fromCenter = true;
+            entry.measure = measure;
+        }
         if (pin.image) entry.image = pin.image;
         if (pin.point) entry.point = { x: pin.point.x, y: pin.point.y };
+        if (pin.sideLetter) entry.sideLetter = pin.sideLetter;
         holes[h] = entry;
     });
     return {
@@ -837,13 +971,17 @@ function renderPinPositionsAdmin() {
     var imageState = pinAdminGet('pin-pos-image-state');
     if (imageState) {
         imageState.textContent = pin.image
-            ? pinAdminRu('Схема загружена (' + Math.round(pin.image.length / 1024) + ' КБ)',
-                'Layout uploaded (' + Math.round(pin.image.length / 1024) + ' KB)')
+            ? pinAdminRu('Схема загружена (' + Math.round(pin.image.length / 1024) + ' КБ, до ' +
+                PIN_ADMIN_IMAGE_FULL_SIDE + ' px) — сохраните пин-позиции.',
+                'Layout uploaded (' + Math.round(pin.image.length / 1024) + ' KB, up to ' +
+                PIN_ADMIN_IMAGE_FULL_SIDE + ' px) — save the pin positions.')
             : pinAdminRu('Схемы грина пока нет — покажем схематичный эллипс.',
                 'No green layout yet — a schematic ellipse is shown.');
     }
     var clearImage = pinAdminGet('pin-pos-image-clear');
     if (clearImage) clearImage.hidden = !pin.image;
+    var recompress = pinAdminGet('pin-pos-image-recompress');
+    if (recompress) recompress.hidden = !pin.image;
     var metaLine = pinAdminGet('pin-pos-updated');
     if (metaLine) {
         metaLine.textContent = [updatedText, draft.updatedBy ? pinAdminRu('кто: ' + draft.updatedBy, 'by: ' + draft.updatedBy) : '']
@@ -893,6 +1031,8 @@ if (typeof window !== 'undefined') {
     window.pinAdminSetPoint = pinAdminSetPoint;
     window.pinAdminClearPoint = pinAdminClearPoint;
     window.pinAdminPointKey = pinAdminPointKey;
+    window.pinAdminSetFromCenter = pinAdminSetFromCenter;
+    window.pinAdminRecompressImage = pinAdminRecompressImage;
     window.pinAdminClearMeasure = pinAdminClearMeasure;
     window.pinAdminImageChosen = pinAdminImageChosen;
     window.pinAdminClearImage = pinAdminClearImage;

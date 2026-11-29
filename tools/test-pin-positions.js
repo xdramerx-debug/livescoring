@@ -413,32 +413,76 @@ function swipe(win, el, dx) {
     check(doc.getElementById('pin-pos-measure-hint').textContent.indexOf('Нужны все три числа') !== -1,
         'подсказка говорит, какого числа не хватает');
 
-    // ── Сторона числом и буквой L/R (1.143.0) ─────────────────────────
-    // Админ набирает 3,5 и нажимает L — знак меняется сам. В базе по-прежнему
-    // одно число side: буква не должна становиться вторым полем, иначе
-    // старые записи и панель игрока разъедутся.
+    // ── SIDE свободно, буква L/R — метка (1.144.0) ───────────────────
+    // Админ сам решает, как записать сторону: со знаком или без. Буква L/R
+    // НЕ переписывает число — она только уточняет сторону и уходит в базу
+    // отдельным полем sideLetter.
     win.pinAdminSelectHole(12);
     typeInto('pin-pos-up', '7');
     typeInto('pin-pos-depth', '30');
     typeInto('pin-pos-width', '24');
     typeInto('pin-pos-side', '3,5');
-    check(doc.getElementById('pin-pos-side-r').getAttribute('aria-pressed') === 'true',
-        'положительное SIDE подсвечивает R');
-    win.pinAdminSetSideLetter('L');
-    check(doc.getElementById('pin-pos-side').value === '-3,5',
-        'нажатие L ставит минус в поле SIDE');
-    check(doc.getElementById('pin-pos-side-l').getAttribute('aria-pressed') === 'true',
-        'после L подсвечена буква L');
-    check(win.pinAdminPayload().holes[12].measure.side === -3.5,
-        'L попадает в сохраняемое число как минус');
-    check(!Object.prototype.hasOwnProperty.call(win.pinAdminPayload().holes[12], 'sideMode'),
-        'в базе нет второго поля стороны — только число side');
+    check(doc.getElementById('pin-pos-side').value === '3,5',
+        'SIDE принимает число без минуса');
+    check(doc.getElementById('pin-pos-side-r').getAttribute('aria-pressed') === 'false' &&
+        doc.getElementById('pin-pos-side-l').getAttribute('aria-pressed') === 'false',
+        'без метки буквы не подсвечиваются — сторону задаёт само число');
     win.pinAdminSetSideLetter('R');
+    check(doc.getElementById('pin-pos-side').value === '3,5',
+        'нажатие R не переписывает число в поле');
+    check(win.pinAdminPayload().holes[12].sideLetter === 'R',
+        'метка R сохраняется отдельным полем sideLetter');
+    check(win.pinAdminPayload().holes[12].measure.side === 3.5,
+        'число стороны остаётся тем, что набрал админ');
+    check(doc.getElementById('pin-pos-side-l').getAttribute('aria-pressed') === 'false',
+        'подсвечена только выбранная буква');
+    win.pinAdminSetSideLetter('L');
     check(doc.getElementById('pin-pos-side').value === '3,5' &&
-        win.pinAdminPayload().holes[12].measure.side === 3.5,
-        'нажатие R убирает минус');
+        win.pinAdminPayload().holes[12].sideLetter === 'L',
+        'смена метки на L тоже не трогает число');
+    check(doc.getElementById('pin-pos-side-caption').textContent.indexOf('3,5 L') !== -1,
+        'подпись читается как «3,5 L», хотя в поле 3,5');
+    win.pinAdminSetSideLetter('L');
+    check(!win.pinAdminPayload().holes[12].sideLetter,
+        'повторное нажатие снимает метку — сторона снова по знаку числа');
+    check(!Object.prototype.hasOwnProperty.call(win.pinAdminPayload().holes[12], 'sideMode'),
+        'в базе нет служебного поля режима — только число и метка');
+    // Минус по-прежнему работает как способ задать сторону.
+    typeInto('pin-pos-side', '-3,5');
+    check(doc.getElementById('pin-pos-side-caption').textContent.indexOf('3,5 L') !== -1,
+        'отрицательное число без метки читается как «3,5 L»');
+    // Метка сильнее знака: админ так и сказал.
+    win.pinAdminSetSideLetter('R');
     check(doc.getElementById('pin-pos-side-caption').textContent.indexOf('3,5 R') !== -1,
-        'подпись под SIDE читается как «3,5 R»');
+        'явная метка R важнее знака минус в поле');
+
+    // ── Отсчёт UP от центра грина (1.144.0) ──────────────────────────
+    win.pinAdminSelectHole(15);
+    typeInto('pin-pos-depth', '30');
+    typeInto('pin-pos-width', '20');
+    typeInto('pin-pos-side', '0');
+    typeInto('pin-pos-up', '4');
+    win.pinAdminSetFromCenter(true);
+    check(win.pinAdminDraftOrLoad().holes[15].fromCenter === true,
+        'переключатель «от центра» запоминается у лунки в черновике');
+    const centerMeasure = win.pinAdminPayload().holes[15].measure;
+    check(centerMeasure && centerMeasure.fromCenter === true && centerMeasure.up === 4,
+        'измерение с fromCenter уходит в сохраняемое значение');
+    const centerPoint = win.pinMeasurePoint(centerMeasure);
+    check(Math.abs(centerPoint.y - 0.3667) < 0.01,
+        'UP=4 при DEPTH=30 от центра — это 36.7% высоты схемы (а не 86.7%)');
+    check(doc.getElementById('pin-pos-up-hint').textContent === 'назад от центра',
+        'подпись под UP меняется на «назад от центра»');
+    // Половина глубины — предел: за задний край флажок не ставится.
+    typeInto('pin-pos-up', '20');
+    check(!win.pinAdminPayload().holes[15].measure,
+        'UP больше половины DEPTH при отсчёте от центра не сохраняется');
+    check(doc.getElementById('pin-pos-measure-hint').textContent.indexOf('половина DEPTH') !== -1,
+        'подсказка объясняет предел половины глубины');
+    win.pinAdminSetFromCenter(false);
+    check(win.pinAdminPayload().holes[15].measure &&
+        !win.pinAdminPayload().holes[15].measure.fromCenter,
+        'выключение «от центра» возвращает отсчёт от переднего края');
 
     // ── Флажок на схеме перетаскиванием (1.143.0) ─────────────────────
     // Точка — то, что админ поставил пальцем; она главнее чисел, иначе
@@ -527,7 +571,38 @@ function swipe(win, el, dx) {
         'подписка на пин-позиции зарегистрирована через bindRealtimeValue()');
 })()
     .then(function () {
-        // ── 8. CSS: закладка у правого края, тач-цель, светлая тема ──────
+        // ── 8. Качество схемы грина (1.144.0) ────────────────────────────
+    (function testImageQuality() {
+        const win = makeEnv();
+        const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        // Лимит поднят: раньше 900 000 символов резали всё, что чётче 900 px.
+        check(win.PIN_GREEN_IMAGE_MAX_CHARS >= 1500000,
+            'лимит схемы поднят до 1.8 МБ — чёткие картинки не отбрасываются');
+        const bigEnough = win.normalizePinGreenImage({
+            url: 'data:image/jpeg;base64,' + 'A'.repeat(1200000)
+        });
+        check(!!bigEnough, 'схема на 1.2 МБ больше не отбрасывается как слишком большая');
+        check(win.normalizePinGreenImage({ url: 'data:image/jpeg;base64,' + 'A'.repeat(1900000) }) === '',
+            'схема больше лимита по-прежнему отбрасывается');
+        check(win.normalizePinGreenImage(png) === png, 'обычная схема принимается');
+
+        const adminSrc = read('js/admin-pin-positions.js');
+        check(/PIN_ADMIN_IMAGE_FULL_SIDE\s*=\s*2400/.test(adminSrc),
+            'по умолчанию схема сжимается до 2400 px по длинной стороне (было 900)');
+        check(/PIN_ADMIN_IMAGE_QUALITY\s*=\s*0\.92/.test(adminSrc),
+            'качество JPEG поднято до 0.92 (было 0.82)');
+        const adminHtml = read('admin.html');
+        check(adminHtml.indexOf('id="pin-pos-image-quality"') !== -1 &&
+            /value="max"/.test(adminHtml) && /value="compact"/.test(adminHtml),
+            'в форме есть выбор «максимально чётко / компактнее»');
+        check(adminHtml.indexOf('id="pin-pos-image-recompress"') !== -1,
+            'уже загруженную схему можно пережать кнопкой «Сделать крупнее»');
+        const css = read('css/style.css');
+        check(/\.pin-preview__sheet\{[^}]*max-width:420px/.test(css),
+            'превью схемы стало крупнее (420px вместо 230px)');
+    })();
+
+    // ── 9. CSS: закладка у правого края, тач-цель, светлая тема ──────
         const css = read('css/style.css');
         check(/\.pin-panel\s*\{[^}]*position:\s*fixed[^}]*right:\s*0/.test(css),
             'панель закреплена у правого края и не участвует в раскладке');
@@ -655,6 +730,34 @@ function swipe(win, el, dx) {
                 'точка без чисел тоже ставит флажок на схеме');
             check(host.querySelector('.pin-measure') === null,
                 'без чисел таблица метров не показывается — только точка на схеме');
+
+            // Отсчёт от центра грина: UP — метры назад от центра.
+            win.pestovoPinPositionsApply({
+                enabled: true,
+                holes: { 12: { zone: 'mc', measure: { up: 4, side: 0, depth: 30, width: 20, fromCenter: true } } }
+            });
+            win.pestovoPinPanelHole('scorer', 12);
+            const fromCenterFlag = host.querySelector('.pin-green__flag');
+            check(Math.abs(parseFloat(fromCenterFlag.style.top) - 36.7) < 0.6,
+                'UP от центра: 4 м при DEPTH 30 — это 36.7% сверху, а не 86.7%');
+            check(host.querySelector('.pin-measure').textContent.indexOf('ОТ ЦЕНТРА') !== -1,
+                'панель подписывает UP как «ОТ ЦЕНТРА», а не «UP»');
+            check(host.querySelector('.pin-sheet__words').textContent.indexOf('назад от центра грина') !== -1,
+                'словами: «назад от центра грина», а не «от переднего края»');
+
+            // Метка стороны: число без минуса + L/R читается как «3,5 L».
+            win.pestovoPinPositionsApply({
+                enabled: true,
+                holes: { 13: { zone: 'mc', sideLetter: 'L', measure: { up: 8, side: 3.5, depth: 30, width: 20 } } }
+            });
+            win.pestovoPinPanelHole('scorer', 13);
+            check(host.querySelector('.pin-measure').textContent.indexOf('3,5 L') !== -1,
+                'метка L показывает SIDE как «3,5 L» при положительном числе');
+            check(host.querySelector('.pin-sheet__words').textContent.indexOf('левее центральной линии') !== -1,
+                'и словами — левее центральной линии');
+            check(win.normalizePinPositions({ holes: { 14: { zone: 'mc', measure: { up: 5, side: -5, depth: 30 }, sideLetter: 'x' } } })
+                .holes[14].sideLetter === undefined,
+                'мусорная метка стороны отбрасывается');
 
             // Мусор в точке отбрасывается, а не превращается в флажок в углу.
             const withJunkPoint = win.normalizePinPositions({

@@ -120,6 +120,15 @@ function pinMeasureOrNull(raw) {
     var width = pinNumberOrNull(raw.width, PIN_MEASURE_RANGE.width);
     if (width !== null && !(width > 0)) width = null;
     if (depth === null || up === null || side === null) return null;
+    // Отсчёт «от центра грина»: UP — метры НАЗАД от центра к заднему краю,
+    // SIDE — метры в сторону от центральной линии. Так удобнее на пар-3, где
+    // флажок ставят «середина и немного назад», а не «12 метров от переднего
+    // края». В базе храним именно эти два числа и флаг fromCenter, а в точку
+    // на схеме переводим уже здесь.
+    if (raw.fromCenter === true) {
+        if (up > depth / 2) return null;
+        return { depth: depth, up: up, side: side, width: width, fromCenter: true };
+    }
     // UP не может быть больше глубины грина: такое число — опечатка, а не
     // позиция, поэтому такую лунку считаем неизмеренной, а не «за грином».
     if (up > depth) return null;
@@ -129,7 +138,10 @@ function pinMeasureOrNull(raw) {
 // Доля по глубине: 0 — передний край, 1 — задний.
 function pinDepthRatio(measure) {
     if (!measure || !measure.depth) return null;
-    var r = measure.up / measure.depth;
+    // От центра: 0.5 — центр грина, + вперёд к заднему краю.
+    var r = measure.fromCenter
+        ? 0.5 + measure.up / measure.depth
+        : measure.up / measure.depth;
     return Math.max(0, Math.min(1, r));
 }
 
@@ -166,53 +178,76 @@ function pinMeasureText(measure) {
     if (!measure) return '';
     var en = pinPanelLangEn();
     var parts = [
-        'UP ' + measure.up.toFixed(1) + (en ? ' m' : ' м'),
+        (measure.fromCenter ? (en ? 'FROM CENTRE ' : 'ОТ ЦЕНТРА ') : 'UP ') +
+            measure.up.toFixed(1) + (en ? ' m' : ' м'),
         'SIDE ' + pinSideText(measure.side),
         'DEPTH ' + measure.depth.toFixed(1) + (en ? ' m' : ' м')
     ];
     return parts.join(' · ');
 }
 
-// ── Сторона: число + буква L/R ───────────────────────────────────────────
+// ── Сторона: число и буква-метка L/R ─────────────────────────────────────
 //
-// Админ вводит SIDE числом и буквой: «3,5 R» — 3.5 метра вправо от центральной
-// линии, «3,5 L» — влево. Число в базе по-прежнему одно (side: +вправо,
-// −влево), поэтому буква — это способ ввода и чтения, а не второе поле.
-// В режиме «только число» знак минус делает то же самое, так что старые
-// записи без буквы читаются как раньше.
-function pinSideLetter(side) {
+// Админ сам решает, как записать сторону: можно «3,5», можно «-3,5», можно
+// «3,5» и нажать букву. Поэтому буква здесь — ПОДПИСЬ, а не преобразование
+// числа: она не переписывает поле и не меняет знак, а уточняет, в какую
+// сторону смотрит админ, когда он записал число без знака.
+//
+// Число в базе остаётся одним (side), знак — по умолчанию им и задаётся;
+// буква хранится отдельной меткой sideLetter ('L' / 'R') и нужна только
+// тогда, когда числа без знака недостаточно. Старые записи без метки
+// читаются по знаку, как раньше.
+function normalizeSideLetter(value) {
+    var letter = typeof value === 'string' ? value.trim().toUpperCase() : '';
+    return letter === 'L' || letter === 'R' ? letter : '';
+}
+
+// Метка стороны для лунки: явная метка админа, иначе — по знаку числа.
+function pinSideLetter(side, letter) {
+    var mark = normalizeSideLetter(letter);
+    if (mark) return mark;
     if (side === null || side === undefined || !isFinite(side)) return '';
     if (Math.abs(side) < 0.05) return '';      // ровно центр — буквы нет
     return side > 0 ? 'R' : 'L';
 }
 
-// Число стороны без знака: буква уже говорит, в какую сторону.
+// Число стороны без знака, если направление уже задано буквой: «3,5 L»
+// читается лучше, чем «−3,5 L».
 function pinSideAbsText(side) {
     if (side === null || side === undefined || !isFinite(side)) return '';
     return Math.abs(side).toFixed(1).replace('.', ',');
 }
 
-// «3,5 R» / «3,5 L» / «0,0» — так SIDE читается на поле.
-function pinSideText(side) {
+// «3,5 R» / «3,5 L» / «-3,5» — как SIDE читается на поле. Если буквы нет
+// (метка пустая и знака не хватает), показываем число как есть.
+function pinSideText(side, letter) {
     if (side === null || side === undefined || !isFinite(side)) return '';
-    var letter = pinSideLetter(side);
-    var num = pinSideAbsText(side);
-    return letter ? num + ' ' + letter : num;
+    var mark = pinSideLetter(side, letter);
+    if (!mark) return side.toFixed(1).replace('.', ',');
+    return pinSideAbsText(side) + ' ' + mark;
 }
 
 // Сторона словами: для экрана игрока и подсказки в админке.
-function pinSidePhrase(side) {
+function pinSidePhrase(side, letter) {
     var en = pinPanelLangEn();
     if (side === null || side === undefined || !isFinite(side)) return '';
+    var mark = pinSideLetter(side, letter);
+    // Явная метка админа важнее знака и величины: он так и сказал — L или R.
+    if (mark === 'R' && (!normalizeSideLetter(letter) ? Math.abs(side) > 1.5 : true)) {
+        return en ? 'right of the centre line' : 'правее центральной линии';
+    }
+    if (mark === 'L' && (!normalizeSideLetter(letter) ? Math.abs(side) > 1.5 : true)) {
+        return en ? 'left of the centre line' : 'левее центральной линии';
+    }
     if (Math.abs(side) <= 1.5) return en ? 'centre' : 'по центру';
-    return side > 0
-        ? (en ? 'right of the centre line' : 'правее центральной линии')
-        : (en ? 'left of the centre line' : 'левее центральной линии');
+    if (mark === 'R') return en ? 'right of the centre line' : 'правее центральной линии';
+    if (mark === 'L') return en ? 'left of the centre line' : 'левее центральной линии';
+    return en ? 'centre' : 'по центру';
 }
 
 // Куда смотрит флажок словами: сначала «сколько вперёд», потом сторона —
 // так игрок читает это на поле, а не как таблицу координат.
-function pinMeasureWords(measure) {
+function pinMeasureWords(measure, sideLetter) {
     if (!measure) return '';
     var en = pinPanelLangEn();
     var depthWord;
@@ -220,26 +255,32 @@ function pinMeasureWords(measure) {
     if (ratio < 0.34) depthWord = en ? 'front' : 'ближняя часть';
     else if (ratio > 0.66) depthWord = en ? 'back' : 'дальняя часть';
     else depthWord = en ? 'middle' : 'середина';
-    var sideWord = pinSidePhrase(measure.side);
-    var head = en
-        ? 'Flag ' + measure.up.toFixed(1) + ' m from the front, ' + depthWord
-        : 'Флажок ' + measure.up.toFixed(1) + ' м от переднего края, ' + depthWord;
+    var sideWord = pinSidePhrase(measure.side, sideLetter);
+    var head = measure.fromCenter
+        ? (en
+            ? 'Flag ' + measure.up.toFixed(1) + ' m back from the centre, ' + depthWord
+            : 'Флажок ' + measure.up.toFixed(1) + ' м назад от центра грина, ' + depthWord)
+        : (en
+            ? 'Flag ' + measure.up.toFixed(1) + ' m from the front, ' + depthWord
+            : 'Флажок ' + measure.up.toFixed(1) + ' м от переднего края, ' + depthWord);
     return head + ', ' + sideWord;
 }
 
 // Схема грина картинкой. Принимаем data:URL (загружено админом, сжато до
 // 900 px) и https: — всё остальное отбрасываем: чужие схемы с непроверенным
 // протоколом игроку на поле не нужны.
+var PIN_GREEN_IMAGE_MAX_CHARS = 1800000;
+
 function normalizePinGreenImage(raw) {
     if (typeof raw === 'string') {
         var s = raw.trim();
-        if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(s) && s.length <= 900000) return s;
+        if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(s) && s.length <= PIN_GREEN_IMAGE_MAX_CHARS) return s;
         return '';
     }
     if (!raw || typeof raw !== 'object') return '';
     var url = typeof raw.url === 'string' ? raw.url.trim() : '';
     if (!url) return '';
-    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(url) && url.length <= 900000) return url;
+    if (/^data:image\/(png|jpe?g|webp);base64,[a-z0-9+/=\s]+$/i.test(url) && url.length <= PIN_GREEN_IMAGE_MAX_CHARS) return url;
     if (/^https:\/\//i.test(url) && url.length <= 900) return url;
     return '';
 }
@@ -281,11 +322,13 @@ function normalizePinPositions(value) {
         // Ручная точка флажка (админ перетащил его на схеме). Работает и без
         // чисел: картинка + точка — уже полноценная пин-позиция.
         var point = raw && typeof raw === 'object' ? pinPointOrNull(raw.point) : null;
+        // Метка стороны — отдельная подпись к числу SIDE ('L' / 'R').
+        var sideLetter = raw && typeof raw === 'object' ? normalizeSideLetter(raw.sideLetter) : '';
         // Неизвестная зона — это битые данные, а не «центр»: такую запись
         // отбрасываем. Но лунка может быть описана только размерами или
         // только схемой грина — тогда зона не нужна, достаточно UP/SIDE/DEPTH.
         if (PIN_ZONES.indexOf(zone) === -1) {
-            if (!measure && !image && !point) return;
+            if (!measure && !image && !point && !sideLetter) return;
             zone = 'mc';
         }
         // Явно заданная зона без валидных чисел — не «лунка без данных», а
@@ -295,6 +338,7 @@ function normalizePinPositions(value) {
         if (measure) entry.measure = measure;
         if (image) entry.image = image;
         if (point) entry.point = point;
+        if (sideLetter) entry.sideLetter = sideLetter;
         out.holes[h] = entry;
     });
     return out;
@@ -435,8 +479,9 @@ function pinPanelHTML(id, hole, pin) {
     var clubNote = pinPositionsState.note ? String(pinPositionsState.note) : '';
     var measureLine = measure
         ? '<dl class="pin-measure">' +
-            '<div class="pin-measure__row"><dt>UP</dt><dd>' + measure.up.toFixed(1) + '<span>' + (en ? ' m' : ' м') + '</span></dd></div>' +
-            '<div class="pin-measure__row"><dt>SIDE</dt><dd>' + pinSideText(measure.side) +
+            '<div class="pin-measure__row"><dt>' + (measure.fromCenter ? (en ? 'FROM C' : 'ОТ ЦЕНТРА') : 'UP') + '</dt><dd>' +
+                measure.up.toFixed(1) + '<span>' + (en ? ' m' : ' м') + '</span></dd></div>' +
+            '<div class="pin-measure__row"><dt>SIDE</dt><dd>' + pinSideText(measure.side, pin.sideLetter) +
                 '<span>' + (en ? ' m' : ' м') + '</span></dd></div>' +
             '<div class="pin-measure__row"><dt>DEPTH</dt><dd>' + measure.depth.toFixed(1) + '<span>' + (en ? ' m' : ' м') + '</span></dd></div>' +
             (measure.width !== null && measure.width !== undefined
@@ -444,7 +489,7 @@ function pinPanelHTML(id, hole, pin) {
                 : '') +
           '</dl>'
         : '';
-    var words = measure ? pinMeasureWords(measure) : '';
+    var words = measure ? pinMeasureWords(measure, pin.sideLetter) : '';
     return '' +
         '<button type="button" class="pin-tab" data-act="pestovoPinExpand" data-arg="' + escapeHtml(id) + '"' +
             ' aria-controls="' + escapeHtml(id) + '-sheet" aria-expanded="false"' +
@@ -467,7 +512,7 @@ function pinPanelHTML(id, hole, pin) {
                 (par ? '<span>· ' + (en ? 'par ' : 'пар ') + escapeHtml(par) + '</span>' : '') + '</div>' +
             '<div class="pin-green' + (image ? ' pin-green--photo' : '') + '" role="img" aria-label="' +
                 escapeHtml(measure
-                    ? (en ? 'Green: ' + pinMeasureWords(measure) : 'Грин: ' + pinMeasureWords(measure))
+                    ? (en ? 'Green: ' + pinMeasureWords(measure, pin.sideLetter) : 'Грин: ' + pinMeasureWords(measure, pin.sideLetter))
                     : (pin.point && image
                         ? (en ? 'Green: the flag is marked on the layout' : 'Грин: флажок отмечен на схеме')
                         : (en ? 'Green layout: flag at ' + meta.en.toLowerCase() : 'Схема грина: флажок — ' + meta.ru.toLowerCase()))) + '">' +
@@ -739,6 +784,8 @@ if (typeof window !== 'undefined') {
     window.pinDepthRatio = pinDepthRatio;
     window.pinSideRatio = pinSideRatio;
     window.normalizePinGreenImage = normalizePinGreenImage;
+    window.PIN_GREEN_IMAGE_MAX_CHARS = PIN_GREEN_IMAGE_MAX_CHARS;
+    window.normalizeSideLetter = normalizeSideLetter;
     window.normalizePinPositions = normalizePinPositions;
     window.pestovoPinPositions = pestovoPinPositions;
     window.pestovoPinForHole = pestovoPinForHole;

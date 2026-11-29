@@ -265,7 +265,7 @@ function we(e, a) {
   e && (e.innerHTML = a == null ? "" : String(a));
 }
 typeof window < "u" && Object.assign(window, { esc: j, html: ve, setSafeHtml: we });
-var L = 3e3;
+var H = 3e3;
 function z() {
   if (typeof document > "u" || !document.body) return null;
   var e = document.getElementById("toast-root");
@@ -274,9 +274,9 @@ function z() {
 function K(e) {
   return e === "error" ? '<i class="fas fa-triangle-exclamation"></i>' : e === "warn" ? '<i class="fas fa-bell"></i>' : e === "info" ? '<i class="fas fa-circle-info"></i>' : '<i class="fas fa-circle-check"></i>';
 }
-function M(e, a, r) {
+function L(e, a, r) {
   a = a || "success", r = r || {};
-  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : L;
+  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : H;
   try {
     if (typeof document > "u" || !document.body) return null;
     var i = z();
@@ -336,10 +336,10 @@ function Se(e, a) {
   a = a || {};
   var r = (e || []).slice();
   if (r.length) {
-    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = L + n;
+    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = H + n;
     r.forEach(function(o, s) {
       setTimeout(function() {
-        typeof o == "string" ? M(o, a.type || "warn", a.toastOpts || {}) : M(o.msg || o.html || "", o.type || a.type || "warn", o.opts || a.toastOpts || {});
+        typeof o == "string" ? L(o, a.type || "warn", a.toastOpts || {}) : L(o.msg || o.html || "", o.type || a.type || "warn", o.opts || a.toastOpts || {});
       }, s * i);
     });
   }
@@ -368,7 +368,7 @@ function Q(e) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: z, toastIconFor: K, toast: M, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: H, ensureToastRoot: z, toastIconFor: K, toast: L, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
 var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
@@ -1489,7 +1489,15 @@ var h = function() {
     pin_pos_image_hint: "Загрузите картинку грина (скриншот из приложения, фото схемы): флажок будет нарисован прямо на ней по числам UP/SIDE/DEPTH. Передний край — снизу картинки.",
     pin_pos_image_pick: "Загрузить схему",
     pin_pos_image_clear: "Убрать схему",
-    pin_pos_side_aria: "Сторона: лево или право",
+    pin_pos_side_aria: "Метка стороны: лево или право",
+    pin_pos_side_free: "Можно без минуса: сторону задаёт метка L или R.",
+    pin_pos_side_l: "Левее центральной линии",
+    pin_pos_side_r: "Правее центральной линии",
+    pin_pos_from_center: "от центра",
+    pin_pos_image_quality: "Качество схемы",
+    pin_pos_image_quality_max: "Максимально чётко (до 2400 px)",
+    pin_pos_image_quality_compact: "Компактнее (до 1600 px)",
+    pin_pos_image_recompress: "Сделать крупнее",
     pin_pos_point_title: "Флажок прямо на схеме",
     pin_pos_point_hint: "Нажмите на схему справа или перетащите флажок — точка сохранится вместе с лункой. Если заданы DEPTH и WIDTH, UP и SIDE пересчитаются по точке автоматически.",
     pin_pos_point_clear: "Убрать точку",
@@ -2586,7 +2594,15 @@ Catalina = Natalia`,
     pin_pos_image_hint: "Upload a green image (an app screenshot, a photo of the layout): the flag is drawn on it using UP/SIDE/DEPTH. The front edge is at the bottom of the image.",
     pin_pos_image_pick: "Upload layout",
     pin_pos_image_clear: "Remove layout",
-    pin_pos_side_aria: "Side: left or right",
+    pin_pos_side_aria: "Side label: left or right",
+    pin_pos_side_free: "No minus needed: the L or R label sets the side.",
+    pin_pos_side_l: "Left of the centre line",
+    pin_pos_side_r: "Right of the centre line",
+    pin_pos_from_center: "from the centre",
+    pin_pos_image_quality: "Layout quality",
+    pin_pos_image_quality_max: "Sharpest detail (up to 2400 px)",
+    pin_pos_image_quality_compact: "More compact (up to 1600 px)",
+    pin_pos_image_recompress: "Make it larger",
     pin_pos_point_title: "Flag right on the layout",
     pin_pos_point_hint: "Tap the layout on the right or drag the flag — the point is saved with the hole. If DEPTH and WIDTH are set, UP and SIDE are recalculated from the point automatically.",
     pin_pos_point_clear: "Remove the point",
@@ -2760,7 +2776,7 @@ function Te(e, a, r, n, i, o, s) {
     console.error("❌ Telegram Fetch Error (" + r + "):", l), toast("❌ Ошибка сети / Таймаут Telegram: " + d, "error");
   });
 }
-function H(e, a, r, n, i, o) {
+function M(e, a, r, n, i, o) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
   var s = D(r, n, i, o, !0), f = typeof AbortController < "u" ? new AbortController() : null, c = f ? setTimeout(function() {
     try {
@@ -2854,9 +2870,9 @@ function T(e, a, r, n, i) {
         "telegram:channel": !!(l.channelToken && l.channelId),
         vk: !!(m.token && m.peerId)
       }, p = [];
-      return g["telegram:group"] ? p.push(H(l.groupToken, l.groupId, e, a, r, n).then(function(y) {
+      return g["telegram:group"] ? p.push(M(l.groupToken, l.groupId, e, a, r, n).then(function(y) {
         d["telegram:group"] = y;
-      })) : d["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(H(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
+      })) : d["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(M(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
         d["telegram:channel"] = y;
       })) : d["telegram:channel"] = "not_configured", g.vk ? p.push($(m.token, m.peerId, e, a, r, n).then(function(y) {
         d.vk = y;
@@ -2886,7 +2902,7 @@ function X(e, a, r) {
     return console.warn("[alerts] delivery report not saved", o && o.message), n;
   });
 }
-typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: H, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: O, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
+typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: M, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: O, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
 export {
   ee as ADDR,
   Z as CLUB,
@@ -2897,7 +2913,7 @@ export {
   ae as TEES,
   te as TEE_ORDER,
   G as TIMINGS,
-  L as TOAST_DURATION_MS,
+  H as TOAST_DURATION_MS,
   xe as TOTAL_PAR,
   x as applyTranslations,
   D as buildOfficialCallText,
@@ -2935,14 +2951,14 @@ export {
   le as scoreClass,
   Te as sendTelegramDirectAlert,
   Re as sendTelegramOfficialAlert,
-  H as sendTelegramSilentAlert,
+  M as sendTelegramSilentAlert,
   Ce as sendVKDirectAlert,
   Ae as sendVKOfficialAlert,
   $ as sendVKSilentAlert,
   we as setSafeHtml,
   Y as t,
   fe as tnDateTs,
-  M as toast,
+  L as toast,
   K as toastIconFor,
   Se as toastSequence,
   Pe as toggleLang,

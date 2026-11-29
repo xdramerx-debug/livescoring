@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="img/icon-180.png">
     <link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png">
     <title data-i18n="nav_admin">Админ — Пестово</title>
-    <link rel="stylesheet" href="css/style.css?v=38b21346">
+    <link rel="stylesheet" href="css/style.css?v=d2770459">
     <link rel="stylesheet" href="css/theme-v2.css?v=265c7b83">
     <link rel="stylesheet" href="css/design-presets.css?v=77ff3916">
     <link rel="stylesheet" href="css/tournament-redesign.css?v=dc2bdd18">
@@ -24,7 +24,7 @@
     <script src="js/design-system.js?v=b78132a0"></script>
     <link rel="stylesheet" href="css/fonts-local.css?v=8523462a">
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link rel="stylesheet" href="css/fontawesome-subset.css?v=cfdeaff8">
+    <link rel="stylesheet" href="css/fontawesome-subset.css?v=6e75f2bc">
     <script defer src="js/clarity.js?v=2804c967"></script>
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/design-history.css?v=88bc27c1">
@@ -327,23 +327,30 @@
                         <div class="sev-sec-title" data-i18n="pin_pos_measure_title">Размеры грина в метрах</div>
                         <p class="sev-sec-sub" data-i18n="pin_pos_measure_hint">UP — сколько метров вперёд от переднего края, SIDE — сколько метров в сторону от центральной линии (+ вправо, − влево), DEPTH — глубина грина. По этим числам флажок встаёт на схеме точно, а не по зоне 3×3.</p>
                         <div class="pin-pos-measure">
-                            <label class="pin-pos-measure__field" for="pin-pos-up">
-                                <span class="pin-pos-measure__name">UP</span>
-                                <span class="pin-pos-measure__sub" data-i18n="pin_pos_measure_up">вперёд</span>
+                            <div class="pin-pos-measure__field pin-pos-measure__field--up">
+                                <label class="pin-pos-measure__side-top" for="pin-pos-up">
+                                    <span class="pin-pos-measure__name">UP</span>
+                                    <span class="pin-pos-measure__sub" id="pin-pos-up-hint" data-i18n="pin_pos_measure_up">вперёд</span>
+                                </label>
                                 <input type="text" inputmode="decimal" id="pin-pos-up" class="form-input" data-act="pinAdminSetMeasure" data-arg="up" data-val="1" placeholder="8,0" autocomplete="off">
-                            </label>
+                                <label class="pin-pos-from-center" for="pin-pos-from-center">
+                                    <input type="checkbox" id="pin-pos-from-center" data-act="pinAdminSetFromCenter" data-checked="1">
+                                    <span data-i18n="pin_pos_from_center">от центра</span>
+                                </label>
+                            </div>
                             <div class="pin-pos-measure__field pin-pos-measure__field--side">
                                 <label class="pin-pos-measure__side-top" for="pin-pos-side">
                                     <span class="pin-pos-measure__name">SIDE</span>
                                     <span class="pin-pos-measure__sub" data-i18n="pin_pos_measure_side">число и сторона</span>
                                 </label>
                                 <div class="pin-pos-side-row">
-                                    <input type="text" inputmode="decimal" id="pin-pos-side" class="form-input" data-act="pinAdminSetMeasure" data-arg="side" data-val="1" placeholder="3,5" autocomplete="off">
-                                    <div class="pin-pos-side-letters" id="pin-pos-side-letter-group" role="group" aria-label="Сторона: лево или право" data-i18n-aria-label="pin_pos_side_aria">
-                                        <button type="button" class="pin-pos-side-letter" id="pin-pos-side-l" data-act="pinAdminSetSideLetter" data-arg="L" aria-pressed="false">L</button>
-                                        <button type="button" class="pin-pos-side-letter" id="pin-pos-side-r" data-act="pinAdminSetSideLetter" data-arg="R" aria-pressed="true">R</button>
+                                    <input type="text" inputmode="decimal" id="pin-pos-side" class="form-input" data-act="pinAdminSetMeasure" data-arg="side" data-val="1" placeholder="3,5 или -3,5" autocomplete="off">
+                                    <div class="pin-pos-side-letters" id="pin-pos-side-letter-group" role="group" aria-label="Метка стороны: лево или право" data-i18n-aria-label="pin_pos_side_aria">
+                                        <button type="button" class="pin-pos-side-letter" id="pin-pos-side-l" data-act="pinAdminSetSideLetter" data-arg="L" aria-pressed="false" aria-label="Левее центральной линии" data-i18n-aria-label="pin_pos_side_l">L</button>
+                                        <button type="button" class="pin-pos-side-letter" id="pin-pos-side-r" data-act="pinAdminSetSideLetter" data-arg="R" aria-pressed="false" aria-label="Правее центральной линии" data-i18n-aria-label="pin_pos_side_r">R</button>
                                     </div>
                                 </div>
+                                <p class="pin-pos-side-free" id="pin-pos-side-free" data-i18n="pin_pos_side_free">Можно без минуса: сторону задаёт метка L или R.</p>
                                 <p class="pin-pos-side-caption" id="pin-pos-side-caption"></p>
                             </div>
                             <label class="pin-pos-measure__field" for="pin-pos-depth">
@@ -371,6 +378,16 @@
                             </label>
                             <button type="button" class="btn btn-ol" id="pin-pos-image-clear" data-act="pinAdminClearImage" hidden>
                                 <i class="fas fa-trash-can" aria-hidden="true"></i> <span data-i18n="pin_pos_image_clear">Убрать схему</span>
+                            </button>
+                            <label class="pin-pos-image-quality" for="pin-pos-image-quality">
+                                <span data-i18n="pin_pos_image_quality">Качество схемы</span>
+                                <select id="pin-pos-image-quality" class="form-input">
+                                    <option value="max" data-i18n="pin_pos_image_quality_max">Максимально чётко (до 2400 px)</option>
+                                    <option value="compact" data-i18n="pin_pos_image_quality_compact">Компактнее (до 1600 px)</option>
+                                </select>
+                            </label>
+                            <button type="button" class="btn btn-ol" id="pin-pos-image-recompress" data-act="pinAdminRecompressImage" data-arg="max" hidden>
+                                <i class="fas fa-up-right-and-down-left-from-center" aria-hidden="true"></i> <span data-i18n="pin_pos_image_recompress">Сделать крупнее</span>
                             </button>
                             <p class="pin-pos-image-state" id="pin-pos-image-state"></p>
                         </div>
@@ -1289,12 +1306,12 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.143.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.144.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=a699e48d"></script>
+<script type="module" src="dist/livescoring-modules.js?v=5a8129d6"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=b99aae7a"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
@@ -1327,8 +1344,8 @@
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=089f4c04"></script>
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=b1441d0a"></script>
 <script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=9a96fde3"></script>
-<script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=a9a6b778"></script>
-<script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=9dbb24f0"></script>
+<script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=36f06a63"></script>
+<script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=cea02348"></script>
 <script type="text/plain" data-admin-lazy="display" data-admin-src="js/admin-display.js?v=a7eae245"></script>
 <script type="text/plain" data-admin-lazy="entry" data-admin-src="js/entry-scorecard.js?v=9b8c4167"></script>
 <script type="text/plain" data-admin-lazy="entry" data-admin-src="js/admin-entry-scorecard.js?v=9e8944c5"></script>

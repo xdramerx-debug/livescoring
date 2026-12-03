@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/pr164.css?v=a5317bf8">
     <link rel="stylesheet" href="css/pr164-adapter.css?v=fc8b6b09">
-    <link rel="stylesheet" href="css/stats-page.css?v=6d122d45">
+    <link rel="stylesheet" href="css/stats-page.css?v=2d6ed233">
 </head>
 <body class="pv-ux pv-has-bottomnav stats-page">
 <a class="pv-skip-link" href="#pv-main" data-i18n="pv_skip_content">К содержимому</a>
@@ -58,18 +58,27 @@
 
 <main id="pv-main" tabindex="-1" class="container clarity-page-main stats-layout">
     <div class="card page-filters-card">
-        <div class="clarity-filter-toolbar"><span class="clarity-toolbar-title" data-clarity-ru="Выборка результатов" data-clarity-en="Results sample">Выборка результатов</span><button type="button" id="stats-refresh" class="btn btn-ol" data-clarity-ru="Обновить данные" data-clarity-en="Refresh data">Обновить данные</button></div>
-<div class="stats-filter-fields">        <div class="form-row">
-            <div class="form-group"><label for="stats-date-from" data-i18n="date_from_label">Дата с</label><input type="date" id="stats-date-from" class="form-input"></div>
-            <div class="form-group"><label for="stats-date-to" data-i18n="date_to_label">Дата по</label><input type="date" id="stats-date-to" class="form-input"></div>
-            <div class="form-group"><label for="stats-format" data-clarity-ru="Формат" data-clarity-en="Format">Формат</label><select id="stats-format" class="form-input"><option value="" data-clarity-ru="Все форматы" data-clarity-en="All formats">Все форматы</option></select></div>
-            <div class="form-group"><label for="stats-min-rounds" data-clarity-ru="Раундов на игрока, от" data-clarity-en="Minimum full rounds per player">Раундов на игрока, от</label><select id="stats-min-rounds" class="form-input"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></div>
-            <button type="button" id="stats-date-reset" class="btn btn-ol" data-i18n="date_filter_reset">Сбросить</button>
+        <div class="clarity-filter-toolbar">
+            <details class="stats-filter-disclosure" id="stats-filter-disclosure">
+                <summary class="clarity-toolbar-title">
+                    <span data-clarity-ru="Выборка результатов" data-clarity-en="Results sample">Выборка результатов</span><i class="fas fa-chevron-down stats-filter-chevron" aria-hidden="true"></i>
+                </summary>
+                <div class="stats-filter-content">
+                    <div class="stats-filter-fields"><div class="form-row">
+                        <div class="form-group"><label for="stats-date-from" data-i18n="date_from_label">Дата с</label><input type="date" id="stats-date-from" class="form-input"></div>
+                        <div class="form-group"><label for="stats-date-to" data-i18n="date_to_label">Дата по</label><input type="date" id="stats-date-to" class="form-input"></div>
+                        <div class="form-group"><label for="stats-format" data-clarity-ru="Формат" data-clarity-en="Format">Формат</label><select id="stats-format" class="form-input"><option value="" data-clarity-ru="Все форматы" data-clarity-en="All formats">Все форматы</option></select></div>
+                        <div class="form-group"><label for="stats-min-rounds" data-clarity-ru="Раундов на игрока, от" data-clarity-en="Minimum full rounds per player">Раундов на игрока, от</label><select id="stats-min-rounds" class="form-input"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></div>
+                        <button type="button" id="stats-date-reset" class="btn btn-ol" data-i18n="date_filter_reset">Сбросить</button>
+                    </div></div>
+                    <div class="date-presets" id="stats-date-presets"></div>
+                    <p id="stats-date-hint" role="alert" class="hidden"></p>
+                    <p id="stats-filter-extra" role="status" class="clarity-help"></p>
+                    <p id="stats-filter-summary" role="status"></p>
+                </div>
+            </details>
+            <button type="button" id="stats-refresh" class="btn btn-ol" data-clarity-ru="Обновить данные" data-clarity-en="Refresh data">Обновить данные</button>
         </div>
-</div>        <div class="date-presets" id="stats-date-presets"></div>
-        <p id="stats-date-hint" role="alert" class="hidden"></p>
-        <p id="stats-filter-extra" role="status" class="clarity-help"></p><p id="stats-filter-summary" role="status"></p>
-
     </div>
     <section class="card stats-panel"><h2><i class="fas fa-chart-pie"></i> <span data-i18n="total_stats">Общая статистика</span></h2>
     <div class="stats-grid" id="general-stats" aria-live="polite"><div class="loading"><div class="spinner"></div><span data-clarity-ru="Собираем статистику клуба…" data-clarity-en="Loading club statistics…">Собираем статистику клуба…</span></div></div></section>
@@ -79,7 +88,7 @@
     <section class="card stats-panel"><h2><i class="fas fa-flag"></i> <span data-i18n="hole_difficulty">Сложность лунок</span></h2><p class="stats-section-note" data-clarity-ru="Средний счёт относительно пара. Прочерк означает, что данных ещё нет." data-clarity-en="Average score relative to par. A dash means no scores yet.">Средний счёт относительно пара. Прочерк означает, что данных ещё нет.</p><div id="hole-difficulty"></div></section>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.144.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.145.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>

@@ -49,6 +49,7 @@ var PIN_ADMIN_HOLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
 var pinAdminDraft = null;
 var pinAdminDirty = false;
 var pinAdminSaving = false;
+var pinAdminEnabledSaving = false;
 var pinAdminSavingObserved = false;
 var pinAdminActiveHole = 1;
 
@@ -123,9 +124,52 @@ function pinAdminStatus(text, kind) {
 
 function pinAdminSetEnabled(enabled) {
     var draft = pinAdminDraftOrLoad();
-    draft.enabled = !!enabled;
-    pinAdminDirty = true;
+    if (pinAdminEnabledSaving) return;
+    var previous = draft.enabled !== false;
+    var next = !!enabled;
+    if (previous === next) return;
+    var hadUnsavedChanges = pinAdminDirty;
+    draft.enabled = next;
+    pinAdminEnabledSaving = true;
     renderPinPositionsAdmin();
+
+    // Visibility is a global switch, so apply it immediately rather than
+    // making the admin press the separate “save pin positions” button.
+    if (typeof db === 'undefined' || !db) {
+        draft.enabled = previous;
+        pinAdminEnabledSaving = false;
+        pinAdminDirty = hadUnsavedChanges;
+        pinAdminStatus(pinAdminRu(
+            'Нет соединения с базой — настройка не изменена.',
+            'Database is unavailable — the setting was not changed.'), 'error');
+        renderPinPositionsAdmin();
+        return;
+    }
+
+    db.ref(PIN_POSITIONS_PATH + '/enabled').set(next).then(function () {
+        var current = typeof pestovoPinPositions === 'function'
+            ? pestovoPinPositions() : normalizePinPositions(null);
+        var updated = pinAdminClone(current);
+        updated.enabled = next;
+        if (typeof pestovoPinPositionsApply === 'function') pestovoPinPositionsApply(updated);
+        // Preserve any edits to hole positions which were already waiting to be
+        // saved; only the visibility switch itself is committed immediately.
+        draft.enabled = next;
+        pinAdminDirty = hadUnsavedChanges;
+        pinAdminStatus(pinAdminRu(
+            next ? 'Плашка включена для всех игроков.' : 'Плашка выключена для всех игроков.',
+            next ? 'Pin position tab enabled for all players.' : 'Pin position tab disabled for all players.'), 'success');
+    }).catch(function (error) {
+        console.warn('[pin-admin] visibility update failed', error);
+        draft.enabled = previous;
+        pinAdminDirty = hadUnsavedChanges;
+        pinAdminStatus(pinAdminRu(
+            'Не удалось изменить настройку. Проверьте соединение и права администратора.',
+            'Could not change the setting. Check the connection and administrator rights.'), 'error');
+    }).then(function () {
+        pinAdminEnabledSaving = false;
+        renderPinPositionsAdmin();
+    });
 }
 
 function pinAdminSetNote(value) {
@@ -906,7 +950,10 @@ function renderPinPositionsAdmin() {
             : '';
     }
     var toggle = pinAdminGet('pin-pos-enabled');
-    if (toggle) toggle.checked = draft.enabled !== false;
+    if (toggle) {
+        toggle.checked = draft.enabled !== false;
+        toggle.disabled = pinAdminEnabledSaving;
+    }
     var clubNote = pinAdminGet('pin-pos-note');
     if (clubNote && clubNote.value !== (draft.note || '')) clubNote.value = draft.note || '';
     var holeNote = pinAdminGet('pin-pos-hole-note');

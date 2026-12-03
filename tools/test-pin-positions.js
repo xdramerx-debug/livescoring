@@ -336,6 +336,23 @@ function swipe(win, el, dx) {
     check(doc.getElementById('pin-pos-zone-label').textContent === 'Центр грина',
         'новая лунка по умолчанию — центр грина');
 
+    // Visibility is a global setting and is committed immediately, without
+    // writing the editor's other fields or waiting for the positions save button.
+    win.pinAdminSetEnabled(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    check(writes.some(item => item.path === 'settings/pin_positions/enabled' && item.value === false),
+        'выключение плашки сразу сохраняется отдельным глобальным флагом');
+    check(win.pestovoPinPositions().enabled === false && doc.getElementById('pin-pos-enabled').checked === false,
+        'выключение сразу применяется локально и отражается в переключателе');
+    check(doc.getElementById('pin-pos-dirty').hidden === true,
+        'переключение плашки не помечает редактор позиций как несохранённый');
+    win.pinAdminSetEnabled(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    check(writes.some(item => item.path === 'settings/pin_positions/enabled' && item.value === true),
+        'включение плашки сразу сохраняется для всех');
+    check(win.pestovoPinPositions().enabled === true,
+        'включение сразу применяется на экране игрока');
+
     win.pinAdminSelectHole(7);
     check(doc.getElementById('pin-pos-hole-title').textContent === 'Лунка 7',
         'выбор лунки переключает активную (номер в заголовке)');
@@ -346,9 +363,15 @@ function swipe(win, el, dx) {
         'маркер в превью двигается вместе с зоной');
     win.pinAdminSetHoleNote('Флажок за бункером');
     win.pinAdminSetNote('Сегодня грин быстрый');
+    win.pinAdminSetEnabled(false);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    check(doc.getElementById('pin-pos-dirty').hidden === false &&
+        win.pinAdminPayload().holes[7].zone === 'bl' && win.pinAdminPayload().note === 'Сегодня грин быстрый',
+        'глобальное выключение сразу сохраняется, не теряя несохранённые позиции');
     win.pinAdminSetEnabled(true);
+    await new Promise(resolve => setTimeout(resolve, 0));
     check(doc.getElementById('pin-pos-dirty').hidden === false,
-        'несохранённые правки видны администратору');
+        'несохранённые правки остаются отмечены после переключения плашки');
 
     win.pinAdminSave();
     await new Promise(resolve => setTimeout(resolve, 0));

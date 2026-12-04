@@ -137,18 +137,24 @@ function pinImportExcelProcessExcel(file) {
         var sheetName = workbook.SheetNames[0];
         var worksheet = workbook.Sheets[sheetName];
 
+        console.log('[pin-import-excel] Sheet name:', sheetName);
+        console.log('[pin-import-excel] Sheet keys:', Object.keys(worksheet));
+
         // Конвертируем в массив массивов
         var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-        // Отладка: показываем первые 25 строк в превью для диагностики
+        console.log('[pin-import-excel] Total rows:', jsonData.length);
+        console.log('[pin-import-excel] All data:', JSON.stringify(jsonData, null, 2));
+
+        // Показываем ВСЕ данные файла для диагностики
         pinImportExcelShowDebugData(jsonData);
 
         // Парсим данные
         var parsed = pinImportExcelParseData(jsonData);
 
         if (!parsed || Object.keys(parsed.holes).length === 0) {
-            pinImportExcelStatus('Не удалось найти данные по лункам. См. отладочную информацию ниже.', 'error');
-            pinImportExcelShowManualInput();
+            pinImportExcelStatus('Не удалось найти данные. См. таблицу ниже — скопируйте содержимое и отправьте разработчику.', 'error');
+            pinImportExcelShowCopyButton(jsonData);
             return;
         }
 
@@ -364,26 +370,43 @@ function pinImportExcelParseByPattern(jsonData, dateFound) {
     console.log('[pin-import-excel] Using pattern-based parsing');
     var holes = {};
 
+    // Ищем строки где есть число 1-18 и число 15-60 (depth)
     for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
         console.log('[pin-import-excel] Pattern row', i, ':', row);
 
-        var firstCell = row[0];
-        var holeNum = parseInt(firstCell, 10);
+        // Ищем в строке число 1-18 (номер лунки)
+        for (var j = 0; j < row.length; j++) {
+            var cell = row[j];
+            var holeNum = parseInt(cell, 10);
 
-        if (isNaN(holeNum) || holeNum < 1 || holeNum > 9) continue;
+            if (isNaN(holeNum) || holeNum < 1 || holeNum > 18) continue;
 
-        // Проверяем что есть данные в нужных колонках
-        if (row.length < 4) continue;
+            // Проверяем что рядом есть другие данные
+            if (j + 3 >= row.length) continue;
 
-        pinImportExcelParseRow(row, 0, holes);
-        if (row.length >= 8) {
-            pinImportExcelParseRow(row, 4, holes);
+            // Проверяем что через 3 ячейки есть число 15-60 (depth)
+            var depth = parseFloat(row[j + 3]);
+            if (isNaN(depth) || depth < 15 || depth > 60) continue;
+
+            // Нашли потенциальную строку данных!
+            var sideCell = row[j + 2];
+            var sideData = pinImportExcelParseSide(sideCell);
+
+            if (sideData && !holes[holeNum]) {
+                holes[holeNum] = {
+                    side: sideData.side,
+                    sideLetter: sideData.letter,
+                    depth: depth,
+                    on: String(row[j + 1] || '')
+                };
+                console.log('[pin-import-excel] Found hole', holeNum, ':', holes[holeNum]);
+            }
         }
 
-        // Если набрали 9 строк — стоп (первая таблица)
+        // Если набрали 18 лунок — стоп
         if (Object.keys(holes).length >= 18) break;
     }
 
@@ -704,13 +727,14 @@ function pinImportExcelShowDebugData(jsonData) {
     var preview = document.getElementById('pin-import-excel-preview');
     if (!preview) return;
 
-    var html = '<h4>🔍 Отладка: содержимое файла (первые 30 строк)</h4>';
+    var html = '<h4>🔍 Содержимое Excel файла:</h4>';
+    html += '<p style="font-size:12px;color:var(--muted);margin-bottom:12px;">';
+    html += 'Показаны все строки файла. Заголовки таблиц подсвечены жёлтым.</p>';
     html += '<div class="pin-import-excel-debug">';
     html += '<table class="pin-import-excel-debug-table">';
     html += '<tr><th>Строка</th><th>Содержимое</th></tr>';
 
-    var maxRows = Math.min(30, jsonData.length);
-    for (var i = 0; i < maxRows; i++) {
+    for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
         var rowText = '';
         if (Array.isArray(row)) {
@@ -720,7 +744,7 @@ function pinImportExcelShowDebugData(jsonData) {
         } else {
             rowText = String(row || '·');
         }
-        var isHeader = /HOLE|ЛУНКА/i.test(rowText);
+        var isHeader = /HOLE|ЛУНКА|Depth|SIDE/i.test(rowText);
         html += '<tr' + (isHeader ? ' class="is-header"' : '') + '>';
         html += '<td>' + (i + 1) + '</td>';
         html += '<td>' + escapeHtml(rowText) + '</td>';
@@ -728,8 +752,51 @@ function pinImportExcelShowDebugData(jsonData) {
     }
 
     html += '</table></div>';
+    html += '<button type="button" class="btn btn-ol btn-sm" onclick="pinImportExcelCopyData()" style="margin-top:12px;">';
+    html += '<i class="fas fa-copy"></i> Скопировать данные</button>';
+    html += '<textarea id="pin-import-excel-raw-data" style="display:none;">' + escapeHtml(JSON.stringify(jsonData)) + '</textarea>';
+
     preview.innerHTML = html;
     preview.hidden = false;
+}
+
+// Показать кнопку копирования данных
+function pinImportExcelShowCopyButton(jsonData) {
+    var preview = document.getElementById('pin-import-excel-preview');
+    if (!preview) return;
+
+    var html = '<h4>⚠️ Не удалось распознать данные</h4>';
+    html += '<p style="font-size:13px;color:var(--muted);margin:12px 0;">';
+    html += 'Парсер не нашёл данные по лункам в файле. Пожалуйста, скопируйте содержимое файла ниже и отправьте разработчику для исправления парсера.</p>';
+    html += '<button type="button" class="btn btn-ol" onclick="pinImportExcelCopyData()">';
+    html += '<i class="fas fa-copy"></i> Скопировать содержимое файла</button>';
+    html += '<textarea id="pin-import-excel-raw-data" style="display:none;">' + escapeHtml(JSON.stringify(jsonData)) + '</textarea>';
+    html += '<div style="margin-top:12px;">';
+    html += '<button type="button" class="btn btn-g" onclick="if(typeof pinImportV2Toggle===\'function\')pinImportV2Toggle();">';
+    html += '<i class="fas fa-bolt"></i> Использовать быстрый ввод</button>';
+    html += '</div>';
+
+    preview.innerHTML = html;
+    preview.hidden = false;
+}
+
+// Копировать данные в буфер обмена
+function pinImportExcelCopyData() {
+    var textarea = document.getElementById('pin-import-excel-raw-data');
+    if (!textarea) return;
+
+    textarea.style.display = 'block';
+    textarea.select();
+    textarea.setSelectionRange(0, 99999);
+
+    try {
+        document.execCommand('copy');
+        pinImportExcelStatus('✅ Данные скопированы в буфер обмена', 'success');
+    } catch (err) {
+        pinImportExcelStatus('❌ Не удалось скопировать. Выделите текст вручную.', 'error');
+    }
+
+    textarea.style.display = 'none';
 }
 
 // Показать превью импортированных данных
@@ -870,6 +937,7 @@ function pinImportExcelInit() {
 if (typeof window !== 'undefined') {
     window.pinImportExcelInit = pinImportExcelInit;
     window.pinImportExcelFileChosen = pinImportExcelFileChosen;
+    window.pinImportExcelCopyData = pinImportExcelCopyData;
 }
 
 // Автоинициализация

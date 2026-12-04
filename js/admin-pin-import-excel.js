@@ -140,11 +140,14 @@ function pinImportExcelProcessExcel(file) {
         // Конвертируем в массив массивов
         var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
+        // Отладка: показываем первые 25 строк в превью для диагностики
+        pinImportExcelShowDebugData(jsonData);
+
         // Парсим данные
         var parsed = pinImportExcelParseData(jsonData);
 
         if (!parsed || Object.keys(parsed.holes).length === 0) {
-            pinImportExcelStatus('Не удалось найти данные по лункам. Проверьте формат таблицы.', 'error');
+            pinImportExcelStatus('Не удалось найти данные по лункам. См. отладочную информацию ниже.', 'error');
             pinImportExcelShowManualInput();
             return;
         }
@@ -240,17 +243,17 @@ function pinImportExcelProcessPDF(file) {
 }
 
 // Парсинг данных из Excel (массив массивов)
+// Берёт данные только из ПЕРВОЙ таблицы (первого блока), игнорирует остальные 3 копии
 function pinImportExcelParseData(jsonData) {
     if (!jsonData || !Array.isArray(jsonData)) return null;
 
     var holes = {};
     var dateFound = null;
 
-    // Ищем дату в первых строках
-    for (var i = 0; i < Math.min(10, jsonData.length); i++) {
+    // ШАГ 1: Ищем дату в первых строках (до таблицы)
+    for (var i = 0; i < Math.min(20, jsonData.length); i++) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
-
         var rowText = row.join(' ');
         var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
         if (dateMatch) {
@@ -259,67 +262,77 @@ function pinImportExcelParseData(jsonData) {
         }
     }
 
-    // Ищем таблицу с данными
-    // Формат: HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
-    // или одна половина: HOLE | ON | SIDE | Depth
-
+    // ШАГ 2: Находим ПЕРВУЮ строку заголовка таблицы (содержит "HOLE")
+    var headerRowIdx = -1;
     for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
-        // Ищем строку с заголовками
-        var isHeader = false;
         for (var j = 0; j < row.length; j++) {
-            var cell = String(row[j]).toUpperCase().trim();
+            var cell = String(row[j] || '').toUpperCase().trim();
             if (cell === 'HOLE' || cell === 'ЛУНКА') {
-                isHeader = true;
+                headerRowIdx = i;
                 break;
             }
         }
-
-        if (isHeader) {
-            // Следующие строки - данные
-            // Берём только одну таблицу (первые 9 строк после заголовка)
-            var dataRows = 0;
-            for (var k = i + 1; k < jsonData.length && dataRows < 9; k++) {
-                var dataRow = jsonData[k];
-                if (!dataRow || !Array.isArray(dataRow)) continue;
-
-                // Проверяем что это строка с данными (первая ячейка - число 1-9)
-                var firstCell = dataRow[0];
-                if (typeof firstCell === 'number' && firstCell >= 1 && firstCell <= 9) {
-                    // Парсим первую половину (лунки 1-9)
-                    pinImportExcelParseRow(dataRow, 0, holes);
-
-                    // Парсим вторую половину если есть (лунки 10-18)
-                    if (dataRow.length >= 8) {
-                        pinImportExcelParseRow(dataRow, 4, holes);
-                    }
-
-                    dataRows++;
-                }
-            }
-
-            // Нашли таблицу, выходим (берём только первую)
-            break;
-        }
+        if (headerRowIdx !== -1) break; // Нашли первый заголовок — стоп
     }
 
-    // Если не нашли по заголовку, ищем по паттерну данных
-    if (Object.keys(holes).length === 0) {
-        for (var i = 0; i < jsonData.length; i++) {
-            var row = jsonData[i];
-            if (!row || !Array.isArray(row)) continue;
+    if (headerRowIdx === -1) {
+        // Не нашли заголовок — пробуем искать по паттерну данных
+        return pinImportExcelParseByPattern(jsonData, dateFound);
+    }
 
-            // Проверяем что первая ячейка - число 1-9
-            var firstCell = row[0];
-            if (typeof firstCell === 'number' && firstCell >= 1 && firstCell <= 9) {
-                pinImportExcelParseRow(row, 0, holes);
-                if (row.length >= 8) {
-                    pinImportExcelParseRow(row, 4, holes);
-                }
+    // ШАГ 3: Читаем данные после первого заголовка
+    // Берём ровно 9 строк данных (лунки 1-9 в первой половине, 10-18 во второй)
+    // Пропускаем пустые строки, останавливаемся при втором заголовке "HOLE"
+    var dataRowsFound = 0;
+    var k = headerRowIdx + 1;
+
+    while (k < jsonData.length && dataRowsFound < 9) {
+        var dataRow = jsonData[k];
+
+        // Пропускаем пустые строки
+        if (!dataRow || !Array.isArray(dataRow)) {
+            k++;
+            continue;
+        }
+
+        // Проверяем что это не второй заголовок (начало следующей таблицы)
+        var isFirstCellHole = false;
+        for (var j = 0; j < dataRow.length; j++) {
+            var cell = String(dataRow[j] || '').toUpperCase().trim();
+            if (cell === 'HOLE' || cell === 'ЛУНКА') {
+                isFirstCellHole = true;
+                break;
             }
         }
+        if (isFirstCellHole) break; // Начало следующей таблицы — стоп
+
+        // Проверяем что первая ячейка — номер лунки (1-9)
+        // Может быть числом 1 или строкой "1"
+        var firstCell = dataRow[0];
+        var holeNum = parseInt(firstCell, 10);
+
+        if (isNaN(holeNum) || holeNum < 1 || holeNum > 9) {
+            k++;
+            continue; // Не строка данных, пропускаем
+        }
+
+        // Парсим строку данных
+        // Формат: HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
+        // Индексы:   0     1     2      3       4     5     6      7
+
+        // Первая половина (лунки 1-9)
+        pinImportExcelParseRow(dataRow, 0, holes);
+
+        // Вторая половина (лунки 10-18) — если есть
+        if (dataRow.length >= 8) {
+            pinImportExcelParseRow(dataRow, 4, holes);
+        }
+
+        dataRowsFound++;
+        k++;
     }
 
     if (Object.keys(holes).length === 0) {
@@ -329,23 +342,62 @@ function pinImportExcelParseData(jsonData) {
     return { holes: holes, date: dateFound };
 }
 
-// Парсинг одной строки данных
+// Запасной парсинг: если не нашли заголовок, ищем по паттерну данных
+function pinImportExcelParseByPattern(jsonData, dateFound) {
+    var holes = {};
+
+    for (var i = 0; i < jsonData.length; i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+
+        var firstCell = row[0];
+        var holeNum = parseInt(firstCell, 10);
+
+        if (isNaN(holeNum) || holeNum < 1 || holeNum > 9) continue;
+
+        // Проверяем что есть данные в нужных колонках
+        if (row.length < 4) continue;
+
+        pinImportExcelParseRow(row, 0, holes);
+        if (row.length >= 8) {
+            pinImportExcelParseRow(row, 4, holes);
+        }
+
+        // Если набрали 9 строк — стоп (первая таблица)
+        if (Object.keys(holes).length >= 18) break;
+    }
+
+    if (Object.keys(holes).length === 0) {
+        return null;
+    }
+
+    return { holes: holes, date: dateFound };
+}
+
+// Парсинг одной строки данных начиная с указанного offset
+// offset=0 — первая половина (лунки 1-9), offset=4 — вторая половина (лунки 10-18)
 function pinImportExcelParseRow(row, offset, holes) {
     if (!row || row.length < offset + 4) return;
 
-    var holeNum = row[offset];
-    var on = row[offset + 1];
-    var side = row[offset + 2];
-    var depth = row[offset + 3];
+    var holeCell = row[offset];
+    var onCell = row[offset + 1];
+    var sideCell = row[offset + 2];
+    var depthCell = row[offset + 3];
 
-    // Проверяем что holeNum - число 1-18
-    if (typeof holeNum !== 'number' || holeNum < 1 || holeNum > 18) return;
+    // Номер лунки: может быть числом (1) или строкой ("1")
+    var holeNum = parseInt(holeCell, 10);
+    if (isNaN(holeNum) || holeNum < 1 || holeNum > 18) return;
 
-    // Проверяем что depth - число 15-60
-    if (typeof depth !== 'number' || depth < 15 || depth > 60) return;
+    // Depth: должен быть числом 15-60
+    var depth = parseFloat(depthCell);
+    if (isNaN(depth) || depth < 15 || depth > 60) return;
 
-    // Парсим SIDE
-    var sideData = pinImportExcelParseSide(side);
+    // ON: может быть числом (9) или строкой ("1-", "9+", "7+")
+    // Сохраняем как строку для отображения
+    var on = onCell !== null && onCell !== undefined ? String(onCell) : '';
+
+    // SIDE: парсим значение (7L, 9R, C, "7+", "1-" и т.д.)
+    var sideData = pinImportExcelParseSide(sideCell);
     if (!sideData) return;
 
     if (!holes[holeNum]) {
@@ -353,7 +405,7 @@ function pinImportExcelParseRow(row, offset, holes) {
             side: sideData.side,
             sideLetter: sideData.letter,
             depth: depth,
-            on: String(on || '')
+            on: on
         };
     }
 }
@@ -474,18 +526,20 @@ function pinImportExcelParsePDFItems(items) {
 }
 
 // Парсинг SIDE значения
+// Поддерживает: 7L, 12R, C, "7+", "1-", "Ц", кириллические варианты
 function pinImportExcelParseSide(sideVal) {
     if (sideVal === null || sideVal === undefined) return null;
 
     var sideStr = String(sideVal).trim().toUpperCase()
-        .replace(/С/g, 'C')
-        .replace(/Ц/g, 'C');
+        .replace(/\s+/g, '')  // Убираем пробелы
+        .replace(/С/g, 'C')   // Кириллическая С → латинская C
+        .replace(/Ц/g, 'C');  // Кириллическая Ц → C
 
-    if (sideStr === 'C' || sideStr === 'CENTER' || sideStr === '') {
+    if (!sideStr || sideStr === 'C' || sideStr === 'CENTER') {
         return { side: 0, letter: '' };
     }
 
-    // Формат: число + буква (7L, 12R)
+    // Формат: число + буква (7L, 12R, 3L)
     var match = sideStr.match(/^([\d]+)\s*([LR])$/);
     if (match) {
         var num = parseInt(match[1], 10);
@@ -502,6 +556,26 @@ function pinImportExcelParseSide(sideVal) {
         var letter = match[1];
         if (num >= 0 && num <= 30) {
             return { side: letter === 'L' ? -num : num, letter: letter };
+        }
+    }
+
+    // Формат: число со знаком (+7, -3, 7+, 1-)
+    // В пин-позишн знак "+" или "-" после числа обычно означает "больше" или "меньше"
+    // Но дляSIDE это может быть просто число без буквы стороны
+    match = sideStr.match(/^([\d]+)[+\-]$/);
+    if (match) {
+        var num = parseInt(match[1], 10);
+        if (num >= 0 && num <= 30) {
+            // Без буквы стороны — просто число
+            return { side: num, letter: '' };
+        }
+    }
+
+    match = sideStr.match(/^[+\-]([\d]+)$/);
+    if (match) {
+        var num = parseInt(match[1], 10);
+        if (num >= 0 && num <= 30) {
+            return { side: sideStr.charAt(0) === '-' ? -num : num, letter: '' };
         }
     }
 
@@ -605,12 +679,45 @@ function pinImportExcelParseDate(dateStr) {
     return date.getTime();
 }
 
-// Показать превью
+// Показать отладочные данные из файла
+function pinImportExcelShowDebugData(jsonData) {
+    var preview = document.getElementById('pin-import-excel-preview');
+    if (!preview) return;
+
+    var html = '<h4>🔍 Отладка: содержимое файла (первые 30 строк)</h4>';
+    html += '<div class="pin-import-excel-debug">';
+    html += '<table class="pin-import-excel-debug-table">';
+    html += '<tr><th>Строка</th><th>Содержимое</th></tr>';
+
+    var maxRows = Math.min(30, jsonData.length);
+    for (var i = 0; i < maxRows; i++) {
+        var row = jsonData[i];
+        var rowText = '';
+        if (Array.isArray(row)) {
+            rowText = row.map(function (cell) {
+                return cell === '' || cell === null || cell === undefined ? '·' : String(cell);
+            }).join(' | ');
+        } else {
+            rowText = String(row || '·');
+        }
+        var isHeader = /HOLE|ЛУНКА/i.test(rowText);
+        html += '<tr' + (isHeader ? ' class="is-header"' : '') + '>';
+        html += '<td>' + (i + 1) + '</td>';
+        html += '<td>' + escapeHtml(rowText) + '</td>';
+        html += '</tr>';
+    }
+
+    html += '</table></div>';
+    preview.innerHTML = html;
+    preview.hidden = false;
+}
+
+// Показать превью импортированных данных
 function pinImportExcelShowPreview(parsed) {
     var preview = document.getElementById('pin-import-excel-preview');
     if (!preview) return;
 
-    var html = '<h4>📊 Импортированные данные:</h4>';
+    var html = '<h4>📊 Импортированные данные (' + Object.keys(parsed.holes).length + ' лунок):</h4>';
     html += '<table class="pin-import-excel-table">';
     html += '<tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>Зона</th></tr>';
 
@@ -640,6 +747,16 @@ function pinImportExcelShowPreview(parsed) {
 
     preview.innerHTML = html;
     preview.hidden = false;
+}
+
+// Экранирование HTML
+function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }
 
 // Показать ручной ввод

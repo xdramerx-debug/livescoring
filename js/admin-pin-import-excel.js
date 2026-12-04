@@ -139,38 +139,44 @@ function pinImportExcelProcessExcel(file) {
 
         console.log('[pin-import-excel] Sheet name:', sheetName);
         console.log('[pin-import-excel] Sheet range:', worksheet['!ref']);
-        console.log('[pin-import-excel] Sheet keys (first 20):', Object.keys(worksheet).slice(0, 20));
 
         // Показываем сырые данные ячеек для диагностики
         var rawCells = {};
         Object.keys(worksheet).forEach(function (key) {
             if (key.charAt(0) !== '!') {
-                rawCells[key] = worksheet[key].v;
+                rawCells[key] = { v: worksheet[key].v, t: worksheet[key].t };
             }
         });
         console.log('[pin-import-excel] Raw cells:', rawCells);
 
-        // Конвертируем в массив массивов двумя способами
-        var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null, blankrows: false });
-        var jsonDataWithBlanks = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', blankrows: true });
+        // Конвертируем в массив массивов - пробуем разные варианты
+        var jsonData1 = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null, blankrows: false });
+        var jsonData2 = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', blankrows: true });
 
-        console.log('[pin-import-excel] Rows (no blanks):', jsonData.length);
-        console.log('[pin-import-excel] Rows (with blanks):', jsonDataWithBlanks.length);
-        console.log('[pin-import-excel] Data (no blanks):', JSON.stringify(jsonData));
-        console.log('[pin-import-excel] Data (with blanks):', JSON.stringify(jsonDataWithBlanks));
+        console.log('[pin-import-excel] Variant 1 (no blanks):', JSON.stringify(jsonData1));
+        console.log('[pin-import-excel] Variant 2 (with blanks):', JSON.stringify(jsonData2));
 
-        // Показываем ВСЕ данные файла для диагностики
-        pinImportExcelShowDebugData(jsonDataWithBlanks);
+        // Специальная обработка: если данные идут склеенные через \n в одной ячейке
+        // (бывает при объединённых ячейках или специфичном формате .xls)
+        var jsonDataNormalized = pinImportExcelNormalizeData(jsonData1.length > 0 ? jsonData1 : jsonData2);
 
-        // Парсим данные - пробуем оба варианта
-        var parsed = pinImportExcelParseData(jsonData);
+        console.log('[pin-import-excel] Normalized data:', JSON.stringify(jsonDataNormalized));
+
+        // Показываем данные для диагностики
+        pinImportExcelShowDebugData(jsonDataNormalized);
+
+        // Парсим данные - пробуем все варианты
+        var parsed = pinImportExcelParseData(jsonDataNormalized);
         if (!parsed || Object.keys(parsed.holes).length === 0) {
-            parsed = pinImportExcelParseData(jsonDataWithBlanks);
+            parsed = pinImportExcelParseData(jsonData1);
+        }
+        if (!parsed || Object.keys(parsed.holes).length === 0) {
+            parsed = pinImportExcelParseData(jsonData2);
         }
 
         if (!parsed || Object.keys(parsed.holes).length === 0) {
             pinImportExcelStatus('Не удалось найти данные. См. таблицу ниже — скопируйте содержимое и отправьте разработчику.', 'error');
-            pinImportExcelShowCopyButton(jsonDataWithBlanks);
+            pinImportExcelShowCopyButton(jsonDataNormalized);
             return;
         }
 
@@ -262,6 +268,97 @@ function pinImportExcelProcessPDF(file) {
         pinImportExcelState.processing = false;
         pinImportExcelState.progress = 100;
     });
+}
+
+// Нормализация данных: разбивает склеенные ячейки по \n
+// (бывает когда Excel файл имеет объединённые ячейки или специфичный формат)
+function pinImportExcelNormalizeData(jsonData) {
+    if (!jsonData || !Array.isArray(jsonData)) return jsonData;
+
+    var hasNewlines = false;
+    for (var i = 0; i < jsonData.length; i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+        for (var j = 0; j < row.length; j++) {
+            if (typeof row[j] === 'string' && row[j].indexOf('\n') !== -1) {
+                hasNewlines = true;
+                break;
+            }
+        }
+        if (hasNewlines) break;
+    }
+
+    if (!hasNewlines) {
+        console.log('[pin-import-excel] No newlines in data, returning as is');
+        return jsonData;
+    }
+
+    console.log('[pin-import-excel] Found newlines in data, normalizing...');
+
+    // Разбиваем склеенные ячейки по \n и перестраиваем массив
+    var result = [];
+    var tempRows = [];
+
+    for (var i = 0; i < jsonData.length; i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+
+        // Проверяем есть ли в строке ячейки с \n
+        var hasNewlineInRow = false;
+        for (var j = 0; j < row.length; j++) {
+            if (typeof row[j] === 'string' && row[j].indexOf('\n') !== -1) {
+                hasNewlineInRow = true;
+                break;
+            }
+        }
+
+        if (hasNewlineInRow) {
+            // Разбиваем каждую ячейку по \n
+            var maxLines = 0;
+            var splitCells = [];
+
+            for (var j = 0; j < row.length; j++) {
+                var cell = row[j];
+                var lines = [];
+                if (typeof cell === 'string') {
+                    lines = cell.split('\n');
+                } else if (cell !== null && cell !== undefined) {
+                    lines = [cell];
+                } else {
+                    lines = [''];
+                }
+                splitCells.push(lines);
+                if (lines.length > maxLines) maxLines = lines.length;
+            }
+
+            // Собираем строки из разбитых ячеек
+            for (var line = 0; line < maxLines; line++) {
+                var newRow = [];
+                for (var j = 0; j < splitCells.length; j++) {
+                    newRow.push(splitCells[j][line] || '');
+                }
+                tempRows.push(newRow);
+            }
+        } else {
+            // Обычная строка без \n
+            if (tempRows.length > 0) {
+                // Добавляем накопленные строки
+                for (var t = 0; t < tempRows.length; t++) {
+                    result.push(tempRows[t]);
+                }
+                tempRows = [];
+            }
+            result.push(row);
+        }
+    }
+
+    // Добавляем оставшиеся строки
+    for (var t = 0; t < tempRows.length; t++) {
+        result.push(tempRows[t]);
+    }
+
+    console.log('[pin-import-excel] Normalized from', jsonData.length, 'rows to', result.length, 'rows');
+    return result;
 }
 
 // Парсинг данных из Excel (массив массивов)

@@ -33,6 +33,30 @@
 
 var PIN_POSITIONS_PATH = 'settings/pin_positions';
 
+// Режимы отображения пин-позиции для игроков
+var PIN_DISPLAY_MODES = {
+    full: { ru: 'Полный', en: 'Full', desc: 'Схема + таблица + текст' },
+    compact: { ru: 'Компактный', en: 'Compact', desc: 'Только схема и зона' },
+    text: { ru: 'Текстовый', en: 'Text', desc: 'Только текст без схемы' },
+    minimal: { ru: 'Минимальный', en: 'Minimal', desc: 'Только значок флага' }
+};
+var PIN_DISPLAY_MODE_DEFAULT = 'full';
+
+function pinGetDisplayMode() {
+    try {
+        var saved = localStorage.getItem('pin_display_mode');
+        if (saved && PIN_DISPLAY_MODES[saved]) return saved;
+    } catch (e) {}
+    return PIN_DISPLAY_MODE_DEFAULT;
+}
+
+function pinSetDisplayMode(mode) {
+    if (!PIN_DISPLAY_MODES[mode]) return;
+    try {
+        localStorage.setItem('pin_display_mode', mode);
+    } catch (e) {}
+}
+
 // Зоны грина: f/m/b — ближняя к ти / середина / дальняя часть,
 // l/c/r — левая / центр / правая. x,y — положение флажка на схеме (0..1).
 var PIN_ZONES = ['fl', 'fc', 'fr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
@@ -539,6 +563,100 @@ function pinPanelHTML(id, hole, pin) {
           '</dl>'
         : '';
     var words = measure ? pinMeasureWords(measure, pin.sideLetter) : '';
+    var displayMode = pinGetDisplayMode();
+    
+    // Определяем какие элементы показывать в зависимости от режима
+    var showGreen = displayMode !== 'text' && displayMode !== 'minimal';
+    var showMeasure = displayMode !== 'compact' && displayMode !== 'minimal';
+    var showWords = displayMode === 'full' || displayMode === 'text';
+    var showNote = displayMode !== 'minimal';
+    var showMeta = displayMode !== 'minimal';
+    var showZone = displayMode !== 'minimal';
+    
+    var sheetContent = '';
+    
+    if (displayMode === 'minimal') {
+        // Минимальный режим - только заголовок и кнопка закрытия
+        sheetContent = '<div class="pin-sheet__hole"><b>' + (en ? 'Hole ' : 'Лунка ') + escapeHtml(hole) + '</b>' +
+            (par ? '<span>· ' + (en ? 'par ' : 'пар ') + escapeHtml(par) + '</span>' : '') + '</div>' +
+            '<div class="pin-sheet__zone pin-sheet__zone--large">' + 
+                '<i class="fas fa-flag" style="font-size:48px;color:#2ecc71;margin:20px 0;"></i><br>' +
+                escapeHtml(zoneLabel) +
+                (pin.fallback ? '<span class="pin-sheet__default">' +
+                    (en ? 'default position' : 'по умолчанию') + '</span>' : '') + '</div>';
+    } else {
+        // Остальные режимы
+        sheetContent = '<div class="pin-sheet__hole"><b>' + (en ? 'Hole ' : 'Лунка ') + escapeHtml(hole) + '</b>' +
+            (par ? '<span>· ' + (en ? 'par ' : 'пар ') + escapeHtml(par) + '</span>' : '') + '</div>';
+        
+        if (showGreen) {
+            sheetContent += '<div class="pin-green' + (image ? ' pin-green--photo' : '') + '" role="img" aria-label="' +
+                escapeHtml(measure
+                    ? (en ? 'Green: ' + pinMeasureWords(measure, pin.sideLetter) : 'Грин: ' + pinMeasureWords(measure, pin.sideLetter))
+                    : (pin.point && image
+                        ? (en ? 'Green: the flag is marked on the layout' : 'Грин: флажок отмечен на схеме')
+                        : (en ? 'Green layout: flag at ' + meta.en.toLowerCase() : 'Схема грина: флажок — ' + meta.ru.toLowerCase()))) + '">' +
+                greenBody +
+            '</div>';
+        }
+        
+        if (showZone) {
+            sheetContent += '<div class="pin-sheet__zone">' + escapeHtml(zoneLabel) +
+                (pin.fallback ? '<span class="pin-sheet__default">' +
+                    (en ? 'default position' : 'по умолчанию') + '</span>' : '') + '</div>';
+        }
+        
+        if (showWords && words) {
+            sheetContent += '<p class="pin-sheet__words">' + escapeHtml(words) + '</p>';
+        }
+        
+        if (showMeasure && measureLine) {
+            sheetContent += measureLine;
+        }
+        
+        if (showNote) {
+            if (note) {
+                sheetContent += '<p class="pin-sheet__note"><i class="fas fa-circle-info" aria-hidden="true"></i> ' +
+                    escapeHtml(note) + '</p>';
+            } else if (clubNote) {
+                sheetContent += '<p class="pin-sheet__note"><i class="fas fa-circle-info" aria-hidden="true"></i> ' +
+                    escapeHtml(clubNote) + '</p>';
+            }
+        }
+        
+        if (showMeta) {
+            sheetContent += '<p class="pin-sheet__meta">' +
+                (pin.fallback
+                    ? (en ? 'The administrator has not set a pin for this hole yet' : 'Флажок этой лунки ещё не отмечен — показан центр грина')
+                    : '') +
+                (pin.fallback ? '' : (importedDateText
+                    ? (en ? 'Updated ' + escapeHtml(importedDateText) : 'Обновлено ' + escapeHtml(importedDateText))
+                    : (updated
+                        ? (en ? 'Updated ' + escapeHtml(updated) : 'Обновлено ' + escapeHtml(updated))
+                        : (en ? 'Set by the club administrator' : 'Ставит администратор клуба')))) +
+            '</p>';
+        }
+    }
+    
+    // Переключатель режимов (только в полном режиме)
+    var modeSwitcher = '';
+    if (displayMode === 'full') {
+        modeSwitcher = '<div class="pin-sheet__mode-switcher">';
+        Object.keys(PIN_DISPLAY_MODES).forEach(function(mode) {
+            var isActive = mode === displayMode;
+            modeSwitcher += '<button type="button" class="pin-mode-btn' + (isActive ? ' is-active' : '') + '"' +
+                ' data-act="pinSetDisplayMode" data-arg="' + mode + '"' +
+                ' title="' + PIN_DISPLAY_MODES[mode].desc + '"' +
+                ' aria-label="' + PIN_DISPLAY_MODES[mode][en ? 'en' : 'ru'] + '">' +
+                '<i class="fas fa-' + 
+                    (mode === 'full' ? 'th-large' : 
+                     mode === 'compact' ? 'compress' : 
+                     mode === 'text' ? 'font' : 'minus') + 
+                '"></i></button>';
+        });
+        modeSwitcher += '</div>';
+    }
+    
     return '' +
         '<button type="button" class="pin-tab" data-act="pestovoPinExpand" data-arg="' + escapeHtml(id) + '"' +
             ' aria-controls="' + escapeHtml(id) + '-sheet" aria-expanded="false"' +
@@ -548,7 +666,7 @@ function pinPanelHTML(id, hole, pin) {
             '<span class="pin-tab__hole">' + escapeHtml(hole) + '</span>' +
             '<span class="pin-tab__hint"><i class="fas fa-chevron-left" aria-hidden="true"></i></span>' +
         '</button>' +
-        '<div class="pin-sheet" id="' + escapeHtml(id) + '-sheet" role="region" tabindex="-1" aria-hidden="true"' +
+        '<div class="pin-sheet pin-sheet--' + displayMode + '" id="' + escapeHtml(id) + '-sheet" role="region" tabindex="-1" aria-hidden="true"' +
             ' aria-label="' + (en ? 'Pin position' : 'Пин-позиция') + '">' +
             '<div class="pin-sheet__top">' +
                 '<span class="pin-sheet__kicker"><i class="fas fa-flag" aria-hidden="true"></i> ' +
@@ -557,35 +675,8 @@ function pinPanelHTML(id, hole, pin) {
                     ' data-arg="' + escapeHtml(id) + '" aria-label="' + (en ? 'Collapse' : 'Свернуть') + '">' +
                     '<i class="fas fa-xmark" aria-hidden="true"></i></button>' +
             '</div>' +
-            '<div class="pin-sheet__hole"><b>' + (en ? 'Hole ' : 'Лунка ') + escapeHtml(hole) + '</b>' +
-                (par ? '<span>· ' + (en ? 'par ' : 'пар ') + escapeHtml(par) + '</span>' : '') + '</div>' +
-            '<div class="pin-green' + (image ? ' pin-green--photo' : '') + '" role="img" aria-label="' +
-                escapeHtml(measure
-                    ? (en ? 'Green: ' + pinMeasureWords(measure, pin.sideLetter) : 'Грин: ' + pinMeasureWords(measure, pin.sideLetter))
-                    : (pin.point && image
-                        ? (en ? 'Green: the flag is marked on the layout' : 'Грин: флажок отмечен на схеме')
-                        : (en ? 'Green layout: flag at ' + meta.en.toLowerCase() : 'Схема грина: флажок — ' + meta.ru.toLowerCase()))) + '">' +
-                greenBody +
-            '</div>' +
-            '<div class="pin-sheet__zone">' + escapeHtml(zoneLabel) +
-                (pin.fallback ? '<span class="pin-sheet__default">' +
-                    (en ? 'default position' : 'по умолчанию') + '</span>' : '') + '</div>' +
-            (words ? '<p class="pin-sheet__words">' + escapeHtml(words) + '</p>' : '') +
-            measureLine +
-            (note ? '<p class="pin-sheet__note"><i class="fas fa-circle-info" aria-hidden="true"></i> ' +
-                escapeHtml(note) + '</p>' : '') +
-            (clubNote && !note ? '<p class="pin-sheet__note"><i class="fas fa-circle-info" aria-hidden="true"></i> ' +
-                escapeHtml(clubNote) + '</p>' : '') +
-            '<p class="pin-sheet__meta">' +
-                (pin.fallback
-                    ? (en ? 'The administrator has not set a pin for this hole yet' : 'Флажок этой лунки ещё не отмечен — показан центр грина')
-                    : '') +
-                (pin.fallback ? '' : (importedDateText
-                    ? (en ? 'Updated ' + escapeHtml(importedDateText) : 'Обновлено ' + escapeHtml(importedDateText))
-                    : (updated
-                        ? (en ? 'Updated ' + escapeHtml(updated) : 'Обновлено ' + escapeHtml(updated))
-                        : (en ? 'Set by the club administrator' : 'Ставит администратор клуба')))) +
-            '</p>' +
+            modeSwitcher +
+            sheetContent +
             '<button type="button" class="btn btn-ol btn-block pin-sheet__collapse" data-act="pestovoPinCollapse"' +
                 ' data-arg="' + escapeHtml(id) + '">' +
                 '<i class="fas fa-chevron-right" aria-hidden="true"></i> ' + (en ? 'Collapse' : 'Свернуть') +
@@ -847,4 +938,11 @@ if (typeof window !== 'undefined') {
     window.pestovoPinMountPanels = pestovoPinMountPanels;
     window.pestovoPinExpand = pestovoPinExpand;
     window.pestovoPinCollapse = pestovoPinCollapse;
+    window.pinSetDisplayMode = function(mode) {
+        pinSetDisplayMode(mode);
+        // Перерисовать все панели
+        Object.keys(pinPanelInstances).forEach(function(id) {
+            renderPinPanel(pinPanelInstances[id]);
+        });
+    };
 }

@@ -8402,3 +8402,36 @@ body.sun-mode .pin-import-excel-table th{background:#f8f9fa;color:#3d3d3d;}
 body.sun-mode .pin-import-excel-table td{color:#000;}
 body.sun-mode .pin-import-excel-date-info{color:#000;}
 body.sun-mode .pin-import-excel-date-info strong{color:#0a7a3d;}
+
+/* ── Отладочная таблица импорта Excel ────────────────────────────────── */
+
+.pin-import-excel-debug{
+    margin:12px 0;padding:10px;background:#fff;border-radius:6px;
+    border:1px solid rgba(0,0,0,0.08);max-height:300px;overflow-y:auto;
+}
+.pin-import-excel-debug-table{
+    width:100%;border-collapse:collapse;font-size:11px;font-family:'Courier New',monospace;
+}
+.pin-import-excel-debug-table th,
+.pin-import-excel-debug-table td{
+    padding:4px 8px;text-align:left;border-bottom:1px solid #eee;
+}
+.pin-import-excel-debug-table th{
+    background:#f8f9fa;font-weight:700;color:#495057;
+    position:sticky;top:0;z-index:1;
+}
+.pin-import-excel-debug-table td:first-child{
+    color:#6c757d;min-width:40px;
+}
+.pin-import-excel-debug-table tr.is-header{
+    background:#fff3cd;font-weight:700;
+}
+.pin-import-excel-debug-table tr.is-header td{
+    color:#856404;
+}
+
+body.sun-mode .pin-import-excel-debug{background:#fff;border-color:#000;}
+body.sun-mode .pin-import-excel-debug-table th{background:#f8f9fa;color:#3d3d3d;}
+body.sun-mode .pin-import-excel-debug-table td{color:#000;}
+body.sun-mode .pin-import-excel-debug-table tr.is-header{background:#fff3cd;}
+body.sun-mode .pin-import-excel-debug-table tr.is-header td{color:#856404;}

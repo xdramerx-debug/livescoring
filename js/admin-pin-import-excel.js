@@ -1,0 +1,745 @@
+// js/admin-pin-import-excel.js — импорт пин-позиций из Excel и PDF
+//
+// Поддерживаемые форматы:
+// - Excel (.xlsx, .xls) — через SheetJS
+// - PDF (.pdf) — через PDF.js
+//
+// Формат таблицы:
+// HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
+// 1    | 9  | 7L   | 27    | 10   | 11 | 9L   | 27
+// ...
+//
+// Распознаёт только одну таблицу (первую найденную), игнорирует остальные
+// если на листе несколько копий (обычно 4 для печати).
+
+'use strict';
+
+// CDN для библиотек
+var SHEETJS_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+var PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+
+// Состояние
+var pinImportExcelState = {
+    processing: false,
+    progress: 0
+};
+
+// Загрузить SheetJS
+function pinImportExcelLoadSheetJS() {
+    return new Promise(function (resolve, reject) {
+        if (typeof window.XLSX !== 'undefined') {
+            resolve(window.XLSX);
+            return;
+        }
+        var script = document.createElement('script');
+        script.src = SHEETJS_CDN;
+        script.onload = function () {
+            if (typeof window.XLSX !== 'undefined') {
+                resolve(window.XLSX);
+            } else {
+                reject(new Error('SheetJS не загрузился'));
+            }
+        };
+        script.onerror = function () { reject(new Error('Не удалось загрузить SheetJS')); };
+        document.head.appendChild(script);
+    });
+}
+
+// Загрузить PDF.js
+function pinImportExcelLoadPDFJS() {
+    return new Promise(function (resolve, reject) {
+        if (typeof window.pdfjsLib !== 'undefined') {
+            resolve(window.pdfjsLib);
+            return;
+        }
+        var script = document.createElement('script');
+        script.src = PDFJS_CDN;
+        script.onload = function () {
+            if (typeof window.pdfjsLib !== 'undefined') {
+                // Настроить worker
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+                resolve(window.pdfjsLib);
+            } else {
+                reject(new Error('PDF.js не загрузился'));
+            }
+        };
+        script.onerror = function () { reject(new Error('Не удалось загрузить PDF.js')); };
+        document.head.appendChild(script);
+    });
+}
+
+// Показать статус
+function pinImportExcelStatus(message, kind) {
+    var el = document.getElementById('pin-import-excel-status');
+    if (el) {
+        el.textContent = message || '';
+        el.className = 'pin-import-excel-status' + (kind ? ' is-' + kind : '');
+    }
+    var progress = document.getElementById('pin-import-excel-progress');
+    if (progress) {
+        if (pinImportExcelState.progress > 0 && pinImportExcelState.progress < 100) {
+            progress.style.width = pinImportExcelState.progress + '%';
+            progress.hidden = false;
+        } else {
+            progress.hidden = true;
+        }
+    }
+}
+
+// Обработчик выбора файла
+function pinImportExcelFileChosen(input) {
+    var file = null;
+    if (input && input.files && input.files.length) {
+        file = input.files[0];
+    }
+    if (!file) return;
+
+    var fileName = file.name.toLowerCase();
+
+    if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+        pinImportExcelProcessExcel(file);
+    } else if (fileName.endsWith('.pdf')) {
+        pinImportExcelProcessPDF(file);
+    } else {
+        pinImportExcelStatus('Поддерживаются только Excel (.xlsx, .xls) и PDF (.pdf)', 'error');
+    }
+
+    if (input) {
+        try { input.value = ''; } catch (e) { /* не критично */ }
+    }
+}
+
+// Обработка Excel файла
+function pinImportExcelProcessExcel(file) {
+    pinImportExcelState.processing = true;
+    pinImportExcelState.progress = 0;
+    pinImportExcelStatus('Читаем Excel файл...', 'info');
+
+    pinImportExcelLoadSheetJS().then(function (XLSX) {
+        pinImportExcelStatus('Парсим данные...', 'info');
+
+        return new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    var data = new Uint8Array(e.target.result);
+                    var workbook = XLSX.read(data, { type: 'array' });
+                    resolve(workbook);
+                } catch (err) {
+                    reject(err);
+                }
+            };
+            reader.onerror = function () { reject(new Error('Не удалось прочитать файл')); };
+            reader.readAsArrayBuffer(file);
+        });
+    }).then(function (workbook) {
+        // Берём первый лист
+        var sheetName = workbook.SheetNames[0];
+        var worksheet = workbook.Sheets[sheetName];
+
+        // Конвертируем в массив массивов
+        var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+        // Парсим данные
+        var parsed = pinImportExcelParseData(jsonData);
+
+        if (!parsed || Object.keys(parsed.holes).length === 0) {
+            pinImportExcelStatus('Не удалось найти данные по лункам. Проверьте формат таблицы.', 'error');
+            pinImportExcelShowManualInput();
+            return;
+        }
+
+        // Применяем
+        var count = pinImportExcelApplyToDraft(parsed);
+        if (count > 0) {
+            pinImportExcelStatus('✅ Импортировано ' + count + ' лунок' + (parsed.date ? ', дата: ' + parsed.date : ''), 'success');
+            pinImportExcelShowPreview(parsed);
+
+            if (typeof window.renderPinPositionsAdmin === 'function') {
+                window.renderPinPositionsAdmin();
+            }
+        } else {
+            pinImportExcelStatus('Не удалось применить данные', 'error');
+        }
+    }).catch(function (error) {
+        console.warn('[pin-import-excel] Excel processing failed', error);
+        pinImportExcelStatus('Ошибка обработки Excel: ' + error.message, 'error');
+    }).then(function () {
+        pinImportExcelState.processing = false;
+        pinImportExcelState.progress = 100;
+    });
+}
+
+// Обработка PDF файла
+function pinImportExcelProcessPDF(file) {
+    pinImportExcelState.processing = true;
+    pinImportExcelState.progress = 0;
+    pinImportExcelStatus('Читаем PDF файл...', 'info');
+
+    pinImportExcelLoadPDFJS().then(function (pdfjsLib) {
+        pinImportExcelStatus('Извлекаем текст из PDF...', 'info');
+
+        return file.arrayBuffer().then(function (buffer) {
+            return pdfjsLib.getDocument({ data: buffer }).promise;
+        });
+    }).then(function (pdf) {
+        // Извлекаем текст со всех страниц
+        var textPromises = [];
+        for (var i = 1; i <= pdf.numPages; i++) {
+            textPromises.push(
+                pdf.getPage(i).then(function (page) {
+                    return page.getTextContent().then(function (textContent) {
+                        return textContent.items.map(function (item) {
+                            return {
+                                text: item.str,
+                                x: item.transform[4],
+                                y: item.transform[5]
+                            };
+                        });
+                    });
+                })
+            );
+        }
+
+        return Promise.all(textPromises);
+    }).then(function (pages) {
+        // Объединяем все элементы в один массив
+        var allItems = [];
+        pages.forEach(function (pageItems) {
+            allItems = allItems.concat(pageItems);
+        });
+
+        // Парсим данные из позиций текста
+        var parsed = pinImportExcelParsePDFItems(allItems);
+
+        if (!parsed || Object.keys(parsed.holes).length === 0) {
+            pinImportExcelStatus('Не удалось найти данные по лункам в PDF. Попробуйте Excel.', 'error');
+            pinImportExcelShowManualInput();
+            return;
+        }
+
+        // Применяем
+        var count = pinImportExcelApplyToDraft(parsed);
+        if (count > 0) {
+            pinImportExcelStatus('✅ Импортировано ' + count + ' лунок' + (parsed.date ? ', дата: ' + parsed.date : ''), 'success');
+            pinImportExcelShowPreview(parsed);
+
+            if (typeof window.renderPinPositionsAdmin === 'function') {
+                window.renderPinPositionsAdmin();
+            }
+        } else {
+            pinImportExcelStatus('Не удалось применить данные', 'error');
+        }
+    }).catch(function (error) {
+        console.warn('[pin-import-excel] PDF processing failed', error);
+        pinImportExcelStatus('Ошибка обработки PDF: ' + error.message + '. Попробуйте Excel.', 'error');
+    }).then(function () {
+        pinImportExcelState.processing = false;
+        pinImportExcelState.progress = 100;
+    });
+}
+
+// Парсинг данных из Excel (массив массивов)
+function pinImportExcelParseData(jsonData) {
+    if (!jsonData || !Array.isArray(jsonData)) return null;
+
+    var holes = {};
+    var dateFound = null;
+
+    // Ищем дату в первых строках
+    for (var i = 0; i < Math.min(10, jsonData.length); i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+
+        var rowText = row.join(' ');
+        var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
+        if (dateMatch) {
+            dateFound = dateMatch[1];
+            break;
+        }
+    }
+
+    // Ищем таблицу с данными
+    // Формат: HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
+    // или одна половина: HOLE | ON | SIDE | Depth
+
+    for (var i = 0; i < jsonData.length; i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+
+        // Ищем строку с заголовками
+        var isHeader = false;
+        for (var j = 0; j < row.length; j++) {
+            var cell = String(row[j]).toUpperCase().trim();
+            if (cell === 'HOLE' || cell === 'ЛУНКА') {
+                isHeader = true;
+                break;
+            }
+        }
+
+        if (isHeader) {
+            // Следующие строки - данные
+            // Берём только одну таблицу (первые 9 строк после заголовка)
+            var dataRows = 0;
+            for (var k = i + 1; k < jsonData.length && dataRows < 9; k++) {
+                var dataRow = jsonData[k];
+                if (!dataRow || !Array.isArray(dataRow)) continue;
+
+                // Проверяем что это строка с данными (первая ячейка - число 1-9)
+                var firstCell = dataRow[0];
+                if (typeof firstCell === 'number' && firstCell >= 1 && firstCell <= 9) {
+                    // Парсим первую половину (лунки 1-9)
+                    pinImportExcelParseRow(dataRow, 0, holes);
+
+                    // Парсим вторую половину если есть (лунки 10-18)
+                    if (dataRow.length >= 8) {
+                        pinImportExcelParseRow(dataRow, 4, holes);
+                    }
+
+                    dataRows++;
+                }
+            }
+
+            // Нашли таблицу, выходим (берём только первую)
+            break;
+        }
+    }
+
+    // Если не нашли по заголовку, ищем по паттерну данных
+    if (Object.keys(holes).length === 0) {
+        for (var i = 0; i < jsonData.length; i++) {
+            var row = jsonData[i];
+            if (!row || !Array.isArray(row)) continue;
+
+            // Проверяем что первая ячейка - число 1-9
+            var firstCell = row[0];
+            if (typeof firstCell === 'number' && firstCell >= 1 && firstCell <= 9) {
+                pinImportExcelParseRow(row, 0, holes);
+                if (row.length >= 8) {
+                    pinImportExcelParseRow(row, 4, holes);
+                }
+            }
+        }
+    }
+
+    if (Object.keys(holes).length === 0) {
+        return null;
+    }
+
+    return { holes: holes, date: dateFound };
+}
+
+// Парсинг одной строки данных
+function pinImportExcelParseRow(row, offset, holes) {
+    if (!row || row.length < offset + 4) return;
+
+    var holeNum = row[offset];
+    var on = row[offset + 1];
+    var side = row[offset + 2];
+    var depth = row[offset + 3];
+
+    // Проверяем что holeNum - число 1-18
+    if (typeof holeNum !== 'number' || holeNum < 1 || holeNum > 18) return;
+
+    // Проверяем что depth - число 15-60
+    if (typeof depth !== 'number' || depth < 15 || depth > 60) return;
+
+    // Парсим SIDE
+    var sideData = pinImportExcelParseSide(side);
+    if (!sideData) return;
+
+    if (!holes[holeNum]) {
+        holes[holeNum] = {
+            side: sideData.side,
+            sideLetter: sideData.letter,
+            depth: depth,
+            on: String(on || '')
+        };
+    }
+}
+
+// Парсинг PDF элементов
+function pinImportExcelParsePDFItems(items) {
+    if (!items || !Array.isArray(items)) return null;
+
+    var holes = {};
+    var dateFound = null;
+
+    // Группируем элементы по строкам (по Y координате)
+    var rows = {};
+    items.forEach(function (item) {
+        var y = Math.round(item.y / 5) * 5; // Округляем до 5 пикселей
+        if (!rows[y]) rows[y] = [];
+        rows[y].push(item);
+    });
+
+    // Сортируем строки по Y (сверху вниз)
+    var sortedYs = Object.keys(rows).map(Number).sort(function (a, b) { return b - a; });
+
+    // Ищем дату в первых строках
+    for (var i = 0; i < Math.min(10, sortedYs.length); i++) {
+        var rowItems = rows[sortedYs[i]];
+        var rowText = rowItems.map(function (item) { return item.text; }).join(' ');
+        var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
+        if (dateMatch) {
+            dateFound = dateMatch[1];
+            break;
+        }
+    }
+
+    // Ищем таблицу
+    var foundTable = false;
+    for (var i = 0; i < sortedYs.length; i++) {
+        var rowItems = rows[sortedYs[i]];
+        var rowText = rowItems.map(function (item) { return item.text; }).join(' ').toUpperCase();
+
+        // Проверяем что это заголовок таблицы
+        if (rowText.indexOf('HOLE') !== -1 || rowText.indexOf('ЛУНКА') !== -1) {
+            foundTable = true;
+
+            // Берём следующие 9 строк
+            var dataRows = 0;
+            for (var j = i + 1; j < sortedYs.length && dataRows < 9; j++) {
+                var dataItems = rows[sortedYs[j]];
+
+                // Сортируем элементы по X (слева направо)
+                dataItems.sort(function (a, b) { return a.x - b.x; });
+
+                // Группируем в ячейки (по X координате)
+                var cells = [];
+                var currentCell = '';
+                var lastX = -100;
+
+                dataItems.forEach(function (item) {
+                    if (item.x - lastX > 20) {
+                        if (currentCell) cells.push(currentCell);
+                        currentCell = item.text;
+                    } else {
+                        currentCell += item.text;
+                    }
+                    lastX = item.x;
+                });
+                if (currentCell) cells.push(currentCell);
+
+                // Парсим ячейки
+                if (cells.length >= 4) {
+                    var holeNum = parseInt(cells[0], 10);
+                    var side = cells[2];
+                    var depth = parseFloat(cells[3]);
+
+                    if (holeNum >= 1 && holeNum <= 9 && !isNaN(depth) && depth >= 15 && depth <= 60) {
+                        var sideData = pinImportExcelParseSide(side);
+                        if (sideData && !holes[holeNum]) {
+                            holes[holeNum] = {
+                                side: sideData.side,
+                                sideLetter: sideData.letter,
+                                depth: depth,
+                                on: cells[1] || ''
+                            };
+                        }
+                    }
+                }
+
+                // Вторая половина таблицы (лунки 10-18)
+                if (cells.length >= 8) {
+                    var holeNum2 = parseInt(cells[4], 10);
+                    var side2 = cells[6];
+                    var depth2 = parseFloat(cells[7]);
+
+                    if (holeNum2 >= 10 && holeNum2 <= 18 && !isNaN(depth2) && depth2 >= 15 && depth2 <= 60) {
+                        var sideData2 = pinImportExcelParseSide(side2);
+                        if (sideData2 && !holes[holeNum2]) {
+                            holes[holeNum2] = {
+                                side: sideData2.side,
+                                sideLetter: sideData2.letter,
+                                depth: depth2,
+                                on: cells[5] || ''
+                            };
+                        }
+                    }
+                }
+
+                dataRows++;
+            }
+
+            break; // Нашли одну таблицу, выходим
+        }
+    }
+
+    if (Object.keys(holes).length === 0) {
+        return null;
+    }
+
+    return { holes: holes, date: dateFound };
+}
+
+// Парсинг SIDE значения
+function pinImportExcelParseSide(sideVal) {
+    if (sideVal === null || sideVal === undefined) return null;
+
+    var sideStr = String(sideVal).trim().toUpperCase()
+        .replace(/С/g, 'C')
+        .replace(/Ц/g, 'C');
+
+    if (sideStr === 'C' || sideStr === 'CENTER' || sideStr === '') {
+        return { side: 0, letter: '' };
+    }
+
+    // Формат: число + буква (7L, 12R)
+    var match = sideStr.match(/^([\d]+)\s*([LR])$/);
+    if (match) {
+        var num = parseInt(match[1], 10);
+        var letter = match[2];
+        if (num >= 0 && num <= 30) {
+            return { side: letter === 'L' ? -num : num, letter: letter };
+        }
+    }
+
+    // Формат: буква + число (L7, R12)
+    match = sideStr.match(/^([LR])\s*([\d]+)$/);
+    if (match) {
+        var num = parseInt(match[2], 10);
+        var letter = match[1];
+        if (num >= 0 && num <= 30) {
+            return { side: letter === 'L' ? -num : num, letter: letter };
+        }
+    }
+
+    // Просто число
+    var num = parseInt(sideStr, 10);
+    if (!isNaN(num) && num >= 0 && num <= 30) {
+        return { side: num, letter: '' };
+    }
+
+    return null;
+}
+
+// Применение к черновику
+function pinImportExcelApplyToDraft(parsed) {
+    if (!parsed || !parsed.holes) return false;
+
+    if (typeof window.pinAdminDraftOrLoad !== 'function') {
+        pinImportExcelStatus('Редактор пин-позиций не загружен', 'error');
+        return false;
+    }
+
+    var draft = window.pinAdminDraftOrLoad();
+    if (!draft) return false;
+
+    var appliedCount = 0;
+
+    Object.keys(parsed.holes).forEach(function (holeNum) {
+        var data = parsed.holes[holeNum];
+        var hole = parseInt(holeNum, 10);
+        var zone = pinImportExcelDetermineZone(data.side, data.depth);
+
+        var pin = {
+            zone: zone,
+            note: '',
+            explicit: true,
+            fromCenter: false,
+            sideLetter: data.sideLetter,
+            image: draft.holes[hole] ? draft.holes[hole].image : '',
+            point: draft.holes[hole] ? draft.holes[hole].point : null,
+            rawMeasure: {
+                depth: String(data.depth),
+                side: String(Math.abs(data.side)) + (data.sideLetter || ''),
+                up: String(Math.round(data.depth * 0.5 * 10) / 10),
+                width: ''
+            },
+            measure: null
+        };
+
+        draft.holes[hole] = pin;
+        appliedCount++;
+    });
+
+    if (parsed.date) {
+        var timestamp = pinImportExcelParseDate(parsed.date);
+        if (timestamp) {
+            draft.updatedAt = timestamp;
+        }
+        draft.importedDate = parsed.date;
+    } else {
+        draft.updatedAt = Date.now();
+    }
+
+    window.pinAdminDraft = draft;
+
+    if (typeof pinAdminDirty !== 'undefined') {
+        pinAdminDirty = true;
+    } else if (typeof window.pinAdminDirty !== 'undefined') {
+        window.pinAdminDirty = true;
+    }
+
+    return appliedCount;
+}
+
+// Определение зоны
+function pinImportExcelDetermineZone(side, depth) {
+    var absSide = Math.abs(side);
+    var sideZone = 'c';
+    if (side < -1.5) sideZone = 'l';
+    else if (side > 1.5) sideZone = 'r';
+
+    var depthZone = 'm';
+    if (absSide >= 6) depthZone = 'b';
+
+    return depthZone + sideZone;
+}
+
+// Парсинг даты
+function pinImportExcelParseDate(dateStr) {
+    if (!dateStr) return null;
+    var cleanDate = dateStr.replace(/^(\d{1,2})[\-–]\d{1,2}\./, '$1.');
+    var match = cleanDate.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
+    if (!match) return null;
+
+    var day = parseInt(match[1], 10);
+    var month = parseInt(match[2], 10) - 1;
+    var year = parseInt(match[3], 10);
+    if (year < 100) year += 2000;
+
+    var date = new Date(year, month, day);
+    if (isNaN(date.getTime())) return null;
+    return date.getTime();
+}
+
+// Показать превью
+function pinImportExcelShowPreview(parsed) {
+    var preview = document.getElementById('pin-import-excel-preview');
+    if (!preview) return;
+
+    var html = '<h4>📊 Импортированные данные:</h4>';
+    html += '<table class="pin-import-excel-table">';
+    html += '<tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>Зона</th></tr>';
+
+    var holes = parsed.holes;
+    var holeNums = Object.keys(holes).map(Number).sort(function (a, b) { return a - b; });
+
+    holeNums.forEach(function (num) {
+        var data = holes[num];
+        var zone = pinImportExcelDetermineZone(data.side, data.depth);
+        var zoneLabel = typeof PIN_ZONE_META !== 'undefined' && PIN_ZONE_META[zone]
+            ? PIN_ZONE_META[zone].ru
+            : zone;
+        html += '<tr>';
+        html += '<td><strong>' + num + '</strong></td>';
+        html += '<td>' + (data.on || '-') + '</td>';
+        html += '<td>' + Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C') + '</td>';
+        html += '<td>' + data.depth + '</td>';
+        html += '<td><span class="zone-badge">' + zoneLabel + '</span></td>';
+        html += '</tr>';
+    });
+
+    html += '</table>';
+
+    if (parsed.date) {
+        html += '<p class="pin-import-excel-date-info">📅 Дата обновления: <strong>' + parsed.date + '</strong></p>';
+    }
+
+    preview.innerHTML = html;
+    preview.hidden = false;
+}
+
+// Показать ручной ввод
+function pinImportExcelShowManualInput() {
+    var preview = document.getElementById('pin-import-excel-preview');
+    if (!preview) return;
+
+    var html = '<h4>✏️ Не удалось распознать данные</h4>';
+    html += '<p style="font-size:13px;color:var(--muted);margin:12px 0;">';
+    html += 'Попробуйте использовать функцию "⚡ Быстрый ввод" для ручного ввода данных.</p>';
+    html += '<button type="button" class="btn btn-g" onclick="if(typeof pinImportV2Toggle===\'function\')pinImportV2Toggle();">';
+    html += '<i class="fas fa-bolt"></i> Открыть быстрый ввод</button>';
+
+    preview.innerHTML = html;
+    preview.hidden = false;
+}
+
+// Инициализация
+function pinImportExcelInit() {
+    var editor = document.getElementById('pin-pos-editor');
+    if (!editor) return;
+
+    var applySection = editor.querySelector('.sev-apply');
+    if (!applySection) return;
+
+    // Ищем или создаём группу кнопок импорта
+    var importGroup = editor.querySelector('.pin-import-buttons');
+    if (!importGroup) {
+        importGroup = document.createElement('div');
+        importGroup.className = 'pin-import-buttons';
+        importGroup.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;';
+        var saveBtn = document.getElementById('pin-pos-save');
+        if (saveBtn) {
+            applySection.insertBefore(importGroup, saveBtn);
+        } else {
+            applySection.insertBefore(importGroup, applySection.firstChild);
+        }
+    }
+
+    // Кнопка импорта из Excel/PDF
+    var importBtn = document.createElement('button');
+    importBtn.type = 'button';
+    importBtn.className = 'btn btn-ol';
+    importBtn.innerHTML = '<i class="fas fa-file-excel" aria-hidden="true"></i> <span>Импорт из Excel/PDF</span>';
+    importBtn.onclick = function () {
+        var fileInput = document.getElementById('pin-import-excel-input');
+        if (fileInput) fileInput.click();
+    };
+    importGroup.appendChild(importBtn);
+
+    // Скрытый input для файла
+    var fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.id = 'pin-import-excel-input';
+    fileInput.accept = '.xlsx,.xls,.pdf';
+    fileInput.hidden = true;
+    fileInput.onchange = function () {
+        pinImportExcelFileChosen(fileInput);
+    };
+    applySection.insertBefore(fileInput, importGroup);
+
+    // Статус
+    var statusEl = document.createElement('p');
+    statusEl.id = 'pin-import-excel-status';
+    statusEl.className = 'pin-import-excel-status';
+    statusEl.role = 'status';
+    statusEl.setAttribute('aria-live', 'polite');
+    applySection.insertBefore(statusEl, fileInput);
+
+    // Прогресс-бар
+    var progressContainer = document.createElement('div');
+    progressContainer.className = 'pin-import-excel-progress-container';
+    progressContainer.style.cssText = 'width:100%;height:4px;background:#e0e0e0;border-radius:2px;margin:8px 0;overflow:hidden;';
+    var progress = document.createElement('div');
+    progress.id = 'pin-import-excel-progress';
+    progress.className = 'pin-import-excel-progress';
+    progress.style.cssText = 'width:0%;height:100%;background:#28a745;transition:width 0.3s;';
+    progress.hidden = true;
+    progressContainer.appendChild(progress);
+    applySection.insertBefore(progressContainer, fileInput);
+
+    // Превью
+    var preview = document.createElement('div');
+    preview.id = 'pin-import-excel-preview';
+    preview.className = 'pin-import-excel-preview';
+    preview.hidden = true;
+    applySection.appendChild(preview);
+}
+
+// Экспорт
+if (typeof window !== 'undefined') {
+    window.pinImportExcelInit = pinImportExcelInit;
+    window.pinImportExcelFileChosen = pinImportExcelFileChosen;
+}
+
+// Автоинициализация
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', pinImportExcelInit);
+    } else {
+        setTimeout(pinImportExcelInit, 500);
+    }
+}

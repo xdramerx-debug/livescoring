@@ -358,8 +358,27 @@ function pinImportExcelParseData(jsonData) {
     var holes = {};
     var dateFound = null;
 
+    console.log('[pin-import-excel] Starting parse, total rows:', jsonData.length);
+
+    // ШАГ 0: Проверяем специфичный формат Excel с объединёнными ячейками
+    // Формат: ['6L\n10\n10\n27\n8L\n10\n1', 27] — массив из 2 элементов
+    var hasMergedFormat = false;
+    for (var i = 0; i < jsonData.length; i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+        // Проверяем что это массив из 2 элементов где первый содержит \n
+        if (row.length === 2 && typeof row[0] === 'string' && row[0].indexOf('\n') !== -1) {
+            hasMergedFormat = true;
+            break;
+        }
+    }
+
+    if (hasMergedFormat) {
+        console.log('[pin-import-excel] Detected merged cells format, parsing...');
+        return pinImportExcelParseMergedFormat(jsonData);
+    }
+
     // Отладка: выводим структуру данных в консоль
-    console.log('[pin-import-excel] Total rows:', jsonData.length);
     for (var i = 0; i < Math.min(25, jsonData.length); i++) {
         console.log('[pin-import-excel] Row', i, ':', JSON.stringify(jsonData[i]));
     }
@@ -489,6 +508,101 @@ function pinImportExcelParseData(jsonData) {
 
     console.log('[pin-import-excel] Total parsed holes:', Object.keys(holes).length);
     console.log('[pin-import-excel] All holes:', holes);
+
+    if (Object.keys(holes).length === 0) {
+        return null;
+    }
+
+    return { holes: holes, date: dateFound };
+}
+
+// Парсинг формата с объединёнными ячейками Excel
+// Формат: ['6L\n10\n10\n27\n8L\n10\n1', 27] — массив из 2 элементов
+function pinImportExcelParseMergedFormat(jsonData) {
+    console.log('[pin-import-excel] Parsing merged cells format');
+    var holes = {};
+    var dateFound = null;
+
+    // Ищем дату в первых строках
+    for (var i = 0; i < Math.min(20, jsonData.length); i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+        var rowText = row.join(' ');
+        var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
+        if (dateMatch) {
+            dateFound = dateMatch[1];
+            console.log('[pin-import-excel] Found date:', dateFound);
+            break;
+        }
+    }
+
+    // Обрабатываем каждую строку
+    for (var i = 0; i < jsonData.length; i++) {
+        var row = jsonData[i];
+        if (!row || !Array.isArray(row)) continue;
+
+        // Проверяем что это массив из 2 элементов где первый содержит \n
+        if (row.length !== 2 || typeof row[0] !== 'string' || row[0].indexOf('\n') === -1) continue;
+
+        console.log('[pin-import-excel] Processing merged row', i, ':', row);
+
+        // Разбиваем склеенную строку по \n
+        var parts = row[0].split('\n');
+        // Добавляем второй элемент (последний depth)
+        parts.push(String(row[1]));
+
+        console.log('[pin-import-excel] Split parts:', parts);
+
+        // Данные идут в обратном порядке: Depth2, SIDE2, ON2, HOLE2, Depth1, SIDE1, ON1, HOLE1
+        // Разворачиваем массив
+        parts.reverse();
+        console.log('[pin-import-excel] Reversed:', parts);
+
+        // Теперь порядок: HOLE1, ON1, SIDE1, Depth1, HOLE2, ON2, SIDE2, Depth2
+        // Берём первые 8 элементов
+        if (parts.length >= 8) {
+            // Первая половина (лунки 1-9)
+            var hole1 = parseInt(parts[0], 10);
+            var on1 = parts[1];
+            var side1 = parts[2];
+            var depth1 = parseFloat(parts[3]);
+
+            if (!isNaN(hole1) && hole1 >= 1 && hole1 <= 9 && !isNaN(depth1) && depth1 >= 15 && depth1 <= 60) {
+                var sideData1 = pinImportExcelParseSide(side1);
+                if (sideData1 && !holes[hole1]) {
+                    holes[hole1] = {
+                        side: sideData1.side,
+                        sideLetter: sideData1.letter,
+                        depth: depth1,
+                        on: on1
+                    };
+                    console.log('[pin-import-excel] Parsed hole', hole1, ':', holes[hole1]);
+                }
+            }
+
+            // Вторая половина (лунки 10-18)
+            var hole2 = parseInt(parts[4], 10);
+            var on2 = parts[5];
+            var side2 = parts[6];
+            var depth2 = parseFloat(parts[7]);
+
+            if (!isNaN(hole2) && hole2 >= 10 && hole2 <= 18 && !isNaN(depth2) && depth2 >= 15 && depth2 <= 60) {
+                var sideData2 = pinImportExcelParseSide(side2);
+                if (sideData2 && !holes[hole2]) {
+                    holes[hole2] = {
+                        side: sideData2.side,
+                        sideLetter: sideData2.letter,
+                        depth: depth2,
+                        on: on2
+                    };
+                    console.log('[pin-import-excel] Parsed hole', hole2, ':', holes[hole2]);
+                }
+            }
+        }
+
+        // Если набрали 18 лунок — стоп
+        if (Object.keys(holes).length >= 18) break;
+    }
 
     if (Object.keys(holes).length === 0) {
         return null;

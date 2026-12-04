@@ -7960,6 +7960,91 @@ body.sun-mode .pin-green__tee{color:rgba(0,0,0,.45);}
 .pin-pos-status.is-error{color:var(--red,#e05a4a);}
 .pin-pos-status.is-warn{color:var(--gold-l,#f1d79c);}
 
+/* Сводная таблица пин-позиций */
+.pin-pos-summary-table{
+    margin-top:20px;
+    padding:16px;
+    background:var(--card,#1e3a2a);
+    border:1px solid var(--border,#2a5040);
+    border-radius:8px;
+    overflow-x:auto;
+}
+.pin-pos-summary-table h3{
+    margin:0 0 12px;
+    font-size:14px;
+    font-weight:700;
+    color:var(--text,#e8f0ea);
+    display:flex;
+    align-items:center;
+    gap:8px;
+}
+.pin-pos-summary-table h3 i{
+    color:var(--gold,#f0c14b);
+}
+.pin-pos-summary-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:20px;
+}
+@media (max-width:700px){
+    .pin-pos-summary-grid{grid-template-columns:1fr;}
+}
+.pin-pos-summary-block table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:13px;
+}
+.pin-pos-summary-block thead th{
+    padding:8px 6px;
+    text-align:left;
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:0.5px;
+    text-transform:uppercase;
+    color:var(--muted,#a2b7a8);
+    border-bottom:2px solid var(--border,#2a5040);
+    background:var(--bg-dark,#0f261c);
+}
+.pin-pos-summary-block thead th:first-child{
+    border-top-left-radius:6px;
+}
+.pin-pos-summary-block thead th:last-child{
+    border-top-right-radius:6px;
+}
+.pin-pos-summary-block tbody td{
+    padding:7px 6px;
+    border-bottom:1px solid var(--border,#2a5040);
+    color:var(--text,#e8f0ea);
+}
+.pin-pos-summary-block tbody tr:last-child td{
+    border-bottom:none;
+}
+.pin-pos-summary-block tbody td:first-child{
+    font-weight:700;
+    text-align:center;
+    width:40px;
+}
+.pin-pos-summary-block .zone-badge{
+    display:inline-block;
+    padding:2px 8px;
+    border-radius:10px;
+    font-size:11px;
+    font-weight:600;
+    color:#fff;
+    background:var(--green,#4caf50);
+    white-space:nowrap;
+}
+.pin-pos-summary-block .zone-badge.mc{background:#78909c;}
+.pin-pos-summary-block .zone-badge.fl{background:#42a5f5;}
+.pin-pos-summary-block .zone-badge.fr{background:#5c6bc0;}
+.pin-pos-summary-block .zone-badge.ml{background:#26a69a;}
+.pin-pos-summary-block .zone-badge.mr{background:#ab47bc;}
+.pin-pos-summary-block .zone-badge.bl{background:#66bb6a;}
+.pin-pos-summary-block .zone-badge.br{background:#ef5350;}
+.pin-pos-summary-block .zone-badge.tl{background:#ffa726;}
+.pin-pos-summary-block .zone-badge.tr{background:#ec407a;}
+.pin-pos-summary-block .zone-badge.tc{background:#ffee58;color:#333;}
+
 /* ── Размеры грина UP / SIDE / DEPTH (v1.142.0) ────────────────────────
    Числа вводятся с телефона в перчатке: поля крупные, подписи короткие,
    минус набирается обычной клавиатурой (inputmode=decimal). */

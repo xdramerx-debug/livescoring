@@ -359,7 +359,8 @@ function pinImportV2ShowPreview(parsed) {
         html += '<tr>';
         html += '<td><strong>' + num + '</strong></td>';
         html += '<td>' + (data.on || '-') + '</td>';
-        html += '<td>' + Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C') + '</td>';
+        var sideText = Math.abs(data.side) < 0.05 ? 'C' : Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C');
+        html += '<td>' + sideText + '</td>';
         html += '<td>' + data.depth + '</td>';
         html += '<td><span class="zone-badge">' + zoneLabel + '</span></td>';
         html += '</tr>';

@@ -809,6 +809,10 @@ function pinAdminPayload() {
         // Не записываем лунки, где ничего не меняли: «нет записи» = центр,
         // а лишние ключи в базе только путают при следующем дежурстве.
         var measure = pinMeasureClone(pin.measure);
+        // Если measure нет но есть rawMeasure (после импорта Excel) — конвертируем
+        if (!measure && pin.rawMeasure) {
+            measure = pinAdminMeasureFromRaw(pin.rawMeasure, pin.fromCenter);
+        }
         if (!pin.explicit && pin.zone === 'mc' && !pin.note && !measure && !pin.image && !pin.point) return;
         var entry = { zone: pin.zone, note: pin.note || '' };
         if (measure) {
@@ -1081,20 +1085,23 @@ function pinAdminRenderSummaryTable(draft) {
         var depth = '';
         
         if (pin) {
-            // Читаем из pin.on/pin.side/pin.depth (прямые поля, например после импорта)
+            // Читаем из pin.on (прямое поле после импорта)
             if (pin.on !== undefined) on = String(pin.on);
-            if (pin.side !== undefined) side = String(pin.side);
-            if (pin.depth !== undefined) depth = String(pin.depth);
             
-            // Если нет — читаем из rawMeasure (данные после импорта Excel)
-            if (!on && pin.rawMeasure && pin.rawMeasure.on) on = pin.rawMeasure.on;
-            if (!side && pin.rawMeasure && pin.rawMeasure.side) side = pin.rawMeasure.side;
-            if (!depth && pin.rawMeasure && pin.rawMeasure.depth) depth = pin.rawMeasure.depth;
-            
-            // Если нет — читаем из measure (данные после ручного ввода)
-            if (!on && pin.measure && pin.measure.on) on = pin.measure.on;
-            if (!side && pin.measure && pin.measure.side) side = pin.measure.side;
-            if (!depth && pin.measure && pin.measure.depth) depth = pin.measure.depth;
+            // Читаем из rawMeasure или measure
+            var rawOrMeasure = pin.rawMeasure || pin.measure;
+            if (rawOrMeasure) {
+                // ON = up в системе
+                if (!on && rawOrMeasure.up !== undefined && rawOrMeasure.up !== null) {
+                    on = String(rawOrMeasure.up);
+                }
+                if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
+                    side = String(rawOrMeasure.side);
+                }
+                if (!depth && rawOrMeasure.depth !== undefined && rawOrMeasure.depth !== null) {
+                    depth = String(rawOrMeasure.depth);
+                }
+            }
         }
         
         html += '<tr>';
@@ -1123,16 +1130,19 @@ function pinAdminRenderSummaryTable(draft) {
         
         if (pin) {
             if (pin.on !== undefined) on = String(pin.on);
-            if (pin.side !== undefined) side = String(pin.side);
-            if (pin.depth !== undefined) depth = String(pin.depth);
             
-            if (!on && pin.rawMeasure && pin.rawMeasure.on) on = pin.rawMeasure.on;
-            if (!side && pin.rawMeasure && pin.rawMeasure.side) side = pin.rawMeasure.side;
-            if (!depth && pin.rawMeasure && pin.rawMeasure.depth) depth = pin.rawMeasure.depth;
-            
-            if (!on && pin.measure && pin.measure.on) on = pin.measure.on;
-            if (!side && pin.measure && pin.measure.side) side = pin.measure.side;
-            if (!depth && pin.measure && pin.measure.depth) depth = pin.measure.depth;
+            var rawOrMeasure = pin.rawMeasure || pin.measure;
+            if (rawOrMeasure) {
+                if (!on && rawOrMeasure.up !== undefined && rawOrMeasure.up !== null) {
+                    on = String(rawOrMeasure.up);
+                }
+                if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
+                    side = String(rawOrMeasure.side);
+                }
+                if (!depth && rawOrMeasure.depth !== undefined && rawOrMeasure.depth !== null) {
+                    depth = String(rawOrMeasure.depth);
+                }
+            }
         }
         
         html += '<tr>';

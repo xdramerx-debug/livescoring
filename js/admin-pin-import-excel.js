@@ -1003,6 +1003,10 @@ function pinImportExcelApplyToDraft(parsed) {
         var hole = parseInt(holeNum, 10);
         var zone = pinImportExcelDetermineZone(data.side, data.depth);
 
+        // Парсим ON значение (может быть "10", "4-", "6+", "10L" и т.д.)
+        var onValue = String(data.on || '').trim();
+        var onNumber = parseFloat(onValue.replace(/[A-Z]+$/i, '').replace(/[+-]$/, ''));
+        
         var pin = {
             zone: zone,
             note: '',
@@ -1011,13 +1015,13 @@ function pinImportExcelApplyToDraft(parsed) {
             sideLetter: data.sideLetter,
             image: draft.holes[hole] ? draft.holes[hole].image : '',
             point: draft.holes[hole] ? draft.holes[hole].point : null,
-            on: data.on || '',
+            on: onValue,
             rawMeasure: {
                 depth: String(data.depth),
                 side: String(Math.abs(data.side)) + (data.sideLetter || ''),
-                up: String(Math.round(data.depth * 0.5 * 10) / 10),
+                up: !isNaN(onNumber) ? String(onNumber) : String(Math.round(data.depth * 0.5 * 10) / 10),
                 width: '',
-                on: data.on || ''
+                on: onValue
             },
             measure: null
         };

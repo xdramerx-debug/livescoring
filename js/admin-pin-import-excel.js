@@ -1011,11 +1011,13 @@ function pinImportExcelApplyToDraft(parsed) {
             sideLetter: data.sideLetter,
             image: draft.holes[hole] ? draft.holes[hole].image : '',
             point: draft.holes[hole] ? draft.holes[hole].point : null,
+            on: data.on || '',
             rawMeasure: {
                 depth: String(data.depth),
                 side: String(Math.abs(data.side)) + (data.sideLetter || ''),
                 up: String(Math.round(data.depth * 0.5 * 10) / 10),
-                width: ''
+                width: '',
+                on: data.on || ''
             },
             measure: null
         };

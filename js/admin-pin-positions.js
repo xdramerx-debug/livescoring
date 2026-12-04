@@ -1080,10 +1080,21 @@ function pinAdminRenderSummaryTable(draft) {
         var side = '';
         var depth = '';
         
-        if (pin && pin.measure) {
-            on = pin.measure.on || '';
-            side = pin.measure.side || '';
-            depth = pin.measure.depth || '';
+        if (pin) {
+            // Читаем из pin.on/pin.side/pin.depth (прямые поля, например после импорта)
+            if (pin.on !== undefined) on = String(pin.on);
+            if (pin.side !== undefined) side = String(pin.side);
+            if (pin.depth !== undefined) depth = String(pin.depth);
+            
+            // Если нет — читаем из rawMeasure (данные после импорта Excel)
+            if (!on && pin.rawMeasure && pin.rawMeasure.on) on = pin.rawMeasure.on;
+            if (!side && pin.rawMeasure && pin.rawMeasure.side) side = pin.rawMeasure.side;
+            if (!depth && pin.rawMeasure && pin.rawMeasure.depth) depth = pin.rawMeasure.depth;
+            
+            // Если нет — читаем из measure (данные после ручного ввода)
+            if (!on && pin.measure && pin.measure.on) on = pin.measure.on;
+            if (!side && pin.measure && pin.measure.side) side = pin.measure.side;
+            if (!depth && pin.measure && pin.measure.depth) depth = pin.measure.depth;
         }
         
         html += '<tr>';
@@ -1110,10 +1121,18 @@ function pinAdminRenderSummaryTable(draft) {
         var side = '';
         var depth = '';
         
-        if (pin && pin.measure) {
-            on = pin.measure.on || '';
-            side = pin.measure.side || '';
-            depth = pin.measure.depth || '';
+        if (pin) {
+            if (pin.on !== undefined) on = String(pin.on);
+            if (pin.side !== undefined) side = String(pin.side);
+            if (pin.depth !== undefined) depth = String(pin.depth);
+            
+            if (!on && pin.rawMeasure && pin.rawMeasure.on) on = pin.rawMeasure.on;
+            if (!side && pin.rawMeasure && pin.rawMeasure.side) side = pin.rawMeasure.side;
+            if (!depth && pin.rawMeasure && pin.rawMeasure.depth) depth = pin.rawMeasure.depth;
+            
+            if (!on && pin.measure && pin.measure.on) on = pin.measure.on;
+            if (!side && pin.measure && pin.measure.side) side = pin.measure.side;
+            if (!depth && pin.measure && pin.measure.depth) depth = pin.measure.depth;
         }
         
         html += '<tr>';

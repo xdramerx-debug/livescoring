@@ -126,7 +126,8 @@ function pinImportPasteParse() {
     }
 }
 
-// Парсинг текста из консоли
+// Парсинг текста из консоли Chrome DevTools
+// Формат: [pin-import-excel] Pattern row N : (2) ['6L\n10\n10\n27\n8L\n10\n1', 27]
 function pinImportPasteParseText(text) {
     var lines = text.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
     var holes = {};
@@ -139,82 +140,64 @@ function pinImportPasteParseText(text) {
         /(\d{2}\.\d{2}\.\d{4})/,
         /(\d{2}\.\d{2}\.\d{2})/
     ];
-
     for (var i = 0; i < datePatterns.length; i++) {
         var match = text.match(datePatterns[i]);
-        if (match) {
-            dateFound = match[1];
-            break;
-        }
+        if (match) { dateFound = match[1]; break; }
     }
 
-    // Парсим каждую строку
+    // Парсим каждую строку консоли Chrome
     lines.forEach(function(line) {
-        // Ищем паттерн: [pin-import-excel] Row N : [...]
-        // или: [pin-import-excel] Pattern row N : [...]
-        var match = line.match(/\[pin-import-excel\]\s+(?:Row|Pattern row)\s+\d+\s*:\s*(\[.*?\])/);
+        // Ищем паттерн: [pin-import-excel] Pattern row N : (2) ['...', 27]
+        // или: [pin-import-excel] Row N : [1,10,"8L",27,...]
+        var match = line.match(/\[pin-import-excel\]\s+(?:Pattern row|Row)\s+\d+\s*:\s*(?:\(\d+\)\s*)?(\[.*?\])\s*$/);
         if (!match) return;
 
-        // Парсим JSON массив
         var arrayStr = match[1];
+
+        // Конвертируем Python-style в JSON:
+        // Одинарные кавычки → двойные, убираем \n внутри строк
+        arrayStr = arrayStr
+            .replace(/'/g, '"')           // ' → "
+            .replace(/\\n/g, '\\n');      // оставляем \n как есть
+
+        // Парсим JSON
         var rowData;
         try {
             rowData = JSON.parse(arrayStr);
         } catch (e) {
-            // Если JSON не парсится, пробуем исправить кавычки
-            arrayStr = arrayStr.replace(/&quot;/g, '"').replace(/'/g, '"');
-            try {
-                rowData = JSON.parse(arrayStr);
-            } catch (e2) {
-                console.warn('[pin-import-paste] Failed to parse row:', arrayStr);
-                return;
-            }
+            console.warn('[pin-import-paste] JSON parse failed:', arrayStr, e);
+            return;
         }
 
         if (!Array.isArray(rowData)) return;
 
-        // Проверяем что это строка данных (первая ячейка - число 1-9)
-        var firstCell = rowData[0];
-        var holeNum = parseInt(firstCell, 10);
+        console.log('[pin-import-paste] Parsed row:', rowData);
 
-        if (isNaN(holeNum) || holeNum < 1 || holeNum > 9) return;
+        // Формат 1: стандартный [HOLE, ON, SIDE, Depth, HOLE, ON, SIDE, Depth]
+        // Формат 2: склеенный ['6L\n10\n10\n27\n8L\n10\n1', 27]
+        
+        if (rowData.length === 2 && typeof rowData[0] === 'string' && rowData[0].indexOf('\n') !== -1) {
+            // Склеенный формат: разбиваем по \n и разворачиваем
+            var parts = rowData[0].split('\n');
+            parts.push(String(rowData[1])); // добавляем extraCell
+            parts.reverse(); // разворачиваем: было Depth...HOLE, стало HOLE...Depth
+            
+            console.log('[pin-import-paste] Split & reversed:', parts);
 
-        // Проверяем что есть данные (минимум 4 ячейки)
-        if (rowData.length < 4) return;
-
-        // Проверяем что depth (4-я ячейка) - число 15-60
-        var depth = parseFloat(rowData[3]);
-        if (isNaN(depth) || depth < 15 || depth > 60) return;
-
-        // Парсим SIDE
-        var sideData = pinImportPasteParseSide(rowData[2]);
-        if (!sideData) return;
-
-        if (!holes[holeNum]) {
-            holes[holeNum] = {
-                side: sideData.side,
-                sideLetter: sideData.letter,
-                depth: depth,
-                on: String(rowData[1] || '')
-            };
-        }
-
-        // Вторая половина (лунки 10-18)
-        if (rowData.length >= 8) {
-            var holeNum2 = parseInt(rowData[4], 10);
-            var depth2 = parseFloat(rowData[7]);
-            var sideData2 = pinImportPasteParseSide(rowData[6]);
-
-            if (!isNaN(holeNum2) && holeNum2 >= 10 && holeNum2 <= 18 &&
-                !isNaN(depth2) && depth2 >= 15 && depth2 <= 60 &&
-                sideData2 && !holes[holeNum2]) {
-                holes[holeNum2] = {
-                    side: sideData2.side,
-                    sideLetter: sideData2.letter,
-                    depth: depth2,
-                    on: String(rowData[5] || '')
-                };
+            // parts теперь: [HOLE1, ON1, SIDE1, Depth1, HOLE2, ON2, SIDE2, Depth2]
+            if (parts.length >= 8) {
+                // Первая половина (лунки 1-9)
+                pinImportPasteProcessRow(parts, 0, holes);
+                // Вторая половина (лунки 10-18)
+                pinImportPasteProcessRow(parts, 4, holes);
             }
+        } else if (rowData.length >= 8) {
+            // Стандартный формат 8 колонок
+            pinImportPasteProcessRow(rowData, 0, holes);
+            pinImportPasteProcessRow(rowData, 4, holes);
+        } else if (rowData.length >= 4) {
+            // Одна половина (4 колонки)
+            pinImportPasteProcessRow(rowData, 0, holes);
         }
     });
 
@@ -223,6 +206,30 @@ function pinImportPasteParseText(text) {
     }
 
     return { holes: holes, date: dateFound };
+}
+
+// Обработать одну половину строки (4 значения)
+function pinImportPasteProcessRow(rowData, offset, holes) {
+    if (rowData.length < offset + 4) return;
+
+    var holeNum = parseInt(rowData[offset], 10);
+    if (isNaN(holeNum) || holeNum < 1 || holeNum > 18) return;
+
+    var depth = parseFloat(rowData[offset + 3]);
+    if (isNaN(depth) || depth < 15 || depth > 60) return;
+
+    var sideData = pinImportPasteParseSide(rowData[offset + 2]);
+    if (!sideData) return;
+
+    if (!holes[holeNum]) {
+        holes[holeNum] = {
+            side: sideData.side,
+            sideLetter: sideData.letter,
+            depth: depth,
+            on: String(rowData[offset + 1] || '')
+        };
+        console.log('[pin-import-paste] Added hole', holeNum, ':', holes[holeNum]);
+    }
 }
 
 // Парсинг SIDE значения

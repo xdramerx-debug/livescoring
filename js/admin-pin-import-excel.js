@@ -138,23 +138,39 @@ function pinImportExcelProcessExcel(file) {
         var worksheet = workbook.Sheets[sheetName];
 
         console.log('[pin-import-excel] Sheet name:', sheetName);
-        console.log('[pin-import-excel] Sheet keys:', Object.keys(worksheet));
+        console.log('[pin-import-excel] Sheet range:', worksheet['!ref']);
+        console.log('[pin-import-excel] Sheet keys (first 20):', Object.keys(worksheet).slice(0, 20));
 
-        // Конвертируем в массив массивов
-        var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+        // Показываем сырые данные ячеек для диагностики
+        var rawCells = {};
+        Object.keys(worksheet).forEach(function (key) {
+            if (key.charAt(0) !== '!') {
+                rawCells[key] = worksheet[key].v;
+            }
+        });
+        console.log('[pin-import-excel] Raw cells:', rawCells);
 
-        console.log('[pin-import-excel] Total rows:', jsonData.length);
-        console.log('[pin-import-excel] All data:', JSON.stringify(jsonData, null, 2));
+        // Конвертируем в массив массивов двумя способами
+        var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null, blankrows: false });
+        var jsonDataWithBlanks = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', blankrows: true });
+
+        console.log('[pin-import-excel] Rows (no blanks):', jsonData.length);
+        console.log('[pin-import-excel] Rows (with blanks):', jsonDataWithBlanks.length);
+        console.log('[pin-import-excel] Data (no blanks):', JSON.stringify(jsonData));
+        console.log('[pin-import-excel] Data (with blanks):', JSON.stringify(jsonDataWithBlanks));
 
         // Показываем ВСЕ данные файла для диагностики
-        pinImportExcelShowDebugData(jsonData);
+        pinImportExcelShowDebugData(jsonDataWithBlanks);
 
-        // Парсим данные
+        // Парсим данные - пробуем оба варианта
         var parsed = pinImportExcelParseData(jsonData);
+        if (!parsed || Object.keys(parsed.holes).length === 0) {
+            parsed = pinImportExcelParseData(jsonDataWithBlanks);
+        }
 
         if (!parsed || Object.keys(parsed.holes).length === 0) {
             pinImportExcelStatus('Не удалось найти данные. См. таблицу ниже — скопируйте содержимое и отправьте разработчику.', 'error');
-            pinImportExcelShowCopyButton(jsonData);
+            pinImportExcelShowCopyButton(jsonDataWithBlanks);
             return;
         }
 
@@ -258,7 +274,9 @@ function pinImportExcelParseData(jsonData) {
 
     // Отладка: выводим структуру данных в консоль
     console.log('[pin-import-excel] Total rows:', jsonData.length);
-    console.log('[pin-import-excel] First 10 rows:', JSON.stringify(jsonData.slice(0, 10), null, 2));
+    for (var i = 0; i < Math.min(25, jsonData.length); i++) {
+        console.log('[pin-import-excel] Row', i, ':', JSON.stringify(jsonData[i]));
+    }
 
     // ШАГ 1: Ищем дату в первых строках (до таблицы)
     for (var i = 0; i < Math.min(20, jsonData.length); i++) {
@@ -268,6 +286,7 @@ function pinImportExcelParseData(jsonData) {
         var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
         if (dateMatch) {
             dateFound = dateMatch[1];
+            console.log('[pin-import-excel] Found date:', dateFound);
             break;
         }
     }
@@ -282,16 +301,16 @@ function pinImportExcelParseData(jsonData) {
             var cell = String(row[j] || '').toUpperCase().trim();
             if (cell === 'HOLE' || cell === 'ЛУНКА') {
                 headerRowIdx = i;
+                console.log('[pin-import-excel] Found header at row', i, ':', row);
                 break;
             }
         }
         if (headerRowIdx !== -1) break; // Нашли первый заголовок — стоп
     }
 
-    console.log('[pin-import-excel] Header row index:', headerRowIdx);
-
     if (headerRowIdx === -1) {
         // Не нашли заголовок — пробуем искать по паттерну данных
+        console.log('[pin-import-excel] Header not found, using pattern-based parsing');
         return pinImportExcelParseByPattern(jsonData, dateFound);
     }
 
@@ -301,15 +320,30 @@ function pinImportExcelParseData(jsonData) {
     var dataRowsFound = 0;
     var k = headerRowIdx + 1;
 
-    console.log('[pin-import-excel] Starting data parse from row:', k);
+    console.log('[pin-import-excel] Starting data parse from row', k);
 
     while (k < jsonData.length && dataRowsFound < 9) {
         var dataRow = jsonData[k];
 
-        console.log('[pin-import-excel] Row', k, ':', dataRow);
+        console.log('[pin-import-excel] Processing row', k, ':', JSON.stringify(dataRow));
 
         // Пропускаем пустые строки
         if (!dataRow || !Array.isArray(dataRow) || dataRow.length === 0) {
+            console.log('[pin-import-excel] Skipping empty row', k);
+            k++;
+            continue;
+        }
+
+        // Проверяем что все ячейки не пустые (настоящая строка данных)
+        var hasData = false;
+        for (var j = 0; j < dataRow.length; j++) {
+            if (dataRow[j] !== null && dataRow[j] !== undefined && dataRow[j] !== '') {
+                hasData = true;
+                break;
+            }
+        }
+        if (!hasData) {
+            console.log('[pin-import-excel] Skipping row with no data', k);
             k++;
             continue;
         }
@@ -336,6 +370,7 @@ function pinImportExcelParseData(jsonData) {
         console.log('[pin-import-excel] First cell:', firstCell, '-> holeNum:', holeNum);
 
         if (isNaN(holeNum) || holeNum < 1 || holeNum > 9) {
+            console.log('[pin-import-excel] Skipping row - first cell is not hole number 1-9');
             k++;
             continue; // Не строка данных, пропускаем
         }
@@ -344,19 +379,30 @@ function pinImportExcelParseData(jsonData) {
         // Формат: HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
         // Индексы:   0     1     2      3       4     5     6      7
 
+        console.log('[pin-import-excel] Parsing row', k, 'for holes', holeNum, 'and', holeNum + 9);
+
         // Первая половина (лунки 1-9)
-        pinImportExcelParseRow(dataRow, 0, holes);
+        var parsed1 = pinImportExcelParseRow(dataRow, 0);
+        if (parsed1) {
+            holes[parsed1.holeNum] = parsed1;
+            console.log('[pin-import-excel] Parsed hole', parsed1.holeNum, ':', parsed1);
+        }
 
         // Вторая половина (лунки 10-18) — если есть
         if (dataRow.length >= 8) {
-            pinImportExcelParseRow(dataRow, 4, holes);
+            var parsed2 = pinImportExcelParseRow(dataRow, 4);
+            if (parsed2) {
+                holes[parsed2.holeNum] = parsed2;
+                console.log('[pin-import-excel] Parsed hole', parsed2.holeNum, ':', parsed2);
+            }
         }
 
         dataRowsFound++;
         k++;
     }
 
-    console.log('[pin-import-excel] Parsed holes:', Object.keys(holes).length);
+    console.log('[pin-import-excel] Total parsed holes:', Object.keys(holes).length);
+    console.log('[pin-import-excel] All holes:', holes);
 
     if (Object.keys(holes).length === 0) {
         return null;
@@ -387,22 +433,11 @@ function pinImportExcelParseByPattern(jsonData, dateFound) {
             // Проверяем что рядом есть другие данные
             if (j + 3 >= row.length) continue;
 
-            // Проверяем что через 3 ячейки есть число 15-60 (depth)
-            var depth = parseFloat(row[j + 3]);
-            if (isNaN(depth) || depth < 15 || depth > 60) continue;
-
-            // Нашли потенциальную строку данных!
-            var sideCell = row[j + 2];
-            var sideData = pinImportExcelParseSide(sideCell);
-
-            if (sideData && !holes[holeNum]) {
-                holes[holeNum] = {
-                    side: sideData.side,
-                    sideLetter: sideData.letter,
-                    depth: depth,
-                    on: String(row[j + 1] || '')
-                };
-                console.log('[pin-import-excel] Found hole', holeNum, ':', holes[holeNum]);
+            // Пытаемся распарсить строку
+            var parsed = pinImportExcelParseRow(row, j);
+            if (parsed && !holes[parsed.holeNum]) {
+                holes[parsed.holeNum] = parsed;
+                console.log('[pin-import-excel] Pattern found hole', parsed.holeNum, ':', parsed);
             }
         }
 
@@ -419,21 +454,38 @@ function pinImportExcelParseByPattern(jsonData, dateFound) {
 
 // Парсинг одной строки данных начиная с указанного offset
 // offset=0 — первая половина (лунки 1-9), offset=4 — вторая половина (лунки 10-18)
-function pinImportExcelParseRow(row, offset, holes) {
-    if (!row || row.length < offset + 4) return;
+// Возвращает объект с данными или null если не удалось распарсить
+function pinImportExcelParseRow(row, offset) {
+    if (!row || row.length < offset + 4) {
+        console.log('[pin-import-excel] Row too short:', row.length, '<', offset + 4);
+        return null;
+    }
 
     var holeCell = row[offset];
     var onCell = row[offset + 1];
     var sideCell = row[offset + 2];
     var depthCell = row[offset + 3];
 
+    console.log('[pin-import-excel] Parsing cells:', {
+        hole: holeCell,
+        on: onCell,
+        side: sideCell,
+        depth: depthCell
+    });
+
     // Номер лунки: может быть числом (1) или строкой ("1")
     var holeNum = parseInt(holeCell, 10);
-    if (isNaN(holeNum) || holeNum < 1 || holeNum > 18) return;
+    if (isNaN(holeNum) || holeNum < 1 || holeNum > 18) {
+        console.log('[pin-import-excel] Invalid hole number:', holeCell, '->', holeNum);
+        return null;
+    }
 
     // Depth: должен быть числом 15-60
     var depth = parseFloat(depthCell);
-    if (isNaN(depth) || depth < 15 || depth > 60) return;
+    if (isNaN(depth) || depth < 15 || depth > 60) {
+        console.log('[pin-import-excel] Invalid depth:', depthCell, '->', depth);
+        return null;
+    }
 
     // ON: может быть числом (9) или строкой ("1-", "9+", "7+")
     // Сохраняем как строку для отображения
@@ -441,16 +493,25 @@ function pinImportExcelParseRow(row, offset, holes) {
 
     // SIDE: парсим значение (7L, 9R, C, "7+", "1-" и т.д.)
     var sideData = pinImportExcelParseSide(sideCell);
-    if (!sideData) return;
-
-    if (!holes[holeNum]) {
-        holes[holeNum] = {
-            side: sideData.side,
-            sideLetter: sideData.letter,
-            depth: depth,
-            on: on
-        };
+    if (!sideData) {
+        console.log('[pin-import-excel] Invalid side:', sideCell);
+        return null;
     }
+
+    console.log('[pin-import-excel] Successfully parsed hole', holeNum, ':', {
+        on: on,
+        side: sideData.side,
+        sideLetter: sideData.letter,
+        depth: depth
+    });
+
+    return {
+        holeNum: holeNum,
+        side: sideData.side,
+        sideLetter: sideData.letter,
+        depth: depth,
+        on: on
+    };
 }
 
 // Парсинг PDF элементов

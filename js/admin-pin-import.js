@@ -115,26 +115,130 @@ function pinImportStatus(message, kind) {
     }
 }
 
+// Предобработка изображения для улучшения OCR
+// Конвертация в grayscale, повышение контраста, бинаризация
+function pinImportPreprocessImage(file) {
+    return new Promise(function (resolve, reject) {
+        if (!file) {
+            reject(new Error('Файл не предоставлен'));
+            return;
+        }
+
+        var img = new Image();
+        img.onload = function () {
+            try {
+                var canvas = document.createElement('canvas');
+                var ctx = canvas.getContext('2d');
+
+                // Устанавливаем размер canvas
+                canvas.width = img.width;
+                canvas.height = img.height;
+
+                // Рисуем изображение
+                ctx.drawImage(img, 0, 0);
+
+                // Получаем данные пикселей
+                var imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                var data = imageData.data;
+
+                // Шаг 1: Конвертация в grayscale
+                for (var i = 0; i < data.length; i += 4) {
+                    var gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                    data[i] = gray;
+                    data[i + 1] = gray;
+                    data[i + 2] = gray;
+                }
+
+                // Шаг 2: Повышение контраста
+                var contrast = 1.5; // Коэффициент контраста (1.0 = без изменений)
+                var intercept = 128 * (1 - contrast);
+                for (var i = 0; i < data.length; i += 4) {
+                    data[i] = data[i] * contrast + intercept;
+                    data[i + 1] = data[i + 1] * contrast + intercept;
+                    data[i + 2] = data[i + 2] * contrast + intercept;
+                }
+
+                // Шаг 3: Бинаризация (пороговое значение)
+                var threshold = 128;
+                for (var i = 0; i < data.length; i += 4) {
+                    var avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                    var value = avg > threshold ? 255 : 0;
+                    data[i] = value;
+                    data[i + 1] = value;
+                    data[i + 2] = value;
+                }
+
+                // Применяем обработанные данные
+                ctx.putImageData(imageData, 0, 0);
+
+                // Конвертируем в Blob
+                canvas.toBlob(function (blob) {
+                    if (blob) {
+                        resolve(blob);
+                    } else {
+                        reject(new Error('Не удалось обработать изображение'));
+                    }
+                }, 'image/png');
+            } catch (e) {
+                reject(e);
+            }
+        };
+
+        img.onerror = function () {
+            reject(new Error('Не удалось загрузить изображение'));
+        };
+
+        img.src = URL.createObjectURL(file);
+    });
+}
+
 // Распознать текст из изображения
 function pinImportRecognize(file) {
-    return pinImportLoadTesseract().then(function (Tesseract) {
-        pinImportState.processing = true;
-        pinImportState.progress = 0;
-        pinImportStatus('Загружаем распознаватель...', 'info');
+    pinImportState.processing = true;
+    pinImportState.progress = 0;
+    pinImportStatus('Загружаем распознаватель...', 'info');
 
-        return Tesseract.recognize(file, TESSERACT_LANGS, {
-            logger: function (m) {
-                if (m.status === 'recognizing text') {
-                    pinImportState.progress = Math.round(m.progress * 100);
-                    pinImportStatus('Распознаём текст... ' + pinImportState.progress + '%', 'info');
+    return pinImportLoadTesseract().then(function (Tesseract) {
+        pinImportStatus('Предобрабатываем изображение...', 'info');
+        return pinImportPreprocessImage(file).then(function (processedFile) {
+            pinImportStatus('Распознаём текст (предобработанный)...', 'info');
+
+            return Tesseract.recognize(processedFile, TESSERACT_LANGS, {
+                logger: function (m) {
+                    if (m.status === 'recognizing text') {
+                        pinImportState.progress = Math.round(m.progress * 50); // 0-50%
+                        pinImportStatus('Распознаём текст... ' + pinImportState.progress + '%', 'info');
+                    }
                 }
+            });
+        }).then(function (result) {
+            var text = result.data.text;
+
+            // Проверяем, удалось ли распознать данные
+            var testParse = pinImportParseText(text);
+            if (testParse && Object.keys(testParse.holes).length >= 5) {
+                // Отлично, предобработанный вариант сработал
+                return text;
             }
+
+            // Если предобработанный не дал результата, пробуем оригинал
+            pinImportStatus('Пробуем оригинальное изображение...', 'info');
+            return Tesseract.recognize(file, TESSERACT_LANGS, {
+                logger: function (m) {
+                    if (m.status === 'recognizing text') {
+                        pinImportState.progress = 50 + Math.round(m.progress * 50); // 50-100%
+                        pinImportStatus('Распознаём оригинал... ' + pinImportState.progress + '%', 'info');
+                    }
+                }
+            }).then(function (result2) {
+                return result2.data.text;
+            });
         });
     }).then(function (result) {
         pinImportState.processing = false;
         pinImportState.progress = 100;
         pinImportStatus('Текст распознан', 'success');
-        return result.data.text;
+        return result;
     }).catch(function (error) {
         pinImportState.processing = false;
         pinImportState.progress = 0;

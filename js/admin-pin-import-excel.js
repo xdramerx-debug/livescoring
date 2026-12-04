@@ -140,43 +140,75 @@ function pinImportExcelProcessExcel(file) {
         console.log('[pin-import-excel] Sheet name:', sheetName);
         console.log('[pin-import-excel] Sheet range:', worksheet['!ref']);
 
-        // Показываем сырые данные ячеек для диагностики
-        var rawCells = {};
-        Object.keys(worksheet).forEach(function (key) {
-            if (key.charAt(0) !== '!') {
-                rawCells[key] = { v: worksheet[key].v, t: worksheet[key].t };
+        // Вспомогательная функция для чтения значения ячейки
+        function getCell(cellRef) {
+            var cell = worksheet[cellRef];
+            if (!cell) return '';
+            return cell.v !== undefined ? cell.v : '';
+        }
+
+        // Читаем данные по точным координатам
+        var holes = {};
+        var dateFound = null;
+
+        console.log('[pin-import-excel] Reading cells by coordinates...');
+
+        // Лунки 1-9: B13-B21 (hole), C13-C21 (on), D13-D21 (side), E13-E21 (depth)
+        for (var i = 0; i < 9; i++) {
+            var rowNum = 13 + i;
+            var holeNum = i + 1;
+            
+            var hole = getCell('B' + rowNum);
+            var on = getCell('C' + rowNum);
+            var side = getCell('D' + rowNum);
+            var depth = getCell('E' + rowNum);
+
+            console.log('[pin-import-excel] Hole', holeNum, ':', hole, on, side, depth);
+
+            if (hole || on || side || depth) {
+                var sideData = pinImportExcelParseSide(String(side));
+                if (sideData && depth !== '') {
+                    holes[holeNum] = {
+                        side: sideData.side,
+                        sideLetter: sideData.letter,
+                        depth: parseFloat(depth) || 0,
+                        on: String(on)
+                    };
+                }
             }
-        });
-        console.log('[pin-import-excel] Raw cells:', rawCells);
-
-        // Конвертируем в массив массивов - пробуем разные варианты
-        var jsonData1 = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null, blankrows: false });
-        var jsonData2 = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', blankrows: true });
-
-        console.log('[pin-import-excel] Variant 1 (no blanks):', JSON.stringify(jsonData1));
-        console.log('[pin-import-excel] Variant 2 (with blanks):', JSON.stringify(jsonData2));
-
-        // Специальная обработка: если данные идут склеенные через \n в одной ячейке
-        // (бывает при объединённых ячейках или специфичном формате .xls)
-        var jsonDataNormalized = pinImportExcelNormalizeData(jsonData1.length > 0 ? jsonData1 : jsonData2);
-
-        console.log('[pin-import-excel] Normalized data:', JSON.stringify(jsonDataNormalized));
-
-        // Показываем данные для диагностики
-        pinImportExcelShowDebugData(jsonDataNormalized);
-
-        // Парсим данные - пробуем все варианты
-        var parsed = pinImportExcelParseData(jsonDataNormalized);
-        if (!parsed || Object.keys(parsed.holes).length === 0) {
-            parsed = pinImportExcelParseData(jsonData1);
-        }
-        if (!parsed || Object.keys(parsed.holes).length === 0) {
-            parsed = pinImportExcelParseData(jsonData2);
         }
 
-        if (!parsed || Object.keys(parsed.holes).length === 0) {
-            pinImportExcelStatus('Не удалось найти данные. См. таблицу ниже — скопируйте содержимое и отправьте разработчику.', 'error');
-            pinImportExcelShowCopyButton(jsonDataNormalized);
+        // Лунки 10-18: F13-F21 (hole), G13-G21 (on), H13-H21 (side), I13-I21 (depth)
+        for (var i = 0; i < 9; i++) {
+            var rowNum = 13 + i;
+            var holeNum = i + 10;
+            
+            var hole = getCell('F' + rowNum);
+            var on = getCell('G' + rowNum);
+            var side = getCell('H' + rowNum);
+            var depth = getCell('I' + rowNum);
+
+            console.log('[pin-import-excel] Hole', holeNum, ':', hole, on, side, depth);
+
+            if (hole || on || side || depth) {
+                var sideData = pinImportExcelParseSide(String(side));
+                if (sideData && depth !== '') {
+                    holes[holeNum] = {
+                        side: sideData.side,
+                        sideLetter: sideData.letter,
+                        depth: parseFloat(depth) || 0,
+                        on: String(on)
+                    };
+                }
+            }
+        }
+
+        console.log('[pin-import-excel] Parsed holes:', Object.keys(holes).length);
+
+        var parsed = { holes: holes, date: dateFound };
+
+        if (Object.keys(holes).length === 0) {
+            pinImportExcelStatus('Не удалось найти данные. Проверьте формат Excel файла.', 'error');
             return;
         }
 

@@ -136,10 +136,28 @@ function pinImportExcelProcessExcel(file) {
         // Выводим все листы для диагностики
         console.log('[pin-import-excel] Available sheets:', workbook.SheetNames);
 
-        // Ищем Sheet1, иначе берём первый
-        var sheetName = workbook.SheetNames.find(function (name) {
-            return name.toLowerCase().indexOf('sheet1') !== -1 || name.toLowerCase() === 'sheet';
-        }) || workbook.SheetNames[0];
+        // Ищем именно Sheet1 (регистронезависимо)
+        var sheetName = null;
+        for (var i = 0; i < workbook.SheetNames.length; i++) {
+            if (workbook.SheetNames[i].toLowerCase() === 'sheet1') {
+                sheetName = workbook.SheetNames[i];
+                break;
+            }
+        }
+        // Если Sheet1 не найден — берём лист не "Диаграмма*" и не пустой
+        if (!sheetName) {
+            for (var i = 0; i < workbook.SheetNames.length; i++) {
+                if (workbook.SheetNames[i].toLowerCase().indexOf('диаграмма') === -1 &&
+                    workbook.SheetNames[i].toLowerCase().indexOf('chart') === -1) {
+                    sheetName = workbook.SheetNames[i];
+                    break;
+                }
+            }
+        }
+        // Иначе — последний лист
+        if (!sheetName) {
+            sheetName = workbook.SheetNames[workbook.SheetNames.length - 1];
+        }
         
         var worksheet = workbook.Sheets[sheetName];
 

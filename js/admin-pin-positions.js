@@ -1096,7 +1096,9 @@ function pinAdminRenderSummaryTable(draft) {
                     on = String(rawOrMeasure.up);
                 }
                 if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
-                    side = String(rawOrMeasure.side);
+                    var sideNum = parseFloat(rawOrMeasure.side);
+                    // Если сторона 0 — это центр, показываем "C"
+                    side = (!isNaN(sideNum) && sideNum === 0) ? 'C' : String(rawOrMeasure.side);
                 }
                 if (!depth && rawOrMeasure.depth !== undefined && rawOrMeasure.depth !== null) {
                     depth = String(rawOrMeasure.depth);
@@ -1137,7 +1139,8 @@ function pinAdminRenderSummaryTable(draft) {
                     on = String(rawOrMeasure.up);
                 }
                 if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
-                    side = String(rawOrMeasure.side);
+                    var sideNum = parseFloat(rawOrMeasure.side);
+                    side = (!isNaN(sideNum) && sideNum === 0) ? 'C' : String(rawOrMeasure.side);
                 }
                 if (!depth && rawOrMeasure.depth !== undefined && rawOrMeasure.depth !== null) {
                     depth = String(rawOrMeasure.depth);

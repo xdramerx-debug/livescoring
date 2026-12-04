@@ -517,7 +517,7 @@ function pinImportExcelParseData(jsonData) {
 }
 
 // Парсинг формата с объединёнными ячейками Excel
-// Обработает любой формат где данные склеены через \n
+// Собирает все значения из всех ячеек и раскладывает по лункам
 function pinImportExcelParseMergedFormat(jsonData) {
     console.log('[pin-import-excel] Parsing merged cells format');
     var holes = {};
@@ -536,69 +536,79 @@ function pinImportExcelParseMergedFormat(jsonData) {
         }
     }
 
-    // Собираем все склеенные данные из всех строк
+    // Собираем ВСЕ значения из всех ячеек в один плоский массив
     var allValues = [];
     
     for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
-        console.log('[pin-import-excel] Processing row', i, ':', row);
-
-        // Обрабатываем каждую ячейку в строке
         for (var j = 0; j < row.length; j++) {
             var cell = row[j];
             
-            if (typeof cell === 'string' && cell.indexOf('\n') !== -1) {
-                // Ячейка содержит склеенные данные — разбиваем по \n
-                var parts = cell.split('\n');
-                console.log('[pin-import-excel] Split cell', j, ':', parts);
-                
-                // Данные идут в обратном порядке: Depth, SIDE, ON, HOLE
-                // Разворачиваем каждую группу из 4 элементов
-                for (var k = parts.length - 1; k >= 3; k -= 4) {
-                    if (k - 3 >= 0) {
-                        var hole = parseInt(parts[k], 10);
-                        var on = parts[k - 1];
-                        var side = parts[k - 2];
-                        var depth = parseFloat(parts[k - 3]);
-                        
-                        allValues.push({ hole: hole, on: on, side: side, depth: depth });
-                        console.log('[pin-import-excel] Extracted:', hole, on, side, depth);
+            if (typeof cell === 'string') {
+                // Если ячейка содержит \n — разбиваем
+                if (cell.indexOf('\n') !== -1) {
+                    var parts = cell.split('\n');
+                    for (var k = 0; k < parts.length; k++) {
+                        var val = parts[k].trim();
+                        if (val !== '') {
+                            allValues.push(val);
+                        }
+                    }
+                } else {
+                    var val = cell.trim();
+                    if (val !== '') {
+                        allValues.push(val);
                     }
                 }
             } else if (cell !== null && cell !== undefined && cell !== '') {
-                // Обычная ячейка — добавляем как есть
+                // Числовые значения
                 allValues.push(cell);
             }
         }
     }
 
-    console.log('[pin-import-excel] All extracted values:', allValues);
+    console.log('[pin-import-excel] All values collected:', allValues.length, 'values');
 
-    // Теперь обрабатываем allValues — ищем лунки 1-18
-    for (var i = 0; i < allValues.length; i++) {
-        var val = allValues[i];
+    // Теперь ищем паттерны: число 1-18, затем ON, SIDE, Depth
+    // Формат: HOLE, ON, SIDE, Depth
+    for (var i = 0; i < allValues.length - 3; i++) {
+        var holeNum = parseInt(allValues[i], 10);
         
-        if (typeof val === 'object' && val.hole) {
-            // Уже распарсенный объект
-            var holeNum = val.hole;
-            if (holeNum >= 1 && holeNum <= 18 && !holes[holeNum]) {
-                var sideData = pinImportExcelParseSide(val.side);
-                if (sideData && !isNaN(val.depth) && val.depth >= 15 && val.depth <= 60) {
-                    holes[holeNum] = {
-                        side: sideData.side,
-                        sideLetter: sideData.letter,
-                        depth: val.depth,
-                        on: val.on
-                    };
-                    console.log('[pin-import-excel] Parsed hole', holeNum, ':', holes[holeNum]);
-                }
-            }
+        // Проверяем что это номер лунки 1-18
+        if (isNaN(holeNum) || holeNum < 1 || holeNum > 18) continue;
+        
+        // Проверяем что следующая ячейка — это ON (число или число с суффиксом)
+        var on = String(allValues[i + 1]).trim();
+        if (!on.match(/^\d+[A-Z]?[+-]?$/)) continue;
+        
+        // Проверяем что следующая — SIDE (число + L/R/C)
+        var side = String(allValues[i + 2]).trim();
+        var sideMatch = side.match(/^(\d+\.?\d*)\s*([LRC])$/i);
+        if (!sideMatch) continue;
+        
+        // Проверяем что следующая — Depth (число 15-60)
+        var depth = parseFloat(allValues[i + 3]);
+        if (isNaN(depth) || depth < 15 || depth > 60) continue;
+        
+        // Нашли лунку!
+        if (!holes[holeNum]) {
+            holes[holeNum] = {
+                hole: holeNum,
+                on: on,
+                side: side,
+                depth: depth
+            };
+            console.log('[pin-import-excel] Found hole', holeNum, ':', holes[holeNum]);
         }
+        
+        // Пропускаем следующие 3 значения
+        i += 3;
     }
 
     if (Object.keys(holes).length === 0) {
+        console.log('[pin-import-excel] No holes found in merged format');
         return null;
     }
 

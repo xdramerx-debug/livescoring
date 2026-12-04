@@ -40,7 +40,8 @@ var PIN_DISPLAY_MODES = {
     text: { ru: 'Текстовый', en: 'Text', desc: 'Только текст без схемы' },
     minimal: { ru: 'Минимальный', en: 'Minimal', desc: 'Только значок флага' },
     card: { ru: 'Карточный', en: 'Card', desc: 'Крупная карточка с зоной' },
-    sport: { ru: 'Спортивный', en: 'Sport', desc: 'Как в гольф-приложениях' }
+    sport: { ru: 'Спортивный', en: 'Sport', desc: 'Как в гольф-приложениях' },
+    tournament: { ru: 'Турнирная карточка', en: 'Tournament', desc: 'Таблица всех лунок с логотипом' }
 };
 var PIN_DISPLAY_MODE_DEFAULT = 'full';
 
@@ -569,16 +570,19 @@ function pinPanelHTML(id, hole, pin) {
     var displayMode = pinGetDisplayMode();
     
     // Определяем какие элементы показывать в зависимости от режима
-    var showGreen = displayMode !== 'text' && displayMode !== 'minimal' && displayMode !== 'card' && displayMode !== 'sport';
+    var showGreen = displayMode !== 'text' && displayMode !== 'minimal' && displayMode !== 'card' && displayMode !== 'sport' && displayMode !== 'tournament';
     var showMeasure = displayMode === 'full' || displayMode === 'text';
     var showWords = displayMode === 'full' || displayMode === 'text';
-    var showNote = displayMode !== 'minimal' && displayMode !== 'sport';
-    var showMeta = displayMode !== 'minimal' && displayMode !== 'sport';
-    var showZone = true;
+    var showNote = displayMode !== 'minimal' && displayMode !== 'sport' && displayMode !== 'tournament';
+    var showMeta = displayMode !== 'minimal' && displayMode !== 'sport' && displayMode !== 'tournament';
+    var showZone = displayMode !== 'tournament';
     
     var sheetContent = '';
     
-    if (displayMode === 'minimal') {
+    if (displayMode === 'tournament') {
+        // Турнирная карточка - таблица всех лунок с логотипом
+        sheetContent = pinRenderTournamentCard(hole, pin);
+    } else if (displayMode === 'minimal') {
         // Минимальный режим - только заголовок и кнопка закрытия
         sheetContent = '<div class="pin-sheet__hole"><b>' + (en ? 'Hole ' : 'Лунка ') + escapeHtml(hole) + '</b>' +
             (par ? '<span>· ' + (en ? 'par ' : 'пар ') + escapeHtml(par) + '</span>' : '') + '</div>' +
@@ -692,6 +696,97 @@ function renderPinPanel(inst) {
         bindPinPanelNodes(inst);
     }
     applyPinPanelState(inst);
+}
+
+// Рендер турнирной карточки (таблица всех лунок с логотипом)
+function pinRenderTournamentCard(activeHole, activePin) {
+    var en = pinPanelLangEn();
+    var club = typeof clubData !== 'undefined' ? clubData : {};
+    var clubName = club.name || (en ? 'Golf Club' : 'Гольф-клуб');
+    var logoUrl = club.logo || '';
+    
+    // Получаем дату из pinPositionsState
+    var dateText = '';
+    if (pinPositionsState && pinPositionsState.importDate) {
+        dateText = pinPositionsState.importDate;
+    } else if (pinPositionsState && pinPositionsState.updatedAt) {
+        var d = new Date(pinPositionsState.updatedAt);
+        dateText = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+    
+    // Собираем данные по всем лункам
+    var holesData = [];
+    for (var h = 1; h <= 18; h++) {
+        var p = pestovoPinForHole(h);
+        var zone = p && p.zone ? p.zone : '';
+        var zoneMeta = PIN_ZONE_META[zone] || null;
+        var measure = p && p.measure ? p.measure : null;
+        
+        var on = '';
+        var side = '';
+        var depth = '';
+        
+        if (measure) {
+            on = measure.up ? measure.up.toFixed(0) : '';
+            side = p.sideLetter ? (measure.side ? measure.side.toFixed(0) + ' ' + p.sideLetter : '') : '';
+            depth = measure.depth ? measure.depth.toFixed(0) : '';
+        } else if (zoneMeta) {
+            // Если нет точных измерений, показываем зону
+            on = zoneMeta.up ? zoneMeta.up : '';
+            side = p.sideLetter ? (zoneMeta.side ? zoneMeta.side + ' ' + p.sideLetter : '') : '';
+        }
+        
+        holesData.push({
+            hole: h,
+            on: on,
+            side: side,
+            depth: depth,
+            isActive: h === activeHole
+        });
+    }
+    
+    // Рендерим таблицу (2 колонки по 9 лунок)
+    var tableHtml = '<div class="pin-tournament-table">';
+    tableHtml += '<table>';
+    tableHtml += '<thead><tr>';
+    tableHtml += '<th>HOLE</th><th>ON</th><th>SIDE</th><th>Depth</th>';
+    tableHtml += '<th>HOLE</th><th>ON</th><th>SIDE</th><th>Depth</th>';
+    tableHtml += '</tr></thead>';
+    tableHtml += '<tbody>';
+    
+    for (var row = 0; row < 9; row++) {
+        var left = holesData[row];
+        var right = holesData[row + 9];
+        tableHtml += '<tr>';
+        tableHtml += pinTournamentRow(left);
+        tableHtml += pinTournamentRow(right);
+        tableHtml += '</tr>';
+    }
+    
+    tableHtml += '</tbody></table></div>';
+    
+    // Подсказки внизу
+    var tipsHtml = '<div class="pin-tournament-tips">';
+    tipsHtml += '<p>' + (en ? 'Replace divots and pitch marks!' : 'Заделывайте дивоты и питч марки!') + '</p>';
+    tipsHtml += '<p><i class="fas fa-info-circle"></i> ' + (en ? 'Par 3\'s Distances are to middle of green' : 'На пар 3 расстояние до центра грина') + '</p>';
+    tipsHtml += '</div>';
+    
+    return '<div class="pin-tournament-card">' +
+        (logoUrl ? '<div class="pin-tournament-logo"><img src="' + escapeHtml(logoUrl) + '" alt="' + escapeHtml(clubName) + '"></div>' : 
+                  '<div class="pin-tournament-logo-placeholder"><i class="fas fa-golf-ball-tee"></i></div>') +
+        '<div class="pin-tournament-title">' + escapeHtml(clubName) + '</div>' +
+        (dateText ? '<div class="pin-tournament-date">' + escapeHtml(dateText) + '</div>' : '') +
+        tableHtml +
+        tipsHtml +
+    '</div>';
+}
+
+function pinTournamentRow(data) {
+    var cls = data.isActive ? ' class="pin-tournament-active"' : '';
+    return '<td' + cls + '><b>' + data.hole + '</b></td>' +
+           '<td' + cls + '>' + data.on + '</td>' +
+           '<td' + cls + '>' + data.side + '</td>' +
+           '<td' + cls + '>' + data.depth + '</td>';
 }
 
 // Состояние «свёрнуто/развёрнуто» живёт в классе: CSS анимирует transform,

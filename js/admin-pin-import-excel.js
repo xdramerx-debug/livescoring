@@ -146,17 +146,19 @@ function pinImportExcelProcessExcel(file) {
         console.log('[pin-import-excel] Using sheet:', sheetName);
         console.log('[pin-import-excel] Sheet range:', worksheet['!ref']);
 
-        // Выводим первые 25 ячеек для диагностики
-        console.log('[pin-import-excel] Sample cells:');
-        for (var r = 10; r <= 22; r++) {
-            var row = [];
-            for (var c = 1; c <= 9; c++) {
-                var colLetter = String.fromCharCode(64 + c); // A=1, B=2...
-                var cellRef = colLetter + r;
-                var cell = worksheet[cellRef];
-                row.push(cell ? (cell.v !== undefined ? cell.v : 'empty') : 'null');
-            }
-            console.log('[pin-import-excel] Row', r, ':', row);
+        // Выводим ВСЕ ключи worksheet для полной диагностики
+        var allKeys = Object.keys(worksheet).filter(function(k) { return k.charAt(0) !== '!'; });
+        console.log('[pin-import-excel] Total cell keys:', allKeys.length);
+        console.log('[pin-import-excel] First 50 keys:', allKeys.slice(0, 50));
+        console.log('[pin-import-excel] All keys with values:');
+        allKeys.forEach(function(key) {
+            var val = worksheet[key].v;
+            console.log('[pin-import-excel]   ', key, '=', val, '(type:', worksheet[key].t, ')');
+        });
+        
+        // Выводим объединённые ячейки
+        if (worksheet['!merges']) {
+            console.log('[pin-import-excel] Merged cells:', worksheet['!merges']);
         }
 
         // Вспомогательная функция для чтения значения ячейки

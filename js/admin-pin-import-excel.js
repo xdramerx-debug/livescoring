@@ -250,6 +250,10 @@ function pinImportExcelParseData(jsonData) {
     var holes = {};
     var dateFound = null;
 
+    // Отладка: выводим структуру данных в консоль
+    console.log('[pin-import-excel] Total rows:', jsonData.length);
+    console.log('[pin-import-excel] First 10 rows:', JSON.stringify(jsonData.slice(0, 10), null, 2));
+
     // ШАГ 1: Ищем дату в первых строках (до таблицы)
     for (var i = 0; i < Math.min(20, jsonData.length); i++) {
         var row = jsonData[i];
@@ -278,6 +282,8 @@ function pinImportExcelParseData(jsonData) {
         if (headerRowIdx !== -1) break; // Нашли первый заголовок — стоп
     }
 
+    console.log('[pin-import-excel] Header row index:', headerRowIdx);
+
     if (headerRowIdx === -1) {
         // Не нашли заголовок — пробуем искать по паттерну данных
         return pinImportExcelParseByPattern(jsonData, dateFound);
@@ -289,11 +295,15 @@ function pinImportExcelParseData(jsonData) {
     var dataRowsFound = 0;
     var k = headerRowIdx + 1;
 
+    console.log('[pin-import-excel] Starting data parse from row:', k);
+
     while (k < jsonData.length && dataRowsFound < 9) {
         var dataRow = jsonData[k];
 
+        console.log('[pin-import-excel] Row', k, ':', dataRow);
+
         // Пропускаем пустые строки
-        if (!dataRow || !Array.isArray(dataRow)) {
+        if (!dataRow || !Array.isArray(dataRow) || dataRow.length === 0) {
             k++;
             continue;
         }
@@ -307,12 +317,17 @@ function pinImportExcelParseData(jsonData) {
                 break;
             }
         }
-        if (isFirstCellHole) break; // Начало следующей таблицы — стоп
+        if (isFirstCellHole) {
+            console.log('[pin-import-excel] Found second header at row', k, '- stopping');
+            break; // Начало следующей таблицы — стоп
+        }
 
         // Проверяем что первая ячейка — номер лунки (1-9)
         // Может быть числом 1 или строкой "1"
         var firstCell = dataRow[0];
         var holeNum = parseInt(firstCell, 10);
+
+        console.log('[pin-import-excel] First cell:', firstCell, '-> holeNum:', holeNum);
 
         if (isNaN(holeNum) || holeNum < 1 || holeNum > 9) {
             k++;
@@ -335,6 +350,8 @@ function pinImportExcelParseData(jsonData) {
         k++;
     }
 
+    console.log('[pin-import-excel] Parsed holes:', Object.keys(holes).length);
+
     if (Object.keys(holes).length === 0) {
         return null;
     }
@@ -344,11 +361,14 @@ function pinImportExcelParseData(jsonData) {
 
 // Запасной парсинг: если не нашли заголовок, ищем по паттерну данных
 function pinImportExcelParseByPattern(jsonData, dateFound) {
+    console.log('[pin-import-excel] Using pattern-based parsing');
     var holes = {};
 
     for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
+
+        console.log('[pin-import-excel] Pattern row', i, ':', row);
 
         var firstCell = row[0];
         var holeNum = parseInt(firstCell, 10);

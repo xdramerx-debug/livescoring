@@ -687,9 +687,11 @@ function renderPinPanel(inst) {
         return;
     }
     host.hidden = false;
+    var displayMode = pinGetDisplayMode();
     var langMark = (pinPanelLangEn() ? 'en' : 'ru') + ':' + hole + ':' + pin.zone + ':' +
         (pin.note || '') + ':' + pinPositionsState.updatedAt + ':' + (pinPositionsState.note || '') +
-        ':' + JSON.stringify(pin.measure || null) + ':' + (pin.image ? pin.image.length : 0);
+        ':' + JSON.stringify(pin.measure || null) + ':' + (pin.image ? pin.image.length : 0) +
+        ':mode:' + displayMode;
     if (inst.markup !== langMark) {
         inst.markup = langMark;
         host.innerHTML = pinPanelHTML(inst.id, hole, pin);

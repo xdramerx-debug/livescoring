@@ -7812,138 +7812,194 @@ body.sun-mode .pin-green__front{color:#111;background:rgba(255,255,255,.8);}
     border-radius:8px;
     border:1px solid var(--border,#2a5040);
 }
-.pin-pos-mode-buttons{
+.pin-pos-mode-previews{
+    margin-top:16px;
+}
+.pin-mode-previews-grid{
     display:grid;
     grid-template-columns:repeat(3, 1fr);
     gap:12px;
-    margin-top:12px;
 }
-.pin-pos-mode-buttons .pin-mode-btn{
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    gap:6px;
-    padding:12px 8px;
-    font-size:14px;
-    position:relative;
+.pin-mode-preview-card{
+    background:rgba(0,0,0,0.2);
+    border:2px solid var(--border,#2a5040);
+    border-radius:8px;
+    overflow:hidden;
+    transition:all 0.3s ease;
 }
-.pin-pos-mode-buttons .pin-mode-btn i{
-    font-size:18px;
-    margin-top:4px;
+.pin-mode-preview-card.is-active{
+    border-color:var(--gold,#f0c14b);
+    box-shadow:0 0 12px rgba(240,193,75,0.3);
 }
-.pin-pos-mode-buttons .pin-mode-btn span{
-    font-size:11px;
-    font-weight:600;
+.pin-mode-select-btn{
+    width:100%;
+    background:none;
+    border:none;
+    cursor:pointer;
+    padding:0;
+    color:inherit;
+}
+.pin-mode-select-btn:hover .pin-mode-preview-card{
+    border-color:var(--green,#2ecc71);
 }
 
-/* Миниатюры-превью */
-.pin-mode-preview{
-    width:100%;
-    height:50px;
-    background:rgba(0,0,0,0.3);
-    border-radius:4px;
-    overflow:hidden;
-    border:1px solid rgba(255,255,255,0.1);
+/* Превью панели пин-позиции */
+.pin-preview-panel{
+    background:#0f261c;
+    padding:8px;
+    font-size:9px;
+    min-height:140px;
 }
-.pin-preview-mini{
+.pin-preview-panel .pv-header{
+    font-size:8px;
+    color:var(--gold,#f0c14b);
+    margin-bottom:4px;
+    display:flex;
+    align-items:center;
+    gap:3px;
+}
+.pin-preview-panel .pv-hole{
+    font-size:9px;
+    margin-bottom:6px;
+    color:var(--text,#e8f0ea);
+}
+.pin-preview-panel .pv-hole b{
+    font-size:11px;
+}
+.pin-preview-panel .pv-hole span{
+    color:var(--muted,#a2b7a8);
+    margin-left:4px;
+}
+
+/* Схема грина в превью */
+.pin-preview-panel .pv-green{
+    height:50px;
+    background:rgba(46,204,113,0.1);
+    border-radius:50%;
+    position:relative;
+    margin:6px auto;
+    width:80%;
+    border:1px dashed rgba(46,204,113,0.3);
+}
+.pin-preview-panel .pv-green-large{
+    height:70px;
+}
+.pin-preview-panel .pv-ellipse{
     width:100%;
     height:100%;
     position:relative;
-    padding:4px;
 }
 
-/* Миниатюра: Полный */
-.pin-preview-full .mini-green{
-    width:50%;
-    height:60%;
-    background:linear-gradient(135deg, #2ecc71, #27ae60);
-    border-radius:50%;
-    position:absolute;
-    top:4px;
-    left:4px;
+/* Зона в превью */
+.pin-preview-panel .pv-zone{
+    text-align:center;
+    margin:6px 0;
 }
-.pin-preview-full .mini-table{
-    position:absolute;
-    right:4px;
-    top:4px;
-    width:45%;
-    height:80%;
-    background:rgba(255,255,255,0.1);
-    border-radius:2px;
+.pin-preview-panel .pv-badge{
+    display:inline-block;
+    padding:2px 8px;
+    border-radius:10px;
+    font-size:8px;
+    font-weight:600;
+    color:#fff;
+}
+.pin-preview-panel .pv-badge.fl{background:#2ecc71;}
+.pin-preview-panel .pv-badge.fr{background:#e74c3c;}
+.pin-preview-panel .pv-badge.mc{background:#7f8c8d;}
+
+/* Таблица в превью */
+.pin-preview-panel .pv-measure{
+    display:flex;
+    justify-content:space-around;
+    margin:6px 0;
+    font-size:8px;
+    font-family:'Courier New', monospace;
+    font-weight:600;
 }
 
-/* Миниатюра: Компактный */
-.pin-preview-compact .mini-green{
-    width:70%;
-    height:70%;
-    background:linear-gradient(135deg, #2ecc71, #27ae60);
-    border-radius:50%;
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%, -50%);
+/* Текст в превью */
+.pin-preview-panel .pv-words{
+    font-size:8px;
+    color:var(--muted,#a2b7a8);
+    line-height:1.3;
+    text-align:center;
+}
+.pin-preview-panel .pv-words-large{
+    font-size:10px;
+    margin:12px 0;
 }
 
-/* Миниатюра: Текстовый */
-.pin-preview-text .mini-lines{
-    position:absolute;
-    top:8px;
-    left:8px;
-    right:8px;
-    height:4px;
-    background:rgba(255,255,255,0.3);
-    border-radius:2px;
-    box-shadow:0 10px 0 rgba(255,255,255,0.3), 0 20px 0 rgba(255,255,255,0.3), 0 30px 0 rgba(255,255,255,0.2);
+/* Минимальный превью */
+.pin-preview-panel .pv-minimal-content{
+    text-align:center;
+    padding:12px 0;
 }
 
-/* Миниатюра: Минимальный */
-.pin-preview-minimal .mini-flag{
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%, -50%);
-    font-size:24px;
-    color:#f0c14b;
-}
-
-/* Миниатюра: Карточный */
-.pin-preview-card .mini-card{
-    width:80%;
-    height:70%;
+/* Карточный превью */
+.pin-preview-panel .pv-card-large{
     background:linear-gradient(135deg, #3498db, #2980b9);
-    border-radius:6px;
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%, -50%);
+    color:#fff;
+    padding:16px;
+    border-radius:8px;
+    text-align:center;
+    font-size:11px;
+    font-weight:700;
+    margin:8px 0;
     box-shadow:0 2px 8px rgba(0,0,0,0.3);
 }
 
-/* Миниатюра: Спортивный */
-.pin-preview-sport .mini-compass{
-    width:60%;
-    height:60%;
+/* Спортивный превью */
+.pin-preview-panel .pv-sport-content{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:12px;
+    padding:12px 0;
+}
+.pin-preview-panel .pv-compass-circle{
+    width:50px;
+    height:50px;
     border:3px solid #e74c3c;
     border-radius:50%;
-    position:absolute;
-    top:50%;
-    left:50%;
-    transform:translate(-50%, -50%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    position:relative;
 }
-.pin-preview-sport .mini-compass::before{
+.pin-preview-panel .pv-compass-circle::before{
     content:'';
     position:absolute;
     top:50%;
     left:50%;
     width:2px;
-    height:40%;
+    height:60%;
     background:#e74c3c;
     transform:translate(-50%, -50%) rotate(45deg);
 }
 
-@media (max-width:700px){
-    .pin-pos-mode-buttons{
+/* Метка режима под превью */
+.pin-mode-label{
+    padding:8px;
+    text-align:center;
+    font-size:11px;
+    font-weight:600;
+    color:var(--muted,#a2b7a8);
+    background:rgba(0,0,0,0.3);
+    border-top:1px solid var(--border,#2a5040);
+}
+.pin-mode-label i{
+    margin-right:4px;
+    color:var(--gold,#f0c14b);
+}
+
+@media (max-width:900px){
+    .pin-mode-previews-grid{
         grid-template-columns:repeat(2, 1fr);
+    }
+}
+@media (max-width:600px){
+    .pin-mode-previews-grid{
+        grid-template-columns:1fr;
     }
 }
 

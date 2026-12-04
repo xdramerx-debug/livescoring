@@ -124,7 +124,7 @@ function pinAdminStatus(text, kind) {
 }
 
 function pinAdminSetDisplayMode(mode) {
-    var validModes = ['full', 'compact', 'text', 'minimal', 'card', 'sport'];
+    var validModes = ['full', 'compact', 'text', 'minimal', 'card', 'sport', 'tournament'];
     if (validModes.indexOf(mode) === -1) return;
     var draft = pinAdminDraftOrLoad();
     draft.displayMode = mode;
@@ -1096,7 +1096,8 @@ function pinAdminRenderModePreviews() {
         { id: 'text', name: 'Текстовый', icon: 'fa-font' },
         { id: 'minimal', name: 'Минимальный', icon: 'fa-minus' },
         { id: 'card', name: 'Карточный', icon: 'fa-square' },
-        { id: 'sport', name: 'Спортивный', icon: 'fa-compass' }
+        { id: 'sport', name: 'Спортивный', icon: 'fa-compass' },
+        { id: 'tournament', name: 'Турнирная карточка', icon: 'fa-table-list' }
     ];
     
     var html = '<div class="pin-mode-previews-grid">';
@@ -1144,6 +1145,27 @@ function pinAdminRenderModePreviews() {
             html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
             html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
             html += '<div class="pv-sport-content"><div class="pv-compass-circle"><i class="fas fa-flag" style="color:#fff;font-size:16px;"></i></div><span class="pv-badge fl" style="font-size:14px;">Дальняя левая</span></div>';
+        } else if (mode.id === 'tournament') {
+            // Турнирная карточка: таблица всех лунок
+            html += '<div class="pv-header" style="background:#1e3c2b;color:#fff;padding:4px;text-align:center;"><i class="fas fa-flag"></i> GOLF CLUB</div>';
+            html += '<div style="text-align:center;font-size:8px;padding:2px;color:#666;">25.08.2026</div>';
+            html += '<div style="padding:4px;">';
+            html += '<table style="width:100%;font-size:7px;border-collapse:collapse;">';
+            html += '<tr style="background:#1e3c2b;color:#fff;"><th>H</th><th>ON</th><th>S</th><th>D</th><th>H</th><th>ON</th><th>S</th><th>D</th></tr>';
+            for (var r = 0; r < 3; r++) {
+                html += '<tr>';
+                for (var c = 0; c < 2; c++) {
+                    var hnum = r * 2 + c + 1;
+                    var isActive = hnum === 1;
+                    html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;font-weight:700;' : '') + '">' + hnum + '</td>';
+                    html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;' : '') + '">10</td>';
+                    html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;' : '') + '">8L</td>';
+                    html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;' : '') + '">27</td>';
+                }
+                html += '</tr>';
+            }
+            html += '</table></div>';
+            html += '<div style="font-size:7px;text-align:center;color:#555;padding:4px;background:#f8f9fa;">Заделывайте дивоты и питч марки!</div>';
         }
         
         html += '</div>'; // pin-preview-panel

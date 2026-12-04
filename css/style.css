@@ -8116,3 +8116,87 @@ body.sun-mode .pin-preview__green{background:#eaf7ee;border-color:#0a7a3d;}
 body.sun-mode .pin-pos-switch{border-color:#000;background:#fff;}
 body.sun-mode .pin-pos-switch strong{color:#000;}
 body.sun-mode .pin-pos-switch small{color:#3d3d3d;}
+
+/* ── Импорт пин-позиций из изображения ───────────────────────────────── */
+
+.pin-import-status{
+    margin:12px 0 0;font-size:13px;line-height:1.4;color:var(--muted,#a2b7a8);
+}
+.pin-import-status.is-info{color:var(--accent,#28a745);}
+.pin-import-status.is-success{color:var(--accent,#28a745);font-weight:600;}
+.pin-import-status.is-error{color:var(--danger,#dc3545);font-weight:600;}
+
+.pin-import-progress-container{
+    width:100%;height:4px;background:#e0e0e0;border-radius:2px;
+    margin:12px 0;overflow:hidden;
+}
+.pin-import-progress{
+    width:0%;height:100%;background:var(--accent,#28a745);
+    transition:width 0.3s ease;
+}
+
+.pin-import-preview{
+    margin-top:16px;padding:16px;background:#f8f9fa;border-radius:8px;
+    border:1px solid rgba(0,0,0,0.08);
+}
+.pin-import-preview h4{
+    margin:0 0 12px;font-size:14px;font-weight:600;color:var(--text,#0b1a0e);
+}
+.pin-import-table{
+    width:100%;border-collapse:collapse;font-size:12px;margin:0;
+}
+.pin-import-table th,
+.pin-import-table td{
+    padding:6px 8px;text-align:left;border-bottom:1px solid rgba(0,0,0,0.08);
+}
+.pin-import-table th{
+    font-weight:600;color:var(--muted,#a2b7a8);text-transform:uppercase;
+    font-size:10px;letter-spacing:0.5px;
+}
+.pin-import-table td{color:var(--text,#0b1a0e);}
+.pin-import-table tr:nth-child(even){background:rgba(0,0,0,0.02);}
+
+.pin-import-date{
+    margin:12px 0 0;font-size:13px;color:var(--text,#0b1a0e);
+}
+.pin-import-date strong{color:var(--accent,#28a745);}
+
+@media (max-width: 620px){
+    .pin-import-table{font-size:11px;}
+    .pin-import-table th,
+    .pin-import-table td{padding:4px 6px;}
+}
+
+body.sun-mode .pin-import-preview{background:#fff;border-color:#000;}
+body.sun-mode .pin-import-table th{color:#3d3d3d;}
+body.sun-mode .pin-import-table td{color:#000;}
+body.sun-mode .pin-import-date{color:#000;}
+body.sun-mode .pin-import-date strong{color:#0a7a3d;}
+
+/* ── Ручной ввод пин-позиций ─────────────────────────────────────────── */
+
+.pin-import-manual{
+    margin-top:16px;padding:16px;background:#f8f9fa;border-radius:8px;
+    border:1px solid rgba(0,0,0,0.08);
+}
+.pin-import-manual h4{
+    margin:0 0 12px;font-size:14px;font-weight:600;color:var(--text,#0b1a0e);
+}
+.pin-import-manual-text{
+    width:100%;padding:10px;font-family:'Courier New',monospace;font-size:13px;
+    border:1px solid rgba(0,0,0,0.15);border-radius:6px;background:#fff;
+    resize:vertical;min-height:150px;line-height:1.5;
+}
+.pin-import-manual-text:focus{
+    outline:none;border-color:var(--accent,#28a745);
+    box-shadow:0 0 0 2px rgba(40,167,69,0.15);
+}
+
+.pin-import-buttons{
+    display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;
+}
+
+body.sun-mode .pin-import-manual{background:#fff;border-color:#000;}
+body.sun-mode .pin-import-manual h4{color:#000;}
+body.sun-mode .pin-import-manual-text{background:#fff;border-color:#000;color:#000;}
+body.sun-mode .pin-import-manual-text:focus{border-color:#0a7a3d;}

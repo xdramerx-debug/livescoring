@@ -301,12 +301,13 @@ function pinZoneLabel(zone) {
 // зону из PIN_ZONES, отбрасывается: панель показывает только проверенные
 // данные, а мусор в базе не ломает экран ввода счёта.
 function normalizePinPositions(value) {
-    var out = { enabled: true, updatedAt: 0, updatedBy: '', note: '', holes: {} };
+    var out = { enabled: true, updatedAt: 0, updatedBy: '', note: '', importedDate: '', holes: {} };
     if (!value || typeof value !== 'object') return out;
     if (value.enabled === false || value.enabled === 0 || value.enabled === 'false') out.enabled = false;
     out.updatedAt = parseInt(value.updatedAt, 10) || 0;
     out.updatedBy = typeof value.updatedBy === 'string' ? value.updatedBy : '';
     out.note = typeof value.note === 'string' ? value.note.slice(0, 280) : '';
+    out.importedDate = typeof value.importedDate === 'string' ? value.importedDate : '';
     var holes = value.holes && typeof value.holes === 'object' ? value.holes : {};
     Object.keys(holes).forEach(function (key) {
         var h = parseInt(key, 10);
@@ -426,6 +427,52 @@ function pinFormatTime(ts) {
     } catch (e) { return ''; }
 }
 
+// Форматирование даты пин-позишн из формата "13-15.08.2026" в "13 - 15 августа 2026 г."
+// Поддерживает форматы: ДД-ДД.ММ.ГГГГ, ДД.ММ.ГГГГ, ДД-ДД.ММ.ГГ, ДД.ММ.ГГ
+function pinFormatImportedDate(dateStr) {
+    if (!dateStr) return '';
+
+    // Убираем диапазон дат, берём первую дату
+    // 13-15.08.2026 → { start: 13, end: 15, month: 08, year: 2026 }
+    // 13.08.2026 → { start: 13, end: null, month: 08, year: 2026 }
+    var match = dateStr.match(/^(\d{1,2})(?:[\-–](\d{1,2}))?\.(\d{2})\.(\d{2,4})$/);
+    if (!match) return '';
+
+    var startDay = parseInt(match[1], 10);
+    var endDay = match[2] ? parseInt(match[2], 10) : null;
+    var month = parseInt(match[3], 10);
+    var year = parseInt(match[4], 10);
+
+    // Если год двузначный, добавляем 2000
+    if (year < 100) year += 2000;
+
+    // Названия месяцев
+    var monthsRu = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+                    'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    var monthsEn = ['January', 'February', 'March', 'April', 'May', 'June',
+                    'July', 'August', 'September', 'October', 'November', 'December'];
+
+    if (month < 1 || month > 12) return '';
+
+    var monthNameRu = monthsRu[month - 1];
+    var monthNameEn = monthsEn[month - 1];
+
+    // Формируем строку
+    var en = pinPanelLangEn();
+
+    if (endDay) {
+        // Диапазон дат: "13 - 15 августа 2026 г."
+        return en
+            ? startDay + ' - ' + endDay + ' ' + monthNameEn + ' ' + year
+            : startDay + ' - ' + endDay + ' ' + monthNameRu + ' ' + year + ' г.';
+    } else {
+        // Одна дата: "13 августа 2026 г."
+        return en
+            ? startDay + ' ' + monthNameEn + ' ' + year
+            : startDay + ' ' + monthNameRu + ' ' + year + ' г.';
+    }
+}
+
 function pinPanelGateVisible(inst) {
     var gate = inst.gate;
     if (!gate) return true;
@@ -475,6 +522,7 @@ function pinPanelHTML(id, hole, pin) {
           '<span class="pin-green__tee" aria-hidden="true">' + (en ? 'tee' : 'ти') + '</span>' + flagMark;
 
     var updated = pinFormatTime(pinPositionsState.updatedAt);
+    var importedDateText = pinFormatImportedDate(pinPositionsState.importedDate);
     var note = pin.note ? String(pin.note) : '';
     var clubNote = pinPositionsState.note ? String(pinPositionsState.note) : '';
     var measureLine = measure
@@ -531,9 +579,11 @@ function pinPanelHTML(id, hole, pin) {
                 (pin.fallback
                     ? (en ? 'The administrator has not set a pin for this hole yet' : 'Флажок этой лунки ещё не отмечен — показан центр грина')
                     : '') +
-                (pin.fallback ? '' : (updated
-                    ? (en ? 'Updated ' + escapeHtml(updated) : 'Обновлено ' + escapeHtml(updated))
-                    : (en ? 'Set by the club administrator' : 'Ставит администратор клуба'))) +
+                (pin.fallback ? '' : (importedDateText
+                    ? (en ? 'Updated ' + escapeHtml(importedDateText) : 'Обновлено ' + escapeHtml(importedDateText))
+                    : (updated
+                        ? (en ? 'Updated ' + escapeHtml(updated) : 'Обновлено ' + escapeHtml(updated))
+                        : (en ? 'Set by the club administrator' : 'Ставит администратор клуба')))) +
             '</p>' +
             '<button type="button" class="btn btn-ol btn-block pin-sheet__collapse" data-act="pestovoPinCollapse"' +
                 ' data-arg="' + escapeHtml(id) + '">' +

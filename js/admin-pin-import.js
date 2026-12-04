@@ -1,0 +1,750 @@
+// js/admin-pin-import.js — импорт пин-позиций из изображения.
+//
+// Что это. Администратор загружает фото или скриншот пин-позишн (таблицу с
+// данными по лункам: номер, ON, SIDE, DEPTH). Модуль распознаёт текст через
+// Tesseract.js, парсит таблицу и автоматически заполняет черновик пин-позиций
+// в админке. Также извлекается дата обновления из изображения.
+//
+// Как работает.
+// 1. Админ нажимает «Импортировать из фото» в секции пин-позиций.
+// 2. Выбирает файл (PNG, JPEG) или вводит данные вручную.
+// 3. Tesseract.js распознаёт текст (загружается с CDN) или админ вводит данные.
+// 4. Парсер ищет таблицу с колонками HOLE, ON, SIDE, DEPTH.
+// 5. Данные раскладываются по лункам 1-18 в черновик.
+// 6. Админ проверяет и сохраняет как обычно.
+//
+// Формат таблицы (как на фото Пестово):
+//   HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
+//   1    | 9  | 7L   | 27    | 10   | 11 | 9L   | 27
+//   ...
+//
+// Колонки:
+//   HOLE  — номер лунки (1-18)
+//   ON    — расстояние до начала грин в ярдах (не используется в пин-позициях,
+//           но может быть полезно для справки)
+//   SIDE  — позиция флага: число + буква (7L, 9L, 12R, C и т.д.)
+//           Число — метры от центральной линии, L/R — лево/право
+//   DEPTH — глубина грина в метрах
+//
+// Зона грина определяется по SIDE:
+//   - Если SIDE = C или пусто → центр (mc)
+//   - Если число < 3 и L/R → ближняя часть (fl/fr)
+//   - Если число 3-6 и L/R → середина (ml/mr)
+//   - Если число > 6 и L/R → дальняя часть (bl/br)
+//   - Точное положение задаётся через UP/SIDE/DEPTH в метрах
+
+'use strict';
+
+// Режим импорта: 'auto' (OCR), 'manual' (ручной ввод)
+var pinImportMode = 'auto';
+
+// Состояние импорта
+var pinImportState = {
+    processing: false,
+    progress: 0,
+    message: '',
+    parsedData: null,
+    dateFound: null
+};
+
+// CDN для Tesseract.js (используем jsdelivr как запасной вариант)
+var TESSERACT_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+var TESSERACT_CDN_FALLBACK = 'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js';
+
+// Языки для распознавания (русский + английский)
+var TESSERACT_LANGS = 'rus+eng';
+
+// Загрузить Tesseract.js динамически
+function pinImportLoadTesseract() {
+    return new Promise(function (resolve, reject) {
+        if (typeof window.Tesseract !== 'undefined') {
+            resolve(window.Tesseract);
+            return;
+        }
+
+        // Пробуем первый CDN
+        var script = document.createElement('script');
+        script.src = TESSERACT_CDN;
+        script.onload = function () {
+            if (typeof window.Tesseract !== 'undefined') {
+                resolve(window.Tesseract);
+            } else {
+                tryFallback();
+            }
+        };
+        script.onerror = function () {
+            tryFallback();
+        };
+
+        // Запасной CDN
+        function tryFallback() {
+            var fallback = document.createElement('script');
+            fallback.src = TESSERACT_CDN_FALLBACK;
+            fallback.onload = function () {
+                if (typeof window.Tesseract !== 'undefined') {
+                    resolve(window.Tesseract);
+                } else {
+                    reject(new Error('Tesseract.js не загрузился'));
+                }
+            };
+            fallback.onerror = function () {
+                reject(new Error('Не удалось загрузить Tesseract.js с обоих CDN'));
+            };
+            document.head.appendChild(fallback);
+        }
+
+        document.head.appendChild(script);
+    });
+}
+
+// Показать статус импорта
+function pinImportStatus(message, kind) {
+    var el = document.getElementById('pin-import-status');
+    if (el) {
+        el.textContent = message || '';
+        el.className = 'pin-import-status' + (kind ? ' is-' + kind : '');
+    }
+    var progress = document.getElementById('pin-import-progress');
+    if (progress) {
+        if (pinImportState.progress > 0 && pinImportState.progress < 100) {
+            progress.style.width = pinImportState.progress + '%';
+            progress.hidden = false;
+        } else {
+            progress.hidden = true;
+        }
+    }
+}
+
+// Распознать текст из изображения
+function pinImportRecognize(file) {
+    return pinImportLoadTesseract().then(function (Tesseract) {
+        pinImportState.processing = true;
+        pinImportState.progress = 0;
+        pinImportStatus('Загружаем распознаватель...', 'info');
+
+        return Tesseract.recognize(file, TESSERACT_LANGS, {
+            logger: function (m) {
+                if (m.status === 'recognizing text') {
+                    pinImportState.progress = Math.round(m.progress * 100);
+                    pinImportStatus('Распознаём текст... ' + pinImportState.progress + '%', 'info');
+                }
+            }
+        });
+    }).then(function (result) {
+        pinImportState.processing = false;
+        pinImportState.progress = 100;
+        pinImportStatus('Текст распознан', 'success');
+        return result.data.text;
+    }).catch(function (error) {
+        pinImportState.processing = false;
+        pinImportState.progress = 0;
+        console.warn('[pin-import] recognition failed', error);
+        pinImportStatus('Ошибка распознавания: ' + error.message, 'error');
+        return null;
+    });
+}
+
+// Парсить распознанный текст и извлечь данные по лункам
+// Возвращает: { holes: {1: {side, depth, sideLetter, up}, ...}, date: '...' }
+function pinImportParseText(text) {
+    if (!text) return null;
+
+    var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    var holes = {};
+    var dateFound = null;
+
+    // Ищем дату в различных форматах
+    // Форматы: 13-15.08.2026, 13-15.08.26, 13.08.2026
+    var datePatterns = [
+        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/,  // 13-15.08.2026
+        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{2})/,  // 13-15.08.26
+        /(\d{2}\.\d{2}\.\d{4})/,                  // 13.08.2026
+        /(\d{2}\.\d{2}\.\d{2})/                   // 13.08.26
+    ];
+
+    for (var i = 0; i < datePatterns.length; i++) {
+        var match = text.match(datePatterns[i]);
+        if (match) {
+            dateFound = match[1];
+            break;
+        }
+    }
+
+    // Нормализуем текст: заменяем возможные ошибки OCR
+    // O → 0, I → 1, l → 1 (в контексте чисел)
+    var normalizedText = text
+        .replace(/\bO\b/g, '0')
+        .replace(/\bI\b/g, '1')
+        .replace(/\bl\b/g, '1');
+
+    lines = normalizedText.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+
+    // Парсим таблицу. Ожидаем формат:
+    // HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
+    // или одна половина таблицы на строку
+    lines.forEach(function (line) {
+        // Разбиваем по разделителям: |, табуляция, множественные пробелы
+        var parts = line.split(/[\|\t]| {2,}/).map(function (p) { return p.trim(); }).filter(Boolean);
+
+        // Ищем строки с номерами лунок (1-18)
+        // Формат: номер лунки, затем ON, SIDE, DEPTH
+        for (var i = 0; i < parts.length; i++) {
+            var part = parts[i].replace(/[,\s]/g, '');
+            var holeNum = parseInt(part, 10);
+
+            if (holeNum >= 1 && holeNum <= 18 && part === String(holeNum)) {
+                // Проверяем, что это действительно номер лунки, а не часть другого числа
+                if (parts[i + 1] !== undefined && parts[i + 2] !== undefined && parts[i + 3] !== undefined) {
+                    var on = parts[i + 1] || '';
+                    var side = parts[i + 2] || '';
+                    var depth = parts[i + 3] || '';
+
+                    // Проверяем, что DEPTH — это число
+                    var depthNum = parseFloat(depth.replace(/[,\s]/g, '.'));
+                    if (!isNaN(depthNum) && depthNum > 10 && depthNum < 100) {
+                        // Парсим SIDE
+                        var sideData = pinImportParseSide(side);
+                        if (sideData && !holes[holeNum]) {
+                            holes[holeNum] = {
+                                side: sideData.side,
+                                sideLetter: sideData.letter,
+                                depth: depthNum,
+                                on: on
+                            };
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // Если не нашли данные в одном проходе, пробуем другой формат:
+    // каждая строка = одна лунка, колонки разделены пробелами
+    if (Object.keys(holes).length < 5) {
+        lines.forEach(function (line) {
+            // Ищем паттерн: число (лунка), число (ON), текст (SIDE), число (DEPTH)
+            // Более гибкий паттерн для OCR ошибок
+            var match = line.match(/^(\d{1,2})\s+([\d+\-]+)\s+([\d,]+[LRlr]?\s*[LRlr]?|C|c|Ц)\s+([\d,]+)$/);
+            if (match) {
+                var holeNum = parseInt(match[1], 10);
+                var depth = parseFloat(match[4].replace(/[,\s]/g, '.'));
+                if (holeNum >= 1 && holeNum <= 18 && !isNaN(depth) && depth > 10 && depth < 100) {
+                    var sideData = pinImportParseSide(match[3]);
+                    if (sideData && !holes[holeNum]) {
+                        holes[holeNum] = {
+                            side: sideData.side,
+                            sideLetter: sideData.letter,
+                            depth: depth,
+                            on: match[2]
+                        };
+                    }
+                }
+            }
+        });
+    }
+
+    // Если всё ещё мало данных, пробуем найти отдельные числа в тексте
+    if (Object.keys(holes).length < 3) {
+        // Ищем паттерн: "1 9 7L 27" (лунка ON SIDE DEPTH)
+        var regex = /\b(\d{1,2})\s+(\d{1,2}[+\-]?)\s+([\d]+[LRlr]?)\s+(\d{2,3})\b/g;
+        var m;
+        while ((m = regex.exec(text)) !== null) {
+            var holeNum = parseInt(m[1], 10);
+            var depth = parseInt(m[4], 10);
+            if (holeNum >= 1 && holeNum <= 18 && depth > 10 && depth < 100) {
+                var sideData = pinImportParseSide(m[3]);
+                if (sideData && !holes[holeNum]) {
+                    holes[holeNum] = {
+                        side: sideData.side,
+                        sideLetter: sideData.letter,
+                        depth: depth,
+                        on: m[2]
+                    };
+                }
+            }
+        }
+    }
+
+    if (Object.keys(holes).length === 0) {
+        return null;
+    }
+
+    return { holes: holes, date: dateFound };
+}
+
+// Парсить SIDE значение (например: "7L", "12R", "9L", "C", "3.5L")
+// Возвращает: { side: число_метров, letter: 'L'/'R'/'' }
+function pinImportParseSide(sideStr) {
+    if (!sideStr) return null;
+
+    sideStr = String(sideStr).trim().toUpperCase();
+
+    // C или CENTER = центр
+    if (sideStr === 'C' || sideStr === 'CENTER' || sideStr === 'Ц') {
+        return { side: 0, letter: '' };
+    }
+
+    // Формат: число + буква (7L, 12R, 3.5L)
+    var match = sideStr.match(/^([\d,]+\.?[\d]*)\s*([LR])$/);
+    if (match) {
+        var num = parseFloat(match[1].replace(',', '.'));
+        var letter = match[2];
+        if (!isNaN(num) && num >= 0 && num <= 30) {
+            // SIDE в базе: + вправо, - влево
+            var side = letter === 'L' ? -num : num;
+            return { side: side, letter: letter };
+        }
+    }
+
+    // Формат: буква + число (L7, R12)
+    match = sideStr.match(/^([LR])\s*([\d,]+\.?[\d]*)$/);
+    if (match) {
+        var num = parseFloat(match[2].replace(',', '.'));
+        var letter = match[1];
+        if (!isNaN(num) && num >= 0 && num <= 30) {
+            var side = letter === 'L' ? -num : num;
+            return { side: side, letter: letter };
+        }
+    }
+
+    // Просто число (редко, но бывает)
+    var num = parseFloat(sideStr.replace(',', '.'));
+    if (!isNaN(num) && num >= 0 && num <= 30) {
+        return { side: num, letter: num > 0 ? 'R' : (num < 0 ? 'L' : '') };
+    }
+
+    return null;
+}
+
+// Определить зону 3x3 по SIDE значению
+// SIDE: число метров от центральной линии (+ вправо, - влево)
+// Возвращает зону: fl, fc, fr, ml, mc, mr, bl, bc, br
+function pinImportDetermineZone(side, depth) {
+    // Абсолютное значение SIDE
+    var absSide = Math.abs(side);
+
+    // Определяем сторону (left/center/right)
+    var sideZone = 'c'; // left/center/right
+    if (side < -1.5) sideZone = 'l';
+    else if (side > 1.5) sideZone = 'r';
+
+    // Определяем глубину позиции (front/middle/back)
+    // Эвристика: чем больше SIDE, тем дальше флажок от центра по глубине
+    // Это не идеально, но даёт разумное начальное приближение
+    var depthZone = 'm'; // front/middle/back
+
+    // Если SIDE очень маленькое (0-2), флажок скорее в центре по глубине
+    // Если SIDE среднее (2-5), может быть в любой части
+    // Если SIDE большое (5+), обычно дальше от ти
+
+    if (absSide < 2) {
+        depthZone = 'm'; // центр по глубине
+    } else if (absSide < 4) {
+        depthZone = 'm'; // всё ещё середина
+    } else if (absSide < 6) {
+        depthZone = 'm'; // середина или дальняя
+    } else {
+        // Большое смещение — обычно дальняя часть (back)
+        depthZone = 'b';
+    }
+
+    return depthZone + sideZone;
+}
+
+// Заполнить черновик пин-позиций распознанными данными
+function pinImportApplyToDraft(parsedData) {
+    if (!parsedData || !parsedData.holes) return false;
+
+    // Получаем текущий черновик через глобальную функцию
+    if (typeof window.pinAdminDraftOrLoad !== 'function') {
+        pinImportStatus('Редактор пин-позиций не загружен', 'error');
+        return false;
+    }
+
+    var draft = window.pinAdminDraftOrLoad();
+    if (!draft) return false;
+
+    var appliedCount = 0;
+
+    // Применяем данные по каждой лунке
+    Object.keys(parsedData.holes).forEach(function (holeNum) {
+        var data = parsedData.holes[holeNum];
+        var hole = parseInt(holeNum, 10);
+
+        // Определяем зону
+        var zone = pinImportDetermineZone(data.side, data.depth);
+
+        // Создаём запись для лунки
+        var pin = {
+            zone: zone,
+            note: '',
+            explicit: true,
+            fromCenter: false,
+            sideLetter: data.sideLetter,
+            image: draft.holes[hole] ? draft.holes[hole].image : '',
+            point: draft.holes[hole] ? draft.holes[hole].point : null,
+            // Размеры грина
+            rawMeasure: {
+                depth: String(data.depth).replace('.', ','),
+                side: String(Math.abs(data.side)).replace('.', ',') + (data.sideLetter || ''),
+                up: '', // UP не указан в таблице, нужно задать вручную или вычислить
+                width: ''
+            },
+            measure: null // Будет вычислено из rawMeasure
+        };
+
+        // Вычисляем UP как приблизительное значение (половина глубины = центр)
+        // Это значение админ может уточнить
+        var approxUp = Math.round(data.depth * 0.5 * 10) / 10;
+        pin.rawMeasure.up = String(approxUp).replace('.', ',');
+
+        draft.holes[hole] = pin;
+        appliedCount++;
+    });
+
+    // Обновляем дату обновления
+    // Если найдена дата в изображении, преобразуем её в timestamp
+    if (parsedData.date) {
+        var timestamp = pinImportParseDate(parsedData.date);
+        if (timestamp) {
+            draft.updatedAt = timestamp;
+        }
+        draft.importedDate = parsedData.date;
+    } else {
+        // Если дата не найдена, используем текущее время
+        draft.updatedAt = Date.now();
+    }
+
+    // Сохраняем черновик глобально
+    window.pinAdminDraft = draft;
+
+    // Помечаем как изменённый
+    // pinAdminDirty - глобальная переменная в admin-pin-positions.js
+    if (typeof pinAdminDirty !== 'undefined') {
+        pinAdminDirty = true;
+    } else if (typeof window.pinAdminDirty !== 'undefined') {
+        window.pinAdminDirty = true;
+    }
+
+    return appliedCount;
+}
+
+// Парсить дату из строки и вернуть timestamp
+// Форматы: 13-15.08.2026, 13.08.2026, 13-15.08.26
+function pinImportParseDate(dateStr) {
+    if (!dateStr) return null;
+
+    // Убираем диапазон дат, берём первую дату
+    // 13-15.08.2026 → 13.08.2026
+    var cleanDate = dateStr.replace(/^(\d{1,2})[\-–]\d{1,2}\./, '$1.');
+
+    // Парсим ДД.ММ.ГГГГ или ДД.ММ.ГГ
+    var match = cleanDate.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
+    if (!match) return null;
+
+    var day = parseInt(match[1], 10);
+    var month = parseInt(match[2], 10) - 1; // Месяцы с 0
+    var year = parseInt(match[3], 10);
+
+    // Если год двузначный, добавляем 2000
+    if (year < 100) {
+        year += 2000;
+    }
+
+    var date = new Date(year, month, day);
+    if (isNaN(date.getTime())) return null;
+
+    return date.getTime();
+}
+
+// Обработчик выбора файла
+function pinImportFileChosen(input) {
+    var file = null;
+    if (input && input.files && input.files.length) {
+        file = input.files[0];
+    }
+    if (!file) return;
+
+    // Проверяем тип файла
+    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type || '')) {
+        pinImportStatus('Нужен файл PNG, JPEG или WebP', 'error');
+        return;
+    }
+
+    pinImportStatus('Начинаем распознавание...', 'info');
+
+    // Распознаём текст
+    pinImportRecognize(file).then(function (text) {
+        if (!text) {
+            pinImportStatus('Не удалось распознать текст. Попробуйте ввести данные вручную.', 'error');
+            pinImportShowManualInput();
+            return;
+        }
+
+        // Парсим текст
+        var parsed = pinImportParseText(text);
+        if (!parsed || Object.keys(parsed.holes).length === 0) {
+            pinImportStatus('Не удалось найти данные по лункам. Попробуйте ввести данные вручную.', 'error');
+            pinImportShowManualInput();
+            return;
+        }
+
+        // Применяем к черновику
+        var count = pinImportApplyToDraft(parsed);
+        if (count > 0) {
+            pinImportStatus('✅ Импортировано ' + count + ' лунок' + (parsed.date ? ', дата: ' + parsed.date : ''), 'success');
+
+            // Показываем распознанные данные для проверки
+            pinImportShowParsedData(parsed);
+
+            // Перерисовываем админку
+            if (typeof window.renderPinPositionsAdmin === 'function') {
+                window.renderPinPositionsAdmin();
+            }
+        } else {
+            pinImportStatus('Не удалось применить данные', 'error');
+        }
+    }).catch(function (error) {
+        console.warn('[pin-import] recognition failed', error);
+        pinImportStatus('OCR недоступен. Введите данные вручную.', 'error');
+        pinImportShowManualInput();
+    });
+
+    // Очищаем input чтобы можно было загрузить тот же файл снова
+    if (input) {
+        try { input.value = ''; } catch (e) { /* не критично */ }
+    }
+}
+
+// Показать форму ручного ввода данных
+function pinImportShowManualInput() {
+    var container = document.getElementById('pin-import-manual');
+    if (!container) {
+        // Создаём контейнер для ручного ввода
+        var preview = document.getElementById('pin-import-preview');
+        if (preview) {
+            container = document.createElement('div');
+            container.id = 'pin-import-manual';
+            container.className = 'pin-import-manual';
+            preview.parentNode.insertBefore(container, preview.nextSibling);
+        } else {
+            return;
+        }
+    }
+
+    var html = '<h4>✏️ Ручной ввод данных:</h4>';
+    html += '<p style="font-size:12px;color:var(--muted);margin:8px 0;">';
+    html += 'Введите данные в формате: Лунка ON SIDE DEPTH (по одной лунке на строку)</p>';
+    html += '<p style="font-size:11px;color:var(--muted);margin:4px 0;">';
+    html += 'Пример: 1 9 7L 27</p>';
+    html += '<textarea id="pin-import-manual-text" class="pin-import-manual-text" rows="10" placeholder="1 9 7L 27&#10;2 9 7R 20&#10;3 11 9L 24&#10;..."></textarea>';
+    html += '<div style="margin-top:12px;">';
+    html += '<label style="font-size:12px;display:block;margin-bottom:4px;">Дата обновления (необязательно):</label>';
+    html += '<input type="text" id="pin-import-manual-date" class="form-input" placeholder="13-15.08.2026" style="max-width:300px;">';
+    html += '</div>';
+    html += '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">';
+    html += '<button type="button" class="btn btn-g" onclick="pinImportApplyManual()">✅ Применить</button>';
+    html += '<button type="button" class="btn btn-ol" onclick="pinImportHideManual()">Отмена</button>';
+    html += '</div>';
+
+    container.innerHTML = html;
+    container.hidden = false;
+
+    if (typeof preview !== 'undefined' && preview) {
+        preview.hidden = true;
+    }
+}
+
+// Скрыть форму ручного ввода
+function pinImportHideManual() {
+    var container = document.getElementById('pin-import-manual');
+    if (container) {
+        container.hidden = true;
+    }
+    var preview = document.getElementById('pin-import-preview');
+    if (preview) {
+        preview.hidden = false;
+    }
+}
+
+// Применить данные из ручного ввода
+function pinImportApplyManual() {
+    var textarea = document.getElementById('pin-import-manual-text');
+    var dateInput = document.getElementById('pin-import-manual-date');
+
+    if (!textarea) return;
+
+    var text = textarea.value.trim();
+    if (!text) {
+        pinImportStatus('Введите данные', 'error');
+        return;
+    }
+
+    // Парсим текст
+    var parsed = pinImportParseText(text);
+    if (!parsed || Object.keys(parsed.holes).length === 0) {
+        pinImportStatus('Не удалось распарсить данные. Проверьте формат.', 'error');
+        return;
+    }
+
+    // Используем дату из поля если указана
+    if (dateInput && dateInput.value.trim()) {
+        parsed.date = dateInput.value.trim();
+    }
+
+    // Применяем к черновику
+    var count = pinImportApplyToDraft(parsed);
+    if (count > 0) {
+        pinImportStatus('✅ Импортировано ' + count + ' лунок' + (parsed.date ? ', дата: ' + parsed.date : ''), 'success');
+        pinImportHideManual();
+        pinImportShowParsedData(parsed);
+
+        if (typeof window.renderPinPositionsAdmin === 'function') {
+            window.renderPinPositionsAdmin();
+        }
+    } else {
+        pinImportStatus('Не удалось применить данные', 'error');
+    }
+}
+
+// Показать распознанные данные для проверки
+function pinImportShowParsedData(parsed) {
+    var container = document.getElementById('pin-import-preview');
+    if (!container) return;
+
+    var html = '<h4>Распознанные данные:</h4>';
+    html += '<table class="pin-import-table">';
+    html += '<tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>Зона</th></tr>';
+
+    var holes = parsed.holes;
+    var holeNums = Object.keys(holes).map(Number).sort(function (a, b) { return a - b; });
+
+    holeNums.forEach(function (num) {
+        var data = holes[num];
+        var zone = pinImportDetermineZone(data.side, data.depth);
+        var zoneLabel = typeof PIN_ZONE_META !== 'undefined' && PIN_ZONE_META[zone]
+            ? PIN_ZONE_META[zone].ru
+            : zone;
+        html += '<tr>';
+        html += '<td>' + num + '</td>';
+        html += '<td>' + (data.on || '-') + '</td>';
+        html += '<td>' + Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C') + '</td>';
+        html += '<td>' + data.depth + '</td>';
+        html += '<td>' + zoneLabel + '</td>';
+        html += '</tr>';
+    });
+
+    html += '</table>';
+
+    if (parsed.date) {
+        html += '<p class="pin-import-date">Дата обновления: <strong>' + parsed.date + '</strong></p>';
+    }
+
+    container.innerHTML = html;
+    container.hidden = false;
+}
+
+// Инициализация импорта (добавление обработчиков)
+function pinImportInit() {
+    // Проверяем, что мы на странице админки
+    var editor = document.getElementById('pin-pos-editor');
+    if (!editor) return;
+
+    // Добавляем кнопку импорта в интерфейс
+    var applySection = editor.querySelector('.sev-apply');
+    if (applySection) {
+        // Группа кнопок импорта
+        var importGroup = document.createElement('div');
+        importGroup.className = 'pin-import-buttons';
+        importGroup.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;';
+
+        // Кнопка импорта из фото
+        var importBtn = document.createElement('button');
+        importBtn.type = 'button';
+        importBtn.className = 'btn btn-ol';
+        importBtn.id = 'pin-import-btn';
+        importBtn.innerHTML = '<i class="fas fa-image" aria-hidden="true"></i> <span>Импортировать из фото</span>';
+        importBtn.onclick = function () {
+            var fileInput = document.getElementById('pin-import-input');
+            if (fileInput) fileInput.click();
+        };
+        importGroup.appendChild(importBtn);
+
+        // Кнопка ручного ввода
+        var manualBtn = document.createElement('button');
+        manualBtn.type = 'button';
+        manualBtn.className = 'btn btn-ol';
+        manualBtn.id = 'pin-import-manual-btn';
+        manualBtn.innerHTML = '<i class="fas fa-keyboard" aria-hidden="true"></i> <span>Ввести вручную</span>';
+        manualBtn.onclick = function () {
+            pinImportShowManualInput();
+        };
+        importGroup.appendChild(manualBtn);
+
+        // Вставляем перед кнопкой сохранения
+        var saveBtn = document.getElementById('pin-pos-save');
+        if (saveBtn) {
+            applySection.insertBefore(importGroup, saveBtn);
+        } else {
+            applySection.insertBefore(importGroup, applySection.firstChild);
+        }
+
+        // Скрытый input для файла
+        var fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.id = 'pin-import-input';
+        fileInput.accept = 'image/png,image/jpeg,image/webp';
+        fileInput.hidden = true;
+        fileInput.onchange = function () {
+            pinImportFileChosen(fileInput);
+        };
+        applySection.insertBefore(fileInput, importGroup);
+
+        // Статус импорта
+        var statusEl = document.createElement('p');
+        statusEl.id = 'pin-import-status';
+        statusEl.className = 'pin-import-status';
+        statusEl.role = 'status';
+        statusEl.setAttribute('aria-live', 'polite');
+        applySection.insertBefore(statusEl, fileInput);
+
+        // Прогресс-бар
+        var progressContainer = document.createElement('div');
+        progressContainer.className = 'pin-import-progress-container';
+        progressContainer.style.cssText = 'width:100%;height:4px;background:#e0e0e0;border-radius:2px;margin:8px 0;overflow:hidden;';
+        var progress = document.createElement('div');
+        progress.id = 'pin-import-progress';
+        progress.className = 'pin-import-progress';
+        progress.style.cssText = 'width:0%;height:100%;background:#28a745;transition:width 0.3s;';
+        progress.hidden = true;
+        progressContainer.appendChild(progress);
+        applySection.insertBefore(progressContainer, fileInput);
+
+        // Превью распознанных данных
+        var preview = document.createElement('div');
+        preview.id = 'pin-import-preview';
+        preview.className = 'pin-import-preview';
+        preview.hidden = true;
+        preview.style.cssText = 'margin-top:16px;padding:12px;background:#f8f9fa;border-radius:6px;';
+        applySection.appendChild(preview);
+    }
+}
+
+// Экспортируем функции для глобального доступа
+if (typeof window !== 'undefined') {
+    window.pinImportInit = pinImportInit;
+    window.pinImportFileChosen = pinImportFileChosen;
+    window.pinImportParseText = pinImportParseText;
+    window.pinImportParseSide = pinImportParseSide;
+}
+
+// Автоинициализация когда DOM готов
+if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', pinImportInit);
+    } else {
+        // DOM уже загружен, но админка может быть ещё не отрисована
+        // Ждём немного
+        setTimeout(pinImportInit, 500);
+    }
+}

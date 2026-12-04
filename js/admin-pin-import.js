@@ -149,17 +149,15 @@ function pinImportRecognize(file) {
 function pinImportParseText(text) {
     if (!text) return null;
 
-    var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
     var holes = {};
     var dateFound = null;
 
     // Ищем дату в различных форматах
-    // Форматы: 13-15.08.2026, 13-15.08.26, 13.08.2026
     var datePatterns = [
-        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/,  // 13-15.08.2026
-        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{2})/,  // 13-15.08.26
-        /(\d{2}\.\d{2}\.\d{4})/,                  // 13.08.2026
-        /(\d{2}\.\d{2}\.\d{2})/                   // 13.08.26
+        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/,
+        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{2})/,
+        /(\d{2}\.\d{2}\.\d{4})/,
+        /(\d{2}\.\d{2}\.\d{2})/
     ];
 
     for (var i = 0; i < datePatterns.length; i++) {
@@ -170,39 +168,45 @@ function pinImportParseText(text) {
         }
     }
 
-    // Нормализуем текст: заменяем возможные ошибки OCR
-    // O → 0, I → 1, l → 1 (в контексте чисел)
-    var normalizedText = text
-        .replace(/\bO\b/g, '0')
-        .replace(/\bI\b/g, '1')
-        .replace(/\bl\b/g, '1');
+    // Предобработка текста: исправляем типичные OCR ошибки
+    // Важно: делаем это ДО разбиения на строки
+    var processedText = text;
 
-    lines = normalizedText.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    // Исправляем частые ошибки OCR для чисел и букв
+    // I → 1 (когда стоит отдельно или в начале числа)
+    processedText = processedText.replace(/\bI(?=\d)/g, '1');
+    processedText = processedText.replace(/(?<=\s)I(?=\s)/g, '1');
+    // l → L (строчная L в SIDE значениях)
+    processedText = processedText.replace(/(\d)l\b/g, '$1L');
+    // O → 0
+    processedText = processedText.replace(/\bO\b/g, '0');
+    // Убираем лишние символы которые могут появиться от бликов
+    processedText = processedText.replace(/[|├┤┬┴┼│─━]/g, ' ');
 
-    // Парсим таблицу. Ожидаем формат:
-    // HOLE | ON | SIDE | Depth | HOLE | ON | SIDE | Depth
-    // или одна половина таблицы на строку
+    var lines = processedText.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+
+    // СТРАТЕГИЯ 1: Ищем табличный формат с разделителями
+    // Формат: "1  9  7L  27" или "1 | 9 | 7L | 27"
     lines.forEach(function (line) {
-        // Разбиваем по разделителям: |, табуляция, множественные пробелы
-        var parts = line.split(/[\|\t]| {2,}/).map(function (p) { return p.trim(); }).filter(Boolean);
+        // Разбиваем по множественным пробелам или разделителям
+        var parts = line.split(/[\|\t]{1,}| {2,}/).map(function (p) { return p.trim(); }).filter(Boolean);
 
-        // Ищем строки с номерами лунок (1-18)
-        // Формат: номер лунки, затем ON, SIDE, DEPTH
+        // Ищем паттерн: номер лунки (1-18) + данные
         for (var i = 0; i < parts.length; i++) {
             var part = parts[i].replace(/[,\s]/g, '');
             var holeNum = parseInt(part, 10);
 
+            // Проверяем что это номер лунки 1-18
             if (holeNum >= 1 && holeNum <= 18 && part === String(holeNum)) {
-                // Проверяем, что это действительно номер лунки, а не часть другого числа
-                if (parts[i + 1] !== undefined && parts[i + 2] !== undefined && parts[i + 3] !== undefined) {
-                    var on = parts[i + 1] || '';
-                    var side = parts[i + 2] || '';
-                    var depth = parts[i + 3] || '';
+                // Нужно ещё 3 значения: ON, SIDE, DEPTH
+                if (i + 3 < parts.length) {
+                    var on = parts[i + 1];
+                    var side = parts[i + 2];
+                    var depth = parts[i + 3];
 
-                    // Проверяем, что DEPTH — это число
+                    // Проверяем DEPTH - должно быть число 10-99
                     var depthNum = parseFloat(depth.replace(/[,\s]/g, '.'));
-                    if (!isNaN(depthNum) && depthNum > 10 && depthNum < 100) {
-                        // Парсим SIDE
+                    if (!isNaN(depthNum) && depthNum >= 15 && depthNum <= 60) {
                         var sideData = pinImportParseSide(side);
                         if (sideData && !holes[holeNum]) {
                             holes[holeNum] = {
@@ -218,24 +222,25 @@ function pinImportParseText(text) {
         }
     });
 
-    // Если не нашли данные в одном проходе, пробуем другой формат:
-    // каждая строка = одна лунка, колонки разделены пробелами
-    if (Object.keys(holes).length < 5) {
+    // СТРАТЕГИЯ 2: Если нашли мало лунок, ищем более свободный формат
+    // "1 9 7L 27" где разделители - любые пробелы
+    if (Object.keys(holes).length < 10) {
         lines.forEach(function (line) {
-            // Ищем паттерн: число (лунка), число (ON), текст (SIDE), число (DEPTH)
-            // Более гибкий паттерн для OCR ошибок
-            var match = line.match(/^(\d{1,2})\s+([\d+\-]+)\s+([\d,]+[LRlr]?\s*[LRlr]?|C|c|Ц)\s+([\d,]+)$/);
-            if (match) {
-                var holeNum = parseInt(match[1], 10);
-                var depth = parseFloat(match[4].replace(/[,\s]/g, '.'));
-                if (holeNum >= 1 && holeNum <= 18 && !isNaN(depth) && depth > 10 && depth < 100) {
-                    var sideData = pinImportParseSide(match[3]);
-                    if (sideData && !holes[holeNum]) {
+            // Ищем последовательность: число(1-2 цифры) пробелы число пробелы (число+буква или C) пробелы число(2-3 цифры)
+            var regex = /\b(\d{1,2})\s+([\d+\-xX]+)\s+([\d]+[LlRr]?|C|c|Ц|center)\s+(\d{2,3})\b/g;
+            var m;
+            while ((m = regex.exec(line)) !== null) {
+                var holeNum = parseInt(m[1], 10);
+                var depth = parseInt(m[4], 10);
+
+                if (holeNum >= 1 && holeNum <= 18 && depth >= 15 && depth <= 60 && !holes[holeNum]) {
+                    var sideData = pinImportParseSide(m[3]);
+                    if (sideData) {
                         holes[holeNum] = {
                             side: sideData.side,
                             sideLetter: sideData.letter,
                             depth: depth,
-                            on: match[2]
+                            on: m[2]
                         };
                     }
                 }
@@ -243,22 +248,76 @@ function pinImportParseText(text) {
         });
     }
 
-    // Если всё ещё мало данных, пробуем найти отдельные числа в тексте
-    if (Object.keys(holes).length < 3) {
-        // Ищем паттерн: "1 9 7L 27" (лунка ON SIDE DEPTH)
-        var regex = /\b(\d{1,2})\s+(\d{1,2}[+\-]?)\s+([\d]+[LRlr]?)\s+(\d{2,3})\b/g;
+    // СТРАТЕГИЯ 3: Совсем свободный поиск по всему тексту
+    // Ищем паттерны вида "7L 27" или "9L 27" рядом с номером лунки
+    if (Object.keys(holes).length < 5) {
+        // Разбиваем текст на токены
+        var tokens = processedText.split(/[\s\|\t\n]+/).filter(Boolean);
+
+        for (var i = 0; i < tokens.length - 2; i++) {
+            var token = tokens[i];
+
+            // Проверяем что это SIDE значение (число + L/R или C)
+            var sideData = pinImportParseSide(token);
+            if (sideData) {
+                // Следующий токен должен быть DEPTH (2-3 цифры)
+                var nextToken = tokens[i + 1];
+                var depthNum = parseInt(nextToken, 10);
+
+                if (!isNaN(depthNum) && depthNum >= 15 && depthNum <= 60) {
+                    // Ищем номер лунки в предыдущих токенах (на расстоянии 1-3 токена)
+                    for (var j = 1; j <= 3 && i - j >= 0; j++) {
+                        var prevToken = tokens[i - j].replace(/[,\s]/g, '');
+                        var holeNum = parseInt(prevToken, 10);
+
+                        if (holeNum >= 1 && holeNum <= 18 && prevToken === String(holeNum) && !holes[holeNum]) {
+                            // ON - это токен между hole и side
+                            var on = '';
+                            for (var k = 1; k < j; k++) {
+                                if (tokens[i - k]) {
+                                    on = tokens[i - k];
+                                    break;
+                                }
+                            }
+
+                            holes[holeNum] = {
+                                side: sideData.side,
+                                sideLetter: sideData.letter,
+                                depth: depthNum,
+                                on: on
+                            };
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // СТРАТЕГИЯ 4: Если всё ещё мало, ищем просто пары SIDE+DEPTH
+    // и назначаем лунки по порядку
+    if (Object.keys(holes).length < 5) {
+        var foundPairs = [];
+        var regex = /\b([\d]+[LlRr]|[LlRr][\d]+|C|c|Ц)\s+(\d{2,3})\b/g;
         var m;
-        while ((m = regex.exec(text)) !== null) {
-            var holeNum = parseInt(m[1], 10);
-            var depth = parseInt(m[4], 10);
-            if (holeNum >= 1 && holeNum <= 18 && depth > 10 && depth < 100) {
-                var sideData = pinImportParseSide(m[3]);
-                if (sideData && !holes[holeNum]) {
-                    holes[holeNum] = {
-                        side: sideData.side,
-                        sideLetter: sideData.letter,
-                        depth: depth,
-                        on: m[2]
+        while ((m = regex.exec(processedText)) !== null) {
+            var sideData = pinImportParseSide(m[1]);
+            var depth = parseInt(m[2], 10);
+            if (sideData && depth >= 15 && depth <= 60) {
+                foundPairs.push({ side: sideData.side, sideLetter: sideData.letter, depth: depth });
+            }
+        }
+
+        // Если нашли 18 пар, назначаем по порядку
+        if (foundPairs.length >= 18) {
+            for (var h = 1; h <= 18; h++) {
+                var pair = foundPairs[h - 1];
+                if (pair && !holes[h]) {
+                    holes[h] = {
+                        side: pair.side,
+                        sideLetter: pair.sideLetter,
+                        depth: pair.depth,
+                        on: ''
                     };
                 }
             }
@@ -274,43 +333,61 @@ function pinImportParseText(text) {
 
 // Парсить SIDE значение (например: "7L", "12R", "9L", "C", "3.5L")
 // Возвращает: { side: число_метров, letter: 'L'/'R'/'' }
+// Устойчив к типичным OCR ошибкам
 function pinImportParseSide(sideStr) {
     if (!sideStr) return null;
 
-    sideStr = String(sideStr).trim().toUpperCase();
+    sideStr = String(sideStr).trim();
+
+    // Нормализация: убираем лишние символы, приводим к верхнему регистру
+    sideStr = sideStr.toUpperCase()
+        .replace(/[^0-9LRСЦ.+\-]/g, '')  // Оставляем только цифры, L, R, точки, знаки
+        .replace(/С/g, 'C')  // Кириллическая С → латинская C
+        .replace(/Ц/g, 'C');  // Кириллическая Ц → C
+
+    if (!sideStr) return null;
 
     // C или CENTER = центр
-    if (sideStr === 'C' || sideStr === 'CENTER' || sideStr === 'Ц') {
+    if (sideStr === 'C' || sideStr === 'CENTER' || sideStr === 'ЦЕНТР') {
         return { side: 0, letter: '' };
     }
 
-    // Формат: число + буква (7L, 12R, 3.5L)
-    var match = sideStr.match(/^([\d,]+\.?[\d]*)\s*([LR])$/);
+    // Формат: число + буква (7L, 12R, 3.5L, 7l)
+    var match = sideStr.match(/^([\d]+(?:[.,][\d]+)?)\s*([LR])$/i);
     if (match) {
         var num = parseFloat(match[1].replace(',', '.'));
-        var letter = match[2];
+        var letter = match[2].toUpperCase();
         if (!isNaN(num) && num >= 0 && num <= 30) {
-            // SIDE в базе: + вправо, - влево
             var side = letter === 'L' ? -num : num;
             return { side: side, letter: letter };
         }
     }
 
     // Формат: буква + число (L7, R12)
-    match = sideStr.match(/^([LR])\s*([\d,]+\.?[\d]*)$/);
+    match = sideStr.match(/^([LR])\s*([\d]+(?:[.,][\d]+)?)$/i);
     if (match) {
         var num = parseFloat(match[2].replace(',', '.'));
-        var letter = match[1];
+        var letter = match[1].toUpperCase();
         if (!isNaN(num) && num >= 0 && num <= 30) {
             var side = letter === 'L' ? -num : num;
             return { side: side, letter: letter };
         }
     }
 
-    // Просто число (редко, но бывает)
+    // Формат: просто число (центр, но с числом - редкость)
     var num = parseFloat(sideStr.replace(',', '.'));
     if (!isNaN(num) && num >= 0 && num <= 30) {
-        return { side: num, letter: num > 0 ? 'R' : (num < 0 ? 'L' : '') };
+        return { side: num, letter: '' };
+    }
+
+    // Формат: число с знаком (+7, -3)
+    match = sideStr.match(/^([+\-])([\d]+)$/);
+    if (match) {
+        var num = parseInt(match[2], 10);
+        if (num >= 0 && num <= 30) {
+            var side = match[1] === '-' ? -num : num;
+            return { side: side, letter: num > 0 ? 'R' : (num < 0 ? 'L' : '') };
+        }
     }
 
     return null;
@@ -481,11 +558,14 @@ function pinImportFileChosen(input) {
             return;
         }
 
+        // Показываем распознанный текст для отладки
+        pinImportShowRawText(text);
+
         // Парсим текст
         var parsed = pinImportParseText(text);
         if (!parsed || Object.keys(parsed.holes).length === 0) {
-            pinImportStatus('Не удалось найти данные по лункам. Попробуйте ввести данные вручную.', 'error');
-            pinImportShowManualInput();
+            pinImportStatus('Не удалось найти данные по лункам. Попробуйте ввести данные вручную или отредактируйте распознанный текст.', 'error');
+            pinImportShowManualInput(text);
             return;
         }
 
@@ -516,8 +596,36 @@ function pinImportFileChosen(input) {
     }
 }
 
+// Показать распознанный текст для отладки
+function pinImportShowRawText(text) {
+    var preview = document.getElementById('pin-import-preview');
+    if (!preview) return;
+
+    var html = '<h4>📝 Распознанный текст:</h4>';
+    html += '<pre class="pin-import-raw-text" style="background:#f8f9fa;padding:12px;border-radius:6px;font-size:11px;max-height:200px;overflow-y:auto;white-space:pre-wrap;">';
+    html += escapeHtml(text);
+    html += '</pre>';
+    html += '<p style="font-size:11px;color:var(--muted);margin-top:8px;">';
+    html += 'Если текст распознан неправильно, попробуйте сделать более чёткое фото или используйте ручной ввод.</p>';
+
+    // Вставляем в начало превью
+    preview.innerHTML = html + preview.innerHTML;
+    preview.hidden = false;
+}
+
+// Экранирование HTML
+function escapeHtml(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 // Показать форму ручного ввода данных
-function pinImportShowManualInput() {
+// Если передан rawText - показываем его в textarea для редактирования
+function pinImportShowManualInput(rawText) {
     var container = document.getElementById('pin-import-manual');
     if (!container) {
         // Создаём контейнер для ручного ввода
@@ -532,12 +640,29 @@ function pinImportShowManualInput() {
         }
     }
 
+    var placeholder = '1 9 7L 27\n2 9 7R 20\n3 11 9L 24\n...';
+
     var html = '<h4>✏️ Ручной ввод данных:</h4>';
     html += '<p style="font-size:12px;color:var(--muted);margin:8px 0;">';
-    html += 'Введите данные в формате: Лунка ON SIDE DEPTH (по одной лунке на строку)</p>';
+    if (rawText) {
+        html += 'Распознанный текст показан ниже. Отредактируйте его или введите данные вручную в формате: Лунка ON SIDE DEPTH (по одной лунке на строку)';
+    } else {
+        html += 'Введите данные в формате: Лунка ON SIDE DEPTH (по одной лунке на строку)';
+    }
+    html += '</p>';
     html += '<p style="font-size:11px;color:var(--muted);margin:4px 0;">';
     html += 'Пример: 1 9 7L 27</p>';
-    html += '<textarea id="pin-import-manual-text" class="pin-import-manual-text" rows="10" placeholder="1 9 7L 27&#10;2 9 7R 20&#10;3 11 9L 24&#10;..."></textarea>';
+
+    if (rawText) {
+        html += '<p style="font-size:11px;color:var(--muted);margin:8px 0;"><strong>Распознанный текст (отредактируйте при необходимости):</strong></p>';
+    }
+
+    html += '<textarea id="pin-import-manual-text" class="pin-import-manual-text" rows="12" placeholder="' + placeholder.replace(/\n/g, '&#10;') + '">';
+    if (rawText) {
+        html += escapeHtml(rawText);
+    }
+    html += '</textarea>';
+
     html += '<div style="margin-top:12px;">';
     html += '<label style="font-size:12px;display:block;margin-bottom:4px;">Дата обновления (необязательно):</label>';
     html += '<input type="text" id="pin-import-manual-date" class="form-input" placeholder="13-15.08.2026" style="max-width:300px;">';
@@ -550,7 +675,9 @@ function pinImportShowManualInput() {
     container.innerHTML = html;
     container.hidden = false;
 
-    if (typeof preview !== 'undefined' && preview) {
+    // Показываем контейнер ручного ввода
+    var preview = document.getElementById('pin-import-preview');
+    if (preview && !rawText) {
         preview.hidden = true;
     }
 }

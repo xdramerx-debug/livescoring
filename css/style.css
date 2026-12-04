@@ -7663,10 +7663,9 @@ body.sun-mode #active-scoring-view .pace-assistant-grid span { color:#000; }
 }
 .pin-green__cell.is-pin{
     width:26px;height:26px;margin:-13px 0 0 -13px;
-    color:#0b1a0e;font-size:12px;
-    background:#2ecc71;
-    box-shadow:0 0 0 4px rgba(46,204,113,.2),0 4px 12px rgba(0,0,0,.45);
-    animation:pin-flag-pulse 2.4s ease-in-out infinite;
+    color:#2ecc71;font-size:18px;
+    background:transparent;
+    box-shadow:none;
 }
 @keyframes pin-flag-pulse{
     0%,100%{box-shadow:0 0 0 4px rgba(46,204,113,.18),0 4px 12px rgba(0,0,0,.45);}

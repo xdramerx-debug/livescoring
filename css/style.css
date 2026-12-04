@@ -8200,3 +8200,15 @@ body.sun-mode .pin-import-manual{background:#fff;border-color:#000;}
 body.sun-mode .pin-import-manual h4{color:#000;}
 body.sun-mode .pin-import-manual-text{background:#fff;border-color:#000;color:#000;}
 body.sun-mode .pin-import-manual-text:focus{border-color:#0a7a3d;}
+
+/* ── Сырой текст OCR ─────────────────────────────────────────────────── */
+
+.pin-import-raw-text{
+    background:#f8f9fa;padding:12px;border-radius:6px;
+    font-size:11px;max-height:200px;overflow-y:auto;
+    white-space:pre-wrap;word-wrap:break-word;
+    border:1px solid rgba(0,0,0,0.08);font-family:'Courier New',monospace;
+    color:var(--text,#0b1a0e);
+}
+
+body.sun-mode .pin-import-raw-text{background:#fff;border-color:#000;color:#000;}

@@ -1038,6 +1038,96 @@ function renderPinPositionsAdmin() {
     if (saveBtn) saveBtn.disabled = pinAdminSaving;
     var dirtyNote = pinAdminGet('pin-pos-dirty');
     if (dirtyNote) dirtyNote.hidden = !pinAdminDirty;
+
+    // Рендер сводной таблицы
+    pinAdminRenderSummaryTable(draft);
+}
+
+// Рендер сводной таблицы всех лунок
+function pinAdminRenderSummaryTable(draft) {
+    var container = pinAdminGet('pin-pos-summary-table');
+    if (!container) return;
+
+    var holes = draft.holes || {};
+    var hasData = false;
+    for (var h = 1; h <= 18; h++) {
+        var pin = holes[h];
+        if (pin && pin.zone && pin.zone !== 'mc') {
+            hasData = true;
+            break;
+        }
+    }
+
+    if (!hasData) {
+        container.innerHTML = '';
+        return;
+    }
+
+    var html = '<h3><i class="fas fa-table" aria-hidden="true"></i> Пин-позиции всех лунок</h3>';
+    html += '<div class="pin-pos-summary-grid">';
+
+    // Первая группа: лунки 1-9
+    html += '<div class="pin-pos-summary-block"><table>';
+    html += '<thead><tr><th>ЛУНКА</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>ЗОНА</th></tr></thead>';
+    html += '<tbody>';
+    for (var i = 1; i <= 9; i++) {
+        var pin = holes[i];
+        var zone = (pin && pin.zone) || 'mc';
+        var zoneLabel = pinZoneLabel(zone);
+        var zoneClass = zone.replace(/\s+/g, '').toLowerCase();
+        
+        var on = '';
+        var side = '';
+        var depth = '';
+        
+        if (pin && pin.measure) {
+            on = pin.measure.on || '';
+            side = pin.measure.side || '';
+            depth = pin.measure.depth || '';
+        }
+        
+        html += '<tr>';
+        html += '<td>' + i + '</td>';
+        html += '<td>' + (on || '') + '</td>';
+        html += '<td>' + (side || '') + '</td>';
+        html += '<td>' + (depth || '') + '</td>';
+        html += '<td><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
+        html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+
+    // Вторая группа: лунки 10-18
+    html += '<div class="pin-pos-summary-block"><table>';
+    html += '<thead><tr><th>ЛУНКА</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>ЗОНА</th></tr></thead>';
+    html += '<tbody>';
+    for (var i = 10; i <= 18; i++) {
+        var pin = holes[i];
+        var zone = (pin && pin.zone) || 'mc';
+        var zoneLabel = pinZoneLabel(zone);
+        var zoneClass = zone.replace(/\s+/g, '').toLowerCase();
+        
+        var on = '';
+        var side = '';
+        var depth = '';
+        
+        if (pin && pin.measure) {
+            on = pin.measure.on || '';
+            side = pin.measure.side || '';
+            depth = pin.measure.depth || '';
+        }
+        
+        html += '<tr>';
+        html += '<td>' + i + '</td>';
+        html += '<td>' + (on || '') + '</td>';
+        html += '<td>' + (side || '') + '</td>';
+        html += '<td>' + (depth || '') + '</td>';
+        html += '<td><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
+        html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+
+    html += '</div>';
+    container.innerHTML = html;
 }
 
 function pinAdminInit() {

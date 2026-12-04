@@ -1067,12 +1067,14 @@ function pinAdminRenderSummaryTable(draft) {
         return;
     }
 
-    var html = '<h3><i class="fas fa-table" aria-hidden="true"></i> Пин-позиции всех лунок</h3>';
+    var html = '<h3><i class="fas fa-flag" aria-hidden="true"></i> Пин-позиции всех лунок</h3>';
     html += '<div class="pin-pos-summary-grid">';
 
-    // Первая группа: лунки 1-9
-    html += '<div class="pin-pos-summary-block"><table>';
-    html += '<thead><tr><th>ЛУНКА</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>ЗОНА</th></tr></thead>';
+    // Первая группа: лунки 1-9 (Фронт 9)
+    html += '<div class="pin-pos-summary-block">';
+    html += '<h4 class="pin-pos-group-title">Фронт 9</h4>';
+    html += '<table>';
+    html += '<thead><tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTН</th><th>Зона</th></tr></thead>';
     html += '<tbody>';
     for (var i = 1; i <= 9; i++) {
         var pin = holes[i];
@@ -1107,18 +1109,20 @@ function pinAdminRenderSummaryTable(draft) {
         }
         
         html += '<tr>';
-        html += '<td>' + i + '</td>';
-        html += '<td>' + (on || '') + '</td>';
-        html += '<td>' + (side || '') + '</td>';
-        html += '<td>' + (depth || '') + '</td>';
-        html += '<td><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
+        html += '<td class="hole-number">' + i + '</td>';
+        html += '<td class="data-cell">' + (on || '—') + '</td>';
+        html += '<td class="data-cell">' + (side || '—') + '</td>';
+        html += '<td class="data-cell">' + (depth || '—') + '</td>';
+        html += '<td class="zone-cell"><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
         html += '</tr>';
     }
     html += '</tbody></table></div>';
 
-    // Вторая группа: лунки 10-18
-    html += '<div class="pin-pos-summary-block"><table>';
-    html += '<thead><tr><th>ЛУНКА</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>ЗОНА</th></tr></thead>';
+    // Вторая группа: лунки 10-18 (Бэк 9)
+    html += '<div class="pin-pos-summary-block">';
+    html += '<h4 class="pin-pos-group-title">Бэк 9</h4>';
+    html += '<table>';
+    html += '<thead><tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTН</th><th>Зона</th></tr></thead>';
     html += '<tbody>';
     for (var i = 10; i <= 18; i++) {
         var pin = holes[i];
@@ -1149,11 +1153,11 @@ function pinAdminRenderSummaryTable(draft) {
         }
         
         html += '<tr>';
-        html += '<td>' + i + '</td>';
-        html += '<td>' + (on || '') + '</td>';
-        html += '<td>' + (side || '') + '</td>';
-        html += '<td>' + (depth || '') + '</td>';
-        html += '<td><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
+        html += '<td class="hole-number">' + i + '</td>';
+        html += '<td class="data-cell">' + (on || '—') + '</td>';
+        html += '<td class="data-cell">' + (side || '—') + '</td>';
+        html += '<td class="data-cell">' + (depth || '—') + '</td>';
+        html += '<td class="zone-cell"><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
         html += '</tr>';
     }
     html += '</tbody></table></div>';

@@ -275,6 +275,7 @@ function pinImportExcelProcessPDF(file) {
 function pinImportExcelNormalizeData(jsonData) {
     if (!jsonData || !Array.isArray(jsonData)) return jsonData;
 
+    // Проверяем есть ли склеенные данные
     var hasNewlines = false;
     for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
@@ -293,68 +294,56 @@ function pinImportExcelNormalizeData(jsonData) {
         return jsonData;
     }
 
-    console.log('[pin-import-excel] Found newlines in data, normalizing...');
+    console.log('[pin-import-excel] Found newlines, normalizing...');
 
-    // Разбиваем склеенные ячейки по \n и перестраиваем массив
     var result = [];
-    var tempRows = [];
 
     for (var i = 0; i < jsonData.length; i++) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
-        // Проверяем есть ли в строке ячейки с \n
-        var hasNewlineInRow = false;
+        // Ищем склеенную ячейку
+        var mergedCell = null;
+        var extraCell = null;
+
         for (var j = 0; j < row.length; j++) {
             if (typeof row[j] === 'string' && row[j].indexOf('\n') !== -1) {
-                hasNewlineInRow = true;
+                mergedCell = row[j];
+                if (j + 1 < row.length && row[j + 1] !== null && row[j + 1] !== undefined && row[j + 1] !== '') {
+                    extraCell = row[j + 1];
+                }
                 break;
             }
         }
 
-        if (hasNewlineInRow) {
-            // Разбиваем каждую ячейку по \n
-            var maxLines = 0;
-            var splitCells = [];
-
-            for (var j = 0; j < row.length; j++) {
-                var cell = row[j];
-                var lines = [];
-                if (typeof cell === 'string') {
-                    lines = cell.split('\n');
-                } else if (cell !== null && cell !== undefined) {
-                    lines = [cell];
-                } else {
-                    lines = [''];
-                }
-                splitCells.push(lines);
-                if (lines.length > maxLines) maxLines = lines.length;
+        if (mergedCell) {
+            // Разбиваем по \n
+            var parts = mergedCell.split('\n');
+            if (extraCell !== null) {
+                parts.push(String(extraCell));
             }
 
-            // Собираем строки из разбитых ячеек
-            for (var line = 0; line < maxLines; line++) {
-                var newRow = [];
-                for (var j = 0; j < splitCells.length; j++) {
-                    newRow.push(splitCells[j][line] || '');
+            console.log('[pin-import-excel] Split parts:', parts);
+
+            // Данные идут в обратном порядке: Depth, SIDE, ON, HOLE
+            // Разворачиваем массив
+            parts.reverse();
+            console.log('[pin-import-excel] Reversed:', parts);
+
+            // Теперь порядок: HOLE, ON, SIDE, Depth, HOLE, ON, SIDE, Depth
+            // Берём по 8 элементов на строку
+            for (var p = 0; p < parts.length; p += 8) {
+                var chunk = parts.slice(p, p + 8);
+                if (chunk.length >= 4) {
+                    // Дополняем до 8 если нужно
+                    while (chunk.length < 8) chunk.push('');
+                    result.push(chunk);
+                    console.log('[pin-import-excel] Created row:', chunk);
                 }
-                tempRows.push(newRow);
             }
         } else {
-            // Обычная строка без \n
-            if (tempRows.length > 0) {
-                // Добавляем накопленные строки
-                for (var t = 0; t < tempRows.length; t++) {
-                    result.push(tempRows[t]);
-                }
-                tempRows = [];
-            }
             result.push(row);
         }
-    }
-
-    // Добавляем оставшиеся строки
-    for (var t = 0; t < tempRows.length; t++) {
-        result.push(tempRows[t]);
     }
 
     console.log('[pin-import-excel] Normalized from', jsonData.length, 'rows to', result.length, 'rows');

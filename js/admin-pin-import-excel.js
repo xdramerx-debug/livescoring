@@ -133,12 +133,31 @@ function pinImportExcelProcessExcel(file) {
             reader.readAsArrayBuffer(file);
         });
     }).then(function (workbook) {
-        // Берём первый лист
-        var sheetName = workbook.SheetNames[0];
+        // Выводим все листы для диагностики
+        console.log('[pin-import-excel] Available sheets:', workbook.SheetNames);
+
+        // Ищем Sheet1, иначе берём первый
+        var sheetName = workbook.SheetNames.find(function (name) {
+            return name.toLowerCase().indexOf('sheet1') !== -1 || name.toLowerCase() === 'sheet';
+        }) || workbook.SheetNames[0];
+        
         var worksheet = workbook.Sheets[sheetName];
 
-        console.log('[pin-import-excel] Sheet name:', sheetName);
+        console.log('[pin-import-excel] Using sheet:', sheetName);
         console.log('[pin-import-excel] Sheet range:', worksheet['!ref']);
+
+        // Выводим первые 25 ячеек для диагностики
+        console.log('[pin-import-excel] Sample cells:');
+        for (var r = 10; r <= 22; r++) {
+            var row = [];
+            for (var c = 1; c <= 9; c++) {
+                var colLetter = String.fromCharCode(64 + c); // A=1, B=2...
+                var cellRef = colLetter + r;
+                var cell = worksheet[cellRef];
+                row.push(cell ? (cell.v !== undefined ? cell.v : 'empty') : 'null');
+            }
+            console.log('[pin-import-excel] Row', r, ':', row);
+        }
 
         // Вспомогательная функция для чтения значения ячейки
         function getCell(cellRef) {

@@ -7814,29 +7814,172 @@ body.sun-mode .pin-green__front{color:#111;background:rgba(255,255,255,.8);}
 }
 .pin-pos-mode-buttons{
     display:grid;
-    grid-template-columns:repeat(4, 1fr);
-    gap:8px;
+    grid-template-columns:repeat(3, 1fr);
+    gap:12px;
     margin-top:12px;
 }
 .pin-pos-mode-buttons .pin-mode-btn{
     display:flex;
     flex-direction:column;
     align-items:center;
-    gap:4px;
+    gap:6px;
     padding:12px 8px;
     font-size:14px;
+    position:relative;
 }
 .pin-pos-mode-buttons .pin-mode-btn i{
-    font-size:20px;
+    font-size:18px;
+    margin-top:4px;
 }
 .pin-pos-mode-buttons .pin-mode-btn span{
     font-size:11px;
     font-weight:600;
 }
+
+/* Миниатюры-превью */
+.pin-mode-preview{
+    width:100%;
+    height:50px;
+    background:rgba(0,0,0,0.3);
+    border-radius:4px;
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,0.1);
+}
+.pin-preview-mini{
+    width:100%;
+    height:100%;
+    position:relative;
+    padding:4px;
+}
+
+/* Миниатюра: Полный */
+.pin-preview-full .mini-green{
+    width:50%;
+    height:60%;
+    background:linear-gradient(135deg, #2ecc71, #27ae60);
+    border-radius:50%;
+    position:absolute;
+    top:4px;
+    left:4px;
+}
+.pin-preview-full .mini-table{
+    position:absolute;
+    right:4px;
+    top:4px;
+    width:45%;
+    height:80%;
+    background:rgba(255,255,255,0.1);
+    border-radius:2px;
+}
+
+/* Миниатюра: Компактный */
+.pin-preview-compact .mini-green{
+    width:70%;
+    height:70%;
+    background:linear-gradient(135deg, #2ecc71, #27ae60);
+    border-radius:50%;
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+}
+
+/* Миниатюра: Текстовый */
+.pin-preview-text .mini-lines{
+    position:absolute;
+    top:8px;
+    left:8px;
+    right:8px;
+    height:4px;
+    background:rgba(255,255,255,0.3);
+    border-radius:2px;
+    box-shadow:0 10px 0 rgba(255,255,255,0.3), 0 20px 0 rgba(255,255,255,0.3), 0 30px 0 rgba(255,255,255,0.2);
+}
+
+/* Миниатюра: Минимальный */
+.pin-preview-minimal .mini-flag{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+    font-size:24px;
+    color:#f0c14b;
+}
+
+/* Миниатюра: Карточный */
+.pin-preview-card .mini-card{
+    width:80%;
+    height:70%;
+    background:linear-gradient(135deg, #3498db, #2980b9);
+    border-radius:6px;
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+    box-shadow:0 2px 8px rgba(0,0,0,0.3);
+}
+
+/* Миниатюра: Спортивный */
+.pin-preview-sport .mini-compass{
+    width:60%;
+    height:60%;
+    border:3px solid #e74c3c;
+    border-radius:50%;
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+}
+.pin-preview-sport .mini-compass::before{
+    content:'';
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:2px;
+    height:40%;
+    background:#e74c3c;
+    transform:translate(-50%, -50%) rotate(45deg);
+}
+
 @media (max-width:700px){
     .pin-pos-mode-buttons{
         grid-template-columns:repeat(2, 1fr);
     }
+}
+
+/* Режимы отображения для игроков */
+.pin-sheet--card{
+    padding:20px;
+}
+.pin-sheet--card .pin-sheet__hole{
+    font-size:24px;
+    text-align:center;
+    margin-bottom:20px;
+}
+.pin-sheet--card .pin-sheet__zone{
+    background:linear-gradient(135deg, #3498db, #2980b9);
+    color:#fff;
+    padding:30px 20px;
+    border-radius:12px;
+    text-align:center;
+    font-size:20px;
+    font-weight:700;
+    box-shadow:0 4px 12px rgba(0,0,0,0.3);
+}
+
+.pin-sheet--sport .pin-green{
+    display:none;
+}
+.pin-sheet--sport .pin-sheet__zone{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:20px;
+    font-size:18px;
+}
+.pin-sheet--sport .pin-sheet__zone::before{
+    content:'🧭';
+    font-size:48px;
 }
 
 /* Режимы отображения */

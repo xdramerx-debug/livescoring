@@ -124,7 +124,7 @@ function pinAdminStatus(text, kind) {
 }
 
 function pinAdminSetDisplayMode(mode) {
-    var validModes = ['full', 'compact', 'text', 'minimal'];
+    var validModes = ['full', 'compact', 'text', 'minimal', 'card', 'sport'];
     if (validModes.indexOf(mode) === -1) return;
     var draft = pinAdminDraftOrLoad();
     draft.displayMode = mode;
@@ -133,6 +133,12 @@ function pinAdminSetDisplayMode(mode) {
     pinAdminStatus(
         pinAdminRu('Режим отображения изменён. Сохраните пин-позиции.',
                    'Display mode changed. Save pin positions.'), 'info');
+    console.log('[pin-admin] Display mode set to:', mode);
+}
+
+// Регистрация в системе actions
+if (typeof pestovoOnAction === 'function') {
+    pestovoOnAction('pinAdminSetDisplayMode', pinAdminSetDisplayMode);
 }
 
 function pinAdminSetEnabled(enabled) {

@@ -313,6 +313,29 @@
                         <small data-i18n="pin_pos_enable_hint">Переключатель сразу включает или выключает плашку у всех игроков. Если выключить, она исчезнет на всех экранах ввода счёта.</small></span>
                 </label>
 
+                <div class="pin-pos-display-mode">
+                    <div class="sev-sec-title" data-i18n="pin_pos_display_mode">Режим отображения для игроков</div>
+                    <p class="sev-sec-sub" data-i18n="pin_pos_display_mode_hint">Выберите, как игроки будут видеть пин-позицию. Изменение вступает в силу после сохранения.</p>
+                    <div class="pin-pos-mode-buttons" role="group" aria-label="Режим отображения">
+                        <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="full" title="Полный: схема + таблица + текст">
+                            <i class="fas fa-th-large"></i>
+                            <span data-i18n="pin_mode_full">Полный</span>
+                        </button>
+                        <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="compact" title="Компактный: только схема и зона">
+                            <i class="fas fa-compress"></i>
+                            <span data-i18n="pin_mode_compact">Компактный</span>
+                        </button>
+                        <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="text" title="Текстовый: только текст без схемы">
+                            <i class="fas fa-font"></i>
+                            <span data-i18n="pin_mode_text">Текстовый</span>
+                        </button>
+                        <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="minimal" title="Минимальный: только значок флага">
+                            <i class="fas fa-minus"></i>
+                            <span data-i18n="pin_mode_minimal">Минимальный</span>
+                        </button>
+                    </div>
+                </div>
+
                 <div class="sev-sec-title" data-i18n="pin_pos_choose_hole">Лунка</div>
                 <p class="sev-sec-sub" data-i18n="pin_pos_choose_hole_hint">Выберите лунку, затем зону грина. Точка на кнопке показывает текущее положение флажка.</p>
                 <div class="pin-pos-holes" id="pin-pos-holes" role="group" aria-label="Лунки" data-i18n-aria-label="pin_pos_choose_hole"></div>
@@ -1309,7 +1332,7 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.157.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.158.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>

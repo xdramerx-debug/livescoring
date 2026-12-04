@@ -79,6 +79,7 @@ function pinMeasureClone(measure) {
 function pinAdminDraftFrom(value) {
     var normalized = normalizePinPositions(value);
     var draft = pinAdminClone(normalized);
+    draft.displayMode = (normalized && normalized.displayMode) || 'full';
     var holes = {};
     PIN_ADMIN_HOLES.forEach(function (h) {
         var pin = normalized.holes[h];
@@ -120,6 +121,18 @@ function pinAdminStatus(text, kind) {
     if (!el) return;
     el.textContent = text || '';
     el.className = 'pin-pos-status' + (kind ? ' is-' + kind : '');
+}
+
+function pinAdminSetDisplayMode(mode) {
+    var validModes = ['full', 'compact', 'text', 'minimal'];
+    if (validModes.indexOf(mode) === -1) return;
+    var draft = pinAdminDraftOrLoad();
+    draft.displayMode = mode;
+    pinAdminDirty = true;
+    renderPinPositionsAdmin();
+    pinAdminStatus(
+        pinAdminRu('Режим отображения изменён. Сохраните пин-позиции.',
+                   'Display mode changed. Save pin positions.'), 'info');
 }
 
 function pinAdminSetEnabled(enabled) {
@@ -827,6 +840,7 @@ function pinAdminPayload() {
     return {
         enabled: draft.enabled !== false,
         note: String(draft.note || '').slice(0, 280),
+        displayMode: draft.displayMode || 'full',
         updatedAt: Date.now(),
         updatedBy: pinAdminUserName(),
         holes: holes
@@ -958,6 +972,17 @@ function renderPinPositionsAdmin() {
         toggle.checked = draft.enabled !== false;
         toggle.disabled = pinAdminEnabledSaving;
     }
+    
+    // Подсветка активной кнопки режима отображения
+    var modeButtons = document.querySelectorAll('.pin-pos-mode-buttons .pin-mode-btn');
+    modeButtons.forEach(function(btn) {
+        var mode = btn.getAttribute('data-arg');
+        if (mode === draft.displayMode) {
+            btn.classList.add('is-active');
+        } else {
+            btn.classList.remove('is-active');
+        }
+    });
     var clubNote = pinAdminGet('pin-pos-note');
     if (clubNote && clubNote.value !== (draft.note || '')) clubNote.value = draft.note || '';
     var holeNote = pinAdminGet('pin-pos-hole-note');
@@ -1215,6 +1240,7 @@ if (typeof window !== 'undefined') {
     window.pinAdminDraftFrom = pinAdminDraftFrom;
     window.pinAdminDraftOrLoad = pinAdminDraftOrLoad;
     window.pinAdminActivePin = pinAdminActivePin;
+    window.pinAdminSetDisplayMode = pinAdminSetDisplayMode;
     window.pinAdminMeasureFieldValues = pinAdminMeasureFieldValues;
     window.pinAdminPayload = pinAdminPayload;
 }

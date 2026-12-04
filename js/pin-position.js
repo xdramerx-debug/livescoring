@@ -43,18 +43,19 @@ var PIN_DISPLAY_MODES = {
 var PIN_DISPLAY_MODE_DEFAULT = 'full';
 
 function pinGetDisplayMode() {
-    try {
-        var saved = localStorage.getItem('pin_display_mode');
-        if (saved && PIN_DISPLAY_MODES[saved]) return saved;
-    } catch (e) {}
+    // Режим берётся из настроек пин-позиций (задаётся админом в базе)
+    if (typeof pinPositionsState !== 'undefined' && pinPositionsState && pinPositionsState.displayMode) {
+        var mode = pinPositionsState.displayMode;
+        if (mode && PIN_DISPLAY_MODES[mode]) return mode;
+    }
     return PIN_DISPLAY_MODE_DEFAULT;
 }
 
+// Устанавливает режим (вызывается админкой — записывает в базу)
 function pinSetDisplayMode(mode) {
     if (!PIN_DISPLAY_MODES[mode]) return;
-    try {
-        localStorage.setItem('pin_display_mode', mode);
-    } catch (e) {}
+    if (typeof db === 'undefined' || !db) return;
+    db.ref(PIN_POSITIONS_PATH).update({ displayMode: mode });
 }
 
 // Зоны грина: f/m/b — ближняя к ти / середина / дальняя часть,
@@ -638,24 +639,7 @@ function pinPanelHTML(id, hole, pin) {
         }
     }
     
-    // Переключатель режимов (только в полном режиме)
-    var modeSwitcher = '';
-    if (displayMode === 'full') {
-        modeSwitcher = '<div class="pin-sheet__mode-switcher">';
-        Object.keys(PIN_DISPLAY_MODES).forEach(function(mode) {
-            var isActive = mode === displayMode;
-            modeSwitcher += '<button type="button" class="pin-mode-btn' + (isActive ? ' is-active' : '') + '"' +
-                ' data-act="pinSetDisplayMode" data-arg="' + mode + '"' +
-                ' title="' + PIN_DISPLAY_MODES[mode].desc + '"' +
-                ' aria-label="' + PIN_DISPLAY_MODES[mode][en ? 'en' : 'ru'] + '">' +
-                '<i class="fas fa-' + 
-                    (mode === 'full' ? 'th-large' : 
-                     mode === 'compact' ? 'compress' : 
-                     mode === 'text' ? 'font' : 'minus') + 
-                '"></i></button>';
-        });
-        modeSwitcher += '</div>';
-    }
+    // Переключатель режимов убран — режим задаётся администратором в админ-панели для всех игроков
     
     return '' +
         '<button type="button" class="pin-tab" data-act="pestovoPinExpand" data-arg="' + escapeHtml(id) + '"' +
@@ -675,7 +659,6 @@ function pinPanelHTML(id, hole, pin) {
                     ' data-arg="' + escapeHtml(id) + '" aria-label="' + (en ? 'Collapse' : 'Свернуть') + '">' +
                     '<i class="fas fa-xmark" aria-hidden="true"></i></button>' +
             '</div>' +
-            modeSwitcher +
             sheetContent +
             '<button type="button" class="btn btn-ol btn-block pin-sheet__collapse" data-act="pestovoPinCollapse"' +
                 ' data-arg="' + escapeHtml(id) + '">' +
@@ -938,11 +921,5 @@ if (typeof window !== 'undefined') {
     window.pestovoPinMountPanels = pestovoPinMountPanels;
     window.pestovoPinExpand = pestovoPinExpand;
     window.pestovoPinCollapse = pestovoPinCollapse;
-    window.pinSetDisplayMode = function(mode) {
-        pinSetDisplayMode(mode);
-        // Перерисовать все панели
-        Object.keys(pinPanelInstances).forEach(function(id) {
-            renderPinPanel(pinPanelInstances[id]);
-        });
-    };
+    window.pinSetDisplayMode = pinSetDisplayMode;
 }

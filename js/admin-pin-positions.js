@@ -979,16 +979,8 @@ function renderPinPositionsAdmin() {
         toggle.disabled = pinAdminEnabledSaving;
     }
     
-    // Подсветка активной кнопки режима отображения
-    var modeButtons = document.querySelectorAll('.pin-pos-mode-buttons .pin-mode-btn');
-    modeButtons.forEach(function(btn) {
-        var mode = btn.getAttribute('data-arg');
-        if (mode === draft.displayMode) {
-            btn.classList.add('is-active');
-        } else {
-            btn.classList.remove('is-active');
-        }
-    });
+    // Рендер превью режимов отображения
+    pinAdminRenderModePreviews();
     var clubNote = pinAdminGet('pin-pos-note');
     if (clubNote && clubNote.value !== (draft.note || '')) clubNote.value = draft.note || '';
     var holeNote = pinAdminGet('pin-pos-hole-note');
@@ -1076,6 +1068,121 @@ function renderPinPositionsAdmin() {
 
     // Рендер сводной таблицы
     pinAdminRenderSummaryTable(draft);
+}
+
+// Рендер превью режимов отображения
+function pinAdminRenderModePreviews() {
+    var container = pinAdminGet('pin-mode-previews');
+    if (!container) return;
+    
+    var draft = pinAdminDraftOrLoad();
+    var currentMode = draft.displayMode || 'full';
+    
+    // Данные для превью (лунка 1 с типичными значениями)
+    var previewData = {
+        hole: 1,
+        par: 4,
+        zone: 'fl',
+        zoneLabel: 'Дальняя левая',
+        up: 6.0,
+        side: 3.5,
+        sideLetter: 'L',
+        depth: 28
+    };
+    
+    var modes = [
+        { id: 'full', name: 'Полный', icon: 'fa-th-large' },
+        { id: 'compact', name: 'Компактный', icon: 'fa-compress' },
+        { id: 'text', name: 'Текстовый', icon: 'fa-font' },
+        { id: 'minimal', name: 'Минимальный', icon: 'fa-minus' },
+        { id: 'card', name: 'Карточный', icon: 'fa-square' },
+        { id: 'sport', name: 'Спортивный', icon: 'fa-compass' }
+    ];
+    
+    var html = '<div class="pin-mode-previews-grid">';
+    
+    modes.forEach(function(mode) {
+        var isActive = mode.id === currentMode;
+        html += '<div class="pin-mode-preview-card' + (isActive ? ' is-active' : '') + '" data-mode="' + mode.id + '">';
+        html += '<button type="button" class="pin-mode-select-btn" data-act="pinAdminSetDisplayMode" data-arg="' + mode.id + '">';
+        
+        // Реальное превью панели для каждого режима
+        html += '<div class="pin-preview-panel pin-preview-' + mode.id + '">';
+        
+        if (mode.id === 'full') {
+            // Полный: схема + таблица + текст
+            html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
+            html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
+            html += '<div class="pv-green"><div class="pv-ellipse"><i class="fas fa-flag" style="color:#2ecc71;font-size:10px;position:absolute;bottom:25%;left:30%;"></i></div></div>';
+            html += '<div class="pv-zone"><span class="pv-badge fl">Дальняя левая</span></div>';
+            html += '<div class="pv-measure"><span>UP 6.0м</span><span>SIDE 3.5 L</span><span>DEPTH 28м</span></div>';
+            html += '<div class="pv-words">Флажок 6.0 м вперёд и 3.5 м влево от центра, глубина 28 м.</div>';
+        } else if (mode.id === 'compact') {
+            // Компактный: только схема и зона
+            html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
+            html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
+            html += '<div class="pv-green pv-green-large"><div class="pv-ellipse"><i class="fas fa-flag" style="color:#2ecc71;font-size:12px;position:absolute;bottom:25%;left:30%;"></i></div></div>';
+            html += '<div class="pv-zone"><span class="pv-badge fl">Дальняя левая</span></div>';
+        } else if (mode.id === 'text') {
+            // Текстовый: только текст
+            html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
+            html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
+            html += '<div class="pv-words pv-words-large">Флажок 6.0 м вперёд и 3.5 м влево от центра, глубина 28 м.</div>';
+            html += '<div class="pv-measure"><span>UP 6.0м</span><span>SIDE 3.5 L</span><span>DEPTH 28м</span></div>';
+        } else if (mode.id === 'minimal') {
+            // Минимальный: только флаг и зона
+            html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
+            html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
+            html += '<div class="pv-minimal-content"><i class="fas fa-flag" style="font-size:28px;color:#2ecc71;"></i><br><span class="pv-badge fl">Дальняя левая</span></div>';
+        } else if (mode.id === 'card') {
+            // Карточный: крупная карточка
+            html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
+            html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
+            html += '<div class="pv-card-large"><i class="fas fa-flag" style="font-size:24px;color:#fff;margin-right:10px;"></i>Дальняя левая</div>';
+        } else if (mode.id === 'sport') {
+            // Спортивный: компас-стиль
+            html += '<div class="pv-header"><i class="fas fa-flag"></i> Пин-позиция</div>';
+            html += '<div class="pv-hole"><b>Лунка 1</b><span>· пар 4</span></div>';
+            html += '<div class="pv-sport-content"><div class="pv-compass-circle"><i class="fas fa-flag" style="color:#fff;font-size:16px;"></i></div><span class="pv-badge fl" style="font-size:14px;">Дальняя левая</span></div>';
+        }
+        
+        html += '</div>'; // pin-preview-panel
+        
+        html += '<div class="pin-mode-label"><i class="fas ' + mode.icon + '"></i> ' + mode.name + '</div>';
+        html += '</button>';
+        html += '</div>'; // pin-mode-preview-card
+    });
+    
+    html += '</div>'; // pin-mode-previews-grid
+    container.innerHTML = html;
+}
+
+// Сохранение режима отображения (отдельная кнопка)
+function pinAdminSaveDisplayMode() {
+    var draft = pinAdminDraftOrLoad();
+    var mode = draft.displayMode || 'full';
+    
+    if (typeof db === 'undefined' || !db) {
+        pinAdminStatus('Нет соединения с базой', 'error');
+        return;
+    }
+    
+    pinAdminStatus('Сохраняем режим отображения…', 'info');
+    
+    db.ref(PIN_POSITIONS_PATH).update({ displayMode: mode }).then(function() {
+        pinAdminStatus('✅ Режим отображения сохранён для всех игроков', 'success');
+        if (typeof toast === 'function') {
+            toast('✅ Режим отображения обновлён', 'success');
+        }
+    }).catch(function(error) {
+        console.warn('[pin-admin] save display mode failed', error);
+        pinAdminStatus('Не удалось сохранить режим', 'error');
+    });
+}
+
+// Регистрация сохранения режима
+if (typeof pestovoOnAction === 'function') {
+    pestovoOnAction('pinAdminSaveDisplayMode', pinAdminSaveDisplayMode);
 }
 
 // Рендер сводной таблицы всех лунок

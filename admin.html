@@ -318,20 +318,59 @@
                     <p class="sev-sec-sub" data-i18n="pin_pos_display_mode_hint">Выберите, как игроки будут видеть пин-позицию. Изменение вступает в силу после сохранения.</p>
                     <div class="pin-pos-mode-buttons" role="group" aria-label="Режим отображения">
                         <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="full" title="Полный: схема + таблица + текст">
+                            <div class="pin-mode-preview">
+                                <div class="pin-preview-mini pin-preview-full">
+                                    <div class="mini-green"></div>
+                                    <div class="mini-table"></div>
+                                </div>
+                            </div>
                             <i class="fas fa-th-large"></i>
                             <span data-i18n="pin_mode_full">Полный</span>
                         </button>
                         <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="compact" title="Компактный: только схема и зона">
+                            <div class="pin-mode-preview">
+                                <div class="pin-preview-mini pin-preview-compact">
+                                    <div class="mini-green"></div>
+                                </div>
+                            </div>
                             <i class="fas fa-compress"></i>
                             <span data-i18n="pin_mode_compact">Компактный</span>
                         </button>
                         <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="text" title="Текстовый: только текст без схемы">
+                            <div class="pin-mode-preview">
+                                <div class="pin-preview-mini pin-preview-text">
+                                    <div class="mini-lines"></div>
+                                </div>
+                            </div>
                             <i class="fas fa-font"></i>
                             <span data-i18n="pin_mode_text">Текстовый</span>
                         </button>
                         <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="minimal" title="Минимальный: только значок флага">
+                            <div class="pin-mode-preview">
+                                <div class="pin-preview-mini pin-preview-minimal">
+                                    <i class="fas fa-flag mini-flag"></i>
+                                </div>
+                            </div>
                             <i class="fas fa-minus"></i>
                             <span data-i18n="pin_mode_minimal">Минимальный</span>
+                        </button>
+                        <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="card" title="Карточный: крупная карточка с зоной">
+                            <div class="pin-mode-preview">
+                                <div class="pin-preview-mini pin-preview-card">
+                                    <div class="mini-card"></div>
+                                </div>
+                            </div>
+                            <i class="fas fa-square"></i>
+                            <span data-i18n="pin_mode_card">Карточный</span>
+                        </button>
+                        <button type="button" class="pin-mode-btn" data-act="pinAdminSetDisplayMode" data-arg="sport" title="Спортивный: как в гольф-приложениях">
+                            <div class="pin-mode-preview">
+                                <div class="pin-preview-mini pin-preview-sport">
+                                    <div class="mini-compass"></div>
+                                </div>
+                            </div>
+                            <i class="fas fa-compass"></i>
+                            <span data-i18n="pin_mode_sport">Спортивный</span>
                         </button>
                     </div>
                 </div>
@@ -1332,7 +1371,7 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.158.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.159.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>

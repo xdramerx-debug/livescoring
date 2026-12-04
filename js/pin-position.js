@@ -38,7 +38,9 @@ var PIN_DISPLAY_MODES = {
     full: { ru: 'Полный', en: 'Full', desc: 'Схема + таблица + текст' },
     compact: { ru: 'Компактный', en: 'Compact', desc: 'Только схема и зона' },
     text: { ru: 'Текстовый', en: 'Text', desc: 'Только текст без схемы' },
-    minimal: { ru: 'Минимальный', en: 'Minimal', desc: 'Только значок флага' }
+    minimal: { ru: 'Минимальный', en: 'Minimal', desc: 'Только значок флага' },
+    card: { ru: 'Карточный', en: 'Card', desc: 'Крупная карточка с зоной' },
+    sport: { ru: 'Спортивный', en: 'Sport', desc: 'Как в гольф-приложениях' }
 };
 var PIN_DISPLAY_MODE_DEFAULT = 'full';
 
@@ -567,12 +569,12 @@ function pinPanelHTML(id, hole, pin) {
     var displayMode = pinGetDisplayMode();
     
     // Определяем какие элементы показывать в зависимости от режима
-    var showGreen = displayMode !== 'text' && displayMode !== 'minimal';
-    var showMeasure = displayMode !== 'compact' && displayMode !== 'minimal';
+    var showGreen = displayMode !== 'text' && displayMode !== 'minimal' && displayMode !== 'card' && displayMode !== 'sport';
+    var showMeasure = displayMode === 'full' || displayMode === 'text';
     var showWords = displayMode === 'full' || displayMode === 'text';
-    var showNote = displayMode !== 'minimal';
-    var showMeta = displayMode !== 'minimal';
-    var showZone = displayMode !== 'minimal';
+    var showNote = displayMode !== 'minimal' && displayMode !== 'sport';
+    var showMeta = displayMode !== 'minimal' && displayMode !== 'sport';
+    var showZone = true;
     
     var sheetContent = '';
     

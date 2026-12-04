@@ -218,10 +218,11 @@ function pinSideAbsText(side) {
     return Math.abs(side).toFixed(1).replace('.', ',');
 }
 
-// «3,5 R» / «3,5 L» / «-3,5» — как SIDE читается на поле. Если буквы нет
-// (метка пустая и знака не хватает), показываем число как есть.
+// «3,5 R» / «3,5 L» / «-3,5» / «C» — как SIDE читается на поле.
+// Если сторона 0 — показываем «C» (центр).
 function pinSideText(side, letter) {
     if (side === null || side === undefined || !isFinite(side)) return '';
+    if (Math.abs(side) < 0.05) return 'C';
     var mark = pinSideLetter(side, letter);
     if (!mark) return side.toFixed(1).replace('.', ',');
     return pinSideAbsText(side) + ' ' + mark;

@@ -75,6 +75,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -o pipefail
+          {
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
           node tools/rev-assets.js || echo "rev-assets не удался — коммичу без него"
@@ -84,16 +86,25 @@ jobs:
             exit 0
           fi
           SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
-          git checkout -B agr-registry-update 2>/dev/null || true
+          git checkout -B agr-registry-update
           git commit -m "АГР: обновление реестра — $SUMMARY (авто)"
           git push -f origin agr-registry-update
-          gh pr list --head agr-registry-update --json number --jq '.[0].number' > /tmp/pr.txt 2>/dev/null || echo '' > /tmp/pr.txt
-          PR=$(cat /tmp/pr.txt)
+          PR=$(gh pr list --head agr-registry-update --json number --jq '.[0].number')
           if [ -n "$PR" ]; then
-            gh pr edit "$PR" --title "АГР: обновление реестра — $SUMMARY" --body "Автоматическая пересборка локальной базы АГР: $SUMMARY. Обход: $(grep -c '^  стр.' agr-build.log) страниц."
+            gh pr edit "$PR" --title "АГР: обновление реестра — $SUMMARY" \
+              --body "Автоматическая пересборка локальной базы АГР: $SUMMARY."
           else
-            gh pr create --base "${{ github.ref_name }}" --head agr-registry-update               --title "АГР: обновление реестра — $SUMMARY"               --body "Автоматическая пересборка локальной базы АГР: $SUMMARY."
+            gh pr create --base "${{ github.ref_name }}" --head agr-registry-update \
+              --title "АГР: обновление реестра — $SUMMARY" \
+              --body "Автоматическая пересборка локальной базы АГР: $SUMMARY."
           fi
+          } 2>&1 | tee deliver.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            MSG=$(tail -c 900 deliver.log | tr '\n' '~')
+            echo "::error title=deliver($CODE)::$MSG"
+          fi
+          exit $CODE
 
       - name: Проверить целостность реестра
         run: node tools/check-agr-registry.js

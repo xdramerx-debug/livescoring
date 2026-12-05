@@ -100,7 +100,7 @@ function transports(url) {
     ];
 }
 
-async function tryTransport(t, url) {
+async function tryTransport(t) {
     const res = await fetch(t.url, {
         headers: { 'User-Agent': UA, Accept: 'text/html,text/plain', 'Accept-Language': 'ru' },
         signal: AbortSignal.timeout(30000)
@@ -119,7 +119,7 @@ async function fetchPage(url) {
         const t = list[(activeTransport + i) % list.length];
         for (let attempt = 0; attempt < RETRIES; attempt++) {
             try {
-                const text = await tryTransport(t, url);
+                const text = await tryTransport(t);
                 activeTransport = list.indexOf(t);
                 consecutiveFails = 0;
                 return text;

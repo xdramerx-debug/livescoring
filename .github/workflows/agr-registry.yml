@@ -46,28 +46,10 @@ jobs:
           node-version: '22'
 
       - name: Собрать полный реестр АГР
-        run: node tools/build-agr-registry.js 2>&1 | tee agr-build.log
-
-      # Лог сборки прикладываем артефактом: если упало, видно, какой транспорт
-      # не отдал таблицу и с какой ошибкой (логи Actions бывают недоступны API).
-      - name: Приложить лог сборки
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: agr-build-log
-          path: agr-build.log
-          if-no-files-found: ignore
+        run: node tools/build-agr-registry.js
 
       - name: Проверить, что реестр не усох
-        run: |
-          node -e "
-            const fs=require('fs');
-            const src=fs.readFileSync('js/agr-registry.js','utf8');
-            const m=src.match(/var DATA = (\"(?:[^\"\\\\]|\\\\.)*\")/);
-            const n=m?JSON.parse(m[1]).split('\n').length:0;
-            console.log('игроков в реестре: '+n);
-            if(n<500){console.error('Слишком мало строк — откатываюсь.');process.exit(1);}
-          "
+        run: node tools/check-agr-registry.js
 
       - name: Обновить версии ассетов
         run: node tools/rev-assets.js

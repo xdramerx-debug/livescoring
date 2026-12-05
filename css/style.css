@@ -7558,7 +7558,7 @@ body.sun-mode #active-scoring-view .pace-assistant-grid span { color:#000; }
     /* fixed — не участвует в раскладке карточки; сдвигаем ниже шапки лунки
        (position:relative у .score-entry — только чтобы z-index работал). */
     position:fixed;right:0;
-    top:calc(var(--nav-h,70px) + 28%);
+    top:calc(var(--nav-h,70px) + 15%);
     z-index:70;
     display:flex;align-items:flex-start;justify-content:flex-end;
     width:min(330px,88vw);height:0;
@@ -8161,7 +8161,7 @@ body.sun-mode .pin-green__front{color:#111;background:rgba(255,255,255,.8);}
 .pin-sheet__collapse{margin-top:12px;min-height:44px;font-size:12.5px;}
 
 @media (max-width: 480px){
-    .pin-panel{width:min(310px,90vw);top:calc(var(--nav-h,64px) + 15%);}
+    .pin-panel{width:min(310px,90vw);top:calc(var(--nav-h,64px) + 8%);}
     .pin-tab{width:40px;min-height:88px;}
     .pin-sheet{padding:11px 12px 12px;}
     .pin-green{max-height:150px;}

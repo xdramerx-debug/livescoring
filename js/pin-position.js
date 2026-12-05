@@ -732,9 +732,17 @@ function pinRenderTournamentCard(activeHole, activePin) {
         var on = '';
         var side = '';
         var depth = '';
+        var isPar3 = (typeof holePar === 'function') ? holePar(h) === 3 : false;
         
         if (measure) {
-            on = measure.up ? measure.up.toFixed(0) : '';
+            // Для пар 3 показываем отклонение от центра грина со знаком + или -
+            if (isPar3 && measure.up && measure.depth) {
+                var center = measure.depth / 2;
+                var deviation = measure.up - center;
+                on = (deviation >= 0 ? '+' : '') + deviation.toFixed(0);
+            } else {
+                on = measure.up ? measure.up.toFixed(0) : '';
+            }
             // Показываем C если sideLetter пустой или C
             if (measure.side) {
                 var sideLetter = p.sideLetter || 'C';

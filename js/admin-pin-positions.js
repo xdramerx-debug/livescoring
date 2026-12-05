@@ -369,6 +369,18 @@ function pinAdminSetMeasure(field) {
     var draft = pinAdminDraftOrLoad();
     var pin = draft.holes[pinAdminActiveHole] || { zone: 'mc', note: '', measure: null, image: '' };
     pin.rawMeasure = pinAdminMeasureRawFromInputs();
+    // Сохраняем оригинальное значение UP со знаком в pin.on
+    // (например "+1", "-2", "6+") для отображения в турнирной карточке
+    if (field === 'up') {
+        var upInput = pinAdminMeasureInput('up');
+        var upValue = upInput ? upInput.value.trim() : '';
+        if (upValue && /[+-]/.test(upValue)) {
+            pin.on = upValue;
+        } else if (pin.on && /[+-]/.test(pin.on)) {
+            // Убираем знак из pin.on если его нет во введённом значении
+            delete pin.on;
+        }
+    }
     pin.measure = pinAdminMeasureFromRaw(pin.rawMeasure, pin.fromCenter);
     if (pin.measure) pin.explicit = true;
     draft.holes[pinAdminActiveHole] = pin;

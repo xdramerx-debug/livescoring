@@ -46,7 +46,16 @@ jobs:
           node-version: '22'
 
       - name: Собрать полный реестр АГР
-        run: node tools/build-agr-registry.js
+        run: node tools/build-agr-registry.js 2>&1 | tee agr-build.log
+
+      # Логи Actions бывают недоступны через API, поэтому хвост лога пишем
+      # прямо в вывод job: по нему видно, какой транспорт и с какой ошибкой
+      # отказал, не скачивая артефакты.
+      - name: Показать хвост лога
+        if: always()
+        run: |
+          echo "=== agr-build.log (последние 30 строк) ==="
+          tail -n 30 agr-build.log || true
 
       - name: Проверить, что реестр не усох
         run: node tools/check-agr-registry.js

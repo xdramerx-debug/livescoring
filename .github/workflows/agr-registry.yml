@@ -60,26 +60,33 @@ jobs:
       # записать меньше 500 строк, а доставить данные важнее формальностей.
       # Коммитим первым делом, потому что прочитать логи джобы извне не всегда
       # удаётся — а результат виден в самом коммите (сообщение с числом игроков).
-      - name: Закоммитить реестр
+      # Ветка защищена: GITHUB_TOKEN не может пушить в неё напрямую (шаг
+      # падал именно на push). Поэтому бот коммитит в свою ветку и открывает/
+      # обновляет pull request — это разрешено и ничего не теряет.
+      - name: Доставить реестр через PR
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -x
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
-          # rev-assets не должен ронять доставку данных: если он споткнулся,
-          # коммитим без него, а версии поправит следующий прогон.
-          node tools/rev-assets.js || echo "rev-assets не удался — пропускаю"
-          git add -A js/agr-registry.js sw.js agr-build.log 2>/dev/null || git add -A
+          node tools/rev-assets.js || echo "rev-assets не удался — коммичу без него"
+          git add -A js/agr-registry.js sw.js agr-build.log
           if git diff --cached --quiet; then
             echo "Реестр без изменений"
             exit 0
           fi
           SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
+          git checkout -B agr-registry-update
           git commit -m "АГР: обновление реестра — $SUMMARY (авто)"
-          # Подтягиваем возможные новые коммиты: иначе push отвергается как
-          # non-fast-forward и данные не доезжают до репозитория.
-          git pull --rebase --autostash origin "${{ github.ref_name }}" || true
-          git push origin "HEAD:${{ github.ref_name }}"
+          git push -f origin agr-registry-update
+          gh pr list --head agr-registry-update --json number --jq '.[0].number' > /tmp/pr.txt
+          PR=$(cat /tmp/pr.txt)
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" --title "АГР: обновление реестра — $SUMMARY" --body "Автоматическая пересборка локальной базы АГР: $SUMMARY. Обход: $(grep -c '^  стр.' agr-build.log) страниц."
+          else
+            gh pr create --base "${{ github.ref_name }}" --head agr-registry-update               --title "АГР: обновление реестра — $SUMMARY"               --body "Автоматическая пересборка локальной базы АГР: $SUMMARY."
+          fi
 
       - name: Проверить целостность реестра
         run: node tools/check-agr-registry.js

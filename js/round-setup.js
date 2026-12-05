@@ -660,10 +660,20 @@ function refreshSetupPlayerHandicap(idx) {
         if (isUnavailable) {
             var agrUrl = 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent(query || '');
             var promptMsg = (typeof currentLang !== 'undefined' && currentLang === 'en')
-                ? 'Open AGR search in a new tab? You can copy the handicap manually.'
-                : 'Открыть поиск в АГР в новой вкладке? Гандикап можно будет ввести вручную.';
+                ? 'Open AGR search? You can copy the handicap manually.'
+                : 'Открыть поиск в АГР? Гандикап можно будет ввести вручную.';
             if (typeof window !== 'undefined' && window.confirm(promptMsg)) {
-                try { window.open(agrUrl, '_blank', 'noopener'); } catch (e) { console.warn('[silent]', e); }
+                try {
+                    // В PWA window.open может не работать, используем location
+                    var opened = window.open(agrUrl, '_blank', 'noopener');
+                    if (!opened || opened.closed || typeof opened.closed === 'undefined') {
+                        // Fallback: открываем в текущем окне
+                        window.location.href = agrUrl;
+                    }
+                } catch (e) {
+                    // Если всё не работает, открываем в текущем окне
+                    window.location.href = agrUrl;
+                }
             }
         }
     }).then(function () {

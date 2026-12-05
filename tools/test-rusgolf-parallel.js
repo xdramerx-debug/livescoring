@@ -206,6 +206,31 @@ function fakeFetch(behaviour) {
     check(r12.matches.length === 1 && parallelMs < 2500,
         'публичный прокси отвечает параллельно с сервером, а не после него (' + parallelMs + ' мс)');
 
+    // Регрессия 1.178.2: <script> на чужой домен «загружается» и без данных
+    // (браузер молча ничего не исполняет), и раньше этот пустой ответ считался
+    // «канал ответил, игрока нет» — поиск сдавался, хотя прокси ещё работали.
+    // В консоли это выглядело как «AGR answered, no match», хотя ответа не было.
+    win.document.head.appendChild = node => {
+        setTimeout(() => node.onload && node.onload(), 5);
+        return node;
+    };
+    win.localStorage.removeItem('pestovo_rg_proxy');
+    win.fetch = url => {
+        const u = String(url);
+        if (u.startsWith('https://us-central1-')) return new Promise(() => {});
+        if (u.indexOf('r.jina.ai') !== -1) {
+            return new Promise(resolve => setTimeout(
+                () => resolve({ ok: true, status: 200, text: () => Promise.resolve(TABLE) }), 600));
+        }
+        return Promise.reject(new TypeError('Failed to fetch'));
+    };
+    win.pestovoFunctions = () => Promise.reject(new Error('functions down'));
+    const emptyScriptStart = Date.now();
+    const r13 = await client.searchByName('Иванов Иван', { mode: 'fallback', timeoutMs: 8000, budgetMs: 15000 });
+    check(r13.matches.length === 1 && Date.now() - emptyScriptStart < 3000,
+        'пустой <script>-ответ не обрывает поиск: результат приходит от прокси');
+    win.document.head.appendChild = origAppend;
+
     // Офлайн (PWA без сети) — отдельная ошибка, а не «АГР недоступен».
     const realOnLine = Object.getOwnPropertyDescriptor(win.navigator, 'onLine');
     Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });

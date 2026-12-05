@@ -555,8 +555,16 @@ function setSetupHcpStatus(idx, kind, message) {
     var icon = kind === 'loading' ? 'fa-spinner fa-spin'
         : kind === 'success' ? 'fa-circle-check'
         : kind === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info';
+    // На телефоне кнопка обновления бывает свёрнута в шапку карточки, поэтому
+    // рядом с сообщением об ошибке — свой тап «Повторить»: не нужно искать,
+    // куда нажать второй раз.
+    var retry = (kind === 'warn' || kind === 'error')
+        ? '<button type="button" class="spc-hcp-status-retry" data-act="refreshSetupPlayerHandicap" data-stop="1" data-arg="' + idx + '">' +
+            '<i class="fas fa-rotate-right" aria-hidden="true"></i>' +
+            '<span>' + (setupIsEn() ? 'Try again' : 'Повторить') + '</span></button>'
+        : '';
     var html = '<i class="fas ' + icon + '" aria-hidden="true"></i>' +
-        '<span class="spc-hcp-status-msg">' + setupEsc(message || '') + '</span>';
+        '<span class="spc-hcp-status-msg">' + setupEsc(message || '') + '</span>' + retry;
     el.className = 'spc-hcp-status is-' + kind;
     el.innerHTML = html;
 }
@@ -581,20 +589,23 @@ function setupCloseSlotAutocompletes() {
 // оставались только нестабильные публичные CORS-прокси. Подписываем анонимно
 // по требованию; если Anonymous Auth выключен — просто идём дальше на прокси.
 var setupAnonAuthPromise = null;
+/**
+ * Ждать анонимный вход перед поиском НЕ нужно: это была чистая задержка на
+ * телефоне (до 5 секунд), пока кнопка показывала «Идём поиск…». Вход стартует
+ * параллельно поиску — серверный канал прочитает токен, когда он появится, а
+ * прямой канал и прокси от сессии не зависят вовсе.
+ */
 function setupEnsureLookupAuth() {
     try {
         if (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) return Promise.resolve();
         if (typeof auth === 'undefined' || !auth || typeof auth.signInAnonymously !== 'function') return Promise.resolve();
         if (auth.currentUser && auth.currentUser.uid) return Promise.resolve();
         if (!setupAnonAuthPromise) {
-            var timer = null;
-            var timeout = new Promise(function (resolve) { timer = setTimeout(resolve, 5000); });
-            var signIn = Promise.resolve().then(function () { return auth.signInAnonymously(); });
-            setupAnonAuthPromise = Promise.race([signIn, timeout])
-                .catch(function (err) { console.warn('[setup hcp] anonymous auth unavailable', err); })
-                .then(function () { if (timer) clearTimeout(timer); });
+            setupAnonAuthPromise = Promise.resolve()
+                .then(function () { return auth.signInAnonymously(); })
+                .catch(function (err) { console.warn('[setup hcp] anonymous auth unavailable', err); });
         }
-        return setupAnonAuthPromise;
+        return Promise.resolve();
     } catch (e) {
         return Promise.resolve();
     }
@@ -872,17 +883,27 @@ function refreshSetupPlayerHandicap(idx) {
     // Режим «IP игрока»: ищем напрямую из браузера, анонимная сессия и
     // серверная функция для этого не нужны. В режимах proxy/fallback —
     // прежний путь с анонимным входом для Cloud Function.
-    var lookup = setupInitAgrMode().then(function (mode) {
-        if (mode === 'direct') {
-            // Только браузер игрока: серверная функция не нужна, анонимный
-            // вход не требуется.
-            return rusgolf.searchByName(query, { timeoutMs: 8000, budgetMs: SETUP_HCP_SEARCH_BUDGET_MS, gender: expectedGender, number: ownNumber, mode: 'direct' });
+    // Сессия для серверного канала поднимается ФОНОМ: поиск не ждёт входа.
+    setupEnsureLookupAuth();
+    // Свежая версия скрипта: в PWA страница долго живёт на старых ассетах из
+    // кэша Service Worker, и кнопка «Обновить гандикап» работала кодом версии,
+    // где канал ещё не был починен. Это безопасно: sw.js обновляется в фоне, а
+    // новая версия активируется сразу (skipWaiting + clients.claim).
+    try {
+        if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistration === 'function') {
+            navigator.serviceWorker.getRegistration()
+                .then(function (reg) { return reg && typeof reg.update === 'function' ? reg.update() : null; })
+                .catch(function () { /* офлайн — обновимся при следующем запуске */ });
         }
-        // Серверная функция rusgolfSearch требует Firebase-сессию (анонимная
-        // подходит). Без неё вызов сразу отклонялся и оставались только
-        // нестабильные публичные прокси — отсюда и «недоступен».
-        return setupEnsureLookupAuth().then(function () {
-            return rusgolf.searchByName(query, { timeoutMs: 8000, budgetMs: SETUP_HCP_SEARCH_BUDGET_MS, gender: expectedGender, number: ownNumber, mode: mode });
+    } catch (e) { console.warn('[silent]', e); }
+
+    var lookup = setupInitAgrMode().then(function (mode) {
+        return rusgolf.searchByName(query, {
+            timeoutMs: 8000,
+            budgetMs: SETUP_HCP_SEARCH_BUDGET_MS,
+            gender: expectedGender,
+            number: ownNumber,
+            mode: mode === 'direct' ? 'direct' : mode
         });
     });
 
@@ -971,11 +992,32 @@ function saveSetupFormState() {
 // разметка): вместо окна — короткое сообщение в карточке игрока, без ссылки.
 function openSetupAgrFallback(idx, query, reason) {
     var isEn = setupIsEn();
-    var msg = reason
-        ? (isEn ? 'AGR is unavailable right now. Enter the handicap manually or try again.'
-            : 'АГР сейчас недоступен. Введите гандикап вручную или попробуйте ещё раз.')
-        : (isEn ? 'Handicap not found automatically. Enter it manually or try again.'
-            : 'Гандикап не удалось найти автоматически. Введите его вручную или попробуйте ещё раз.');
+    // Сообщение зависит от причины, а не «недоступен» на всё подряд: на
+    // телефоне в PWA игроку нужно понять, что именно произошло и что делать.
+    var debug = (reason && reason.debug) || [];
+    var kinds = {};
+    debug.forEach(function (item) { if (item && item.kind) kinds[item.kind] = (kinds[item.kind] || 0) + 1; });
+    var kind = reason && reason.__rgKind;
+    var msg;
+    if (!reason) {
+        msg = isEn ? 'Handicap not found automatically. Enter it manually or try again.'
+            : 'Гандикап не удалось найти автоматически. Введите его вручную или попробуйте ещё раз.';
+    } else if (kind === 'offline' || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        msg = isEn
+            ? 'No internet connection. Enter the handicap manually — the lookup will work once you are back online.'
+            : 'Нет подключения к интернету. Введите гандикап вручную — поиск заработает, когда связь вернётся.';
+    } else if (kinds.auth || kind === 'auth') {
+        msg = isEn
+            ? 'Lookup needs a Firebase session, which is blocked in this browser. Turn off private mode or enable cookies and try again.'
+            : 'Для поиска нужна сессия Firebase, а браузер её блокирует. Отключите приватный режим или разрешите cookies и попробуйте снова.';
+    } else if (kind === 'timeout' && kinds.network) {
+        msg = isEn
+            ? 'The AGR site did not answer from this network. Enter the handicap manually or try again later.'
+            : 'Сайт АГР не ответил из этой сети. Введите гандикап вручную или попробуйте ещё раз позже.';
+    } else {
+        msg = isEn ? 'AGR is unavailable right now. Enter the handicap manually or try again.'
+            : 'АГР сейчас недоступен. Введите гандикап вручную или попробуйте ещё раз.';
+    }
     console.warn('[setup hcp] AGR lookup failed silently', reason || '');
     setSetupHcpStatus(idx, 'warn', msg /* без query: ссылки на АГР больше нет */);
     // Тост — на случай, если карточки статуса на странице нет (старая разметка

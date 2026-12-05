@@ -294,35 +294,83 @@
         var debug = [];
         var usedTransport = '';
         var found = [];
+        // Офлайн (в PWA это обычный случай — приложение открывается без сети)
+        // отличается от «АГР не отвечает»: игроку нужно другое сообщение.
+        if (typeof root.navigator !== 'undefined' && root.navigator && root.navigator.onLine === false) {
+            var offlineError = rgError('offline', root.currentLang === 'en' ? 'offline' : 'нет сети');
+            offlineError.debug = debug;
+            throw offlineError;
+        }
+        // Сколько каналов реально ответили (даже пустой таблицей). Нужно, чтобы
+        // отличать «ответили, но игрока нет» от «не ответил никто»: во втором
+        // случае перебирать другие написания ФИО бессмысленно и дорого.
+        var answeredCount = 0;
 
         // Транспорт из публичного API: страницы и тесты могут подменить
         // PestovoRusgolf.fetchViaProxy, поиск по ФИО продолжит работать.
         var baseTransport = (root.PestovoRusgolf && root.PestovoRusgolf.fetchViaProxy) || fetchViaProxy;
+        // Страница/тесты могут подменить fetchViaProxy своим транспортом —
+        // тогда он идёт отдельным каналом, а не подменяет всю схему.
+        var overriddenProxy = typeof baseTransport === 'function' && baseTransport !== fetchViaProxy;
 
-        // Полный список транспортов, от самого надёжного к запасным.
+        // Полный список транспортов. Каждый — независимый канал: запускаются
+        // одновременно, выигрывает первый, у которого есть совпадение по ФИО.
         var ALL = {
-            server: function (variant) {
-                return fetchViaServer(variant).then(function (r) { usedTransport = 'server'; return r; });
+            server: function (variant, tIdx, tOpts) {
+                return fetchViaServer(variant, tOpts).then(function (r) { usedTransport = usedTransport || 'server'; return r; });
             },
-            custom: function (variant, tOpts) {
-                return fetchViaCustomProxy(variant, tOpts).then(function (r) { usedTransport = 'custom-proxy'; return r; });
+            custom: function (variant, tIdx, tOpts) {
+                return fetchViaCustomProxy(variant, tOpts).then(function (r) { usedTransport = usedTransport || 'custom-proxy'; return r; });
             },
-            direct: function (variant, tOpts) {
+            direct: function (variant, tIdx, tOpts) {
                 return fetchDirect(variant, tOpts).then(function (r) {
-                    usedTransport = (r && r.proxy === 'server') ? 'server' : 'direct';
+                    usedTransport = usedTransport || ((r && r.proxy === 'server') ? 'server' : 'direct');
                     return r;
                 });
             },
+            // Публичные CORS-посредники — отдельным каналом (раньше были спрятаны
+            // внутри fetchViaProxy и до них доходило только последовательно).
+            public: function (variant, tIdx, tOpts) {
+                if (typeof root.fetch !== 'function') return Promise.reject(new Error('fetch unavailable'));
+                return fetchViaPublicProxies(variant, tIdx, tOpts).then(function (r) { usedTransport = usedTransport || 'proxy'; return r; });
+            },
+            // JSONP-канал: грузится тегом <script>, поэтому не зависит ни от CORS,
+            // ни от того, загрузился ли SDK функций (частая причина отказа в PWA).
+            jsonp: function (variant, tIdx, tOpts) {
+                if (!root.document || typeof root.document.createElement !== 'function') {
+                    return Promise.reject(new Error('no document'));
+                }
+                return fetchViaJsonp(SEARCH_BASE + encodeURIComponent(variant), tOpts && tOpts.timeoutMs)
+                    .then(function (r) { usedTransport = usedTransport || 'jsonp'; return r; });
+            },
+            // Резервный «старый» путь целиком (своя логика внутри fetchViaProxy) —
+            // подключается только если всё остальное промолчало.
             proxy: function (variant, tIdx, tOpts) {
-                return baseTransport(variant, tIdx, tOpts).then(function (r) { usedTransport = 'proxy'; return r; });
+                return baseTransport(variant, tIdx, tOpts).then(function (r) { usedTransport = usedTransport || 'proxy'; return r; });
             }
         };
 
-        // Какие транспорты и в каком порядке использовать для режима.
-        function plan() {
+        // Две волны вместо одной очереди:
+        //   волна 1 — «наши» каналы (серверная функция, прямой запрос из
+        //             браузера, свой прокси админа);
+        //   волна 2 — публичные посредники и JSONP, если волна 1 не нашла
+        //             игрока. Внутри волны всё идёт параллельно.
+        // Так мобильная сеть не тратит весь бюджет на один зависший канал,
+        // но и лишние запросы к чужим сервисам не уходят, когда сервер ответил.
+        function planOne() {
             if (wanted === 'direct') return ['direct'];
-            if (wanted === 'proxy') return ['server', 'custom', 'proxy'];
-            return ['server', 'custom', 'direct', 'proxy'];
+            // Страница или тесты подменили fetchViaProxy своим транспортом —
+            // у него своя логика (админка, мок), и он единственный канал:
+            // ждать параллельно «мёртвые» каналы бессмысленно.
+            if (overriddenProxy) return ['proxy'];
+            // В режиме 'proxy' браузер игрока намеренно не участвует: так этот
+            // режим и задумывался (админка, сеть клуба без прямого доступа).
+            return (wanted === 'proxy') ? ['server', 'custom'] : ['server', 'direct', 'custom'];
+        }
+        function planTwo() {
+            if (wanted === 'direct' || overriddenProxy) return [];
+            if (wanted === 'proxy') return ['public', 'jsonp', 'proxy'];
+            return ['public', 'jsonp'];
         }
 
         function matchesOf(rows) {
@@ -339,83 +387,90 @@
         }
 
         /**
-         * Один проход по всем транспортам для одного написания ФИО.
-         * Первые два транспорта (сервер и браузер игрока) стартуют
-         * параллельно — выигрывает тот, кто ответил первым; остальные
-         * подключаются по очереди, если оба не справились.
+         * Один проход по каналам для одного написания ФИО.
+         *
+         * Раньше здесь были «параллельные» сервер+браузер и строгая очередь для
+         * остальных. На телефоне это и ломалось: серверной функции может не быть,
+         * прямой fetch упирается в CORS, script-тег висит до собственного
+         * таймаута — и очередь до прокси просто не доходила за отведённое время.
+         * Теперь каналы внутри волны стартуют одновременно, каждый со своим
+         * коротким таймаутом, а результат берётся от первого, где нашлось
+         * совпадение по ФИО.
          */
-        function quest(variant) {
-            var names = plan();
-            var tOpts = { timeoutMs: Math.min(12000, budgetMs) };
-            var parallel = names.filter(function (n) { return n === 'server' || n === 'direct'; });
-            var sequential = names.filter(function (n) { return parallel.indexOf(n) === -1; });
-
-            if (!parallel.length) return sequentialQuest(sequential, 0);
-            var settled = false;
+        function raceOn(names, variant, tOpts) {
             return new Promise(function (resolve) {
+                if (!names.length) { resolve(null); return; }
                 var done = false;
-                var failures = 0;
-                parallel.forEach(function (name) {
+                var pending = names.length;
+                // Отдельный предохранитель волны: если один канал завис (на
+                // телефоне это обычное дело — <script> на чужой домен может
+                // висеть минутами), волна не должна держать всю кнопку до
+                // общего бюджета. По этому таймеру переходим к следующей.
+                var waveTimer = setTimeout(function () {
+                    if (done) return;
+                    done = true;
+                    resolve(null);
+                }, (tOpts && tOpts.timeoutMs > 0 ? tOpts.timeoutMs : 8000) + 1200);
+                var finish = function (value) {
+                    clearTimeout(waveTimer);
+                    resolve(value);
+                };
+                names.forEach(function (name) {
                     Promise.resolve()
-                        .then(function () { return ALL[name](variant, name === 'server' ? 0 : 0, tOpts); })
+                        .then(function () { return ALL[name](variant, 0, tOpts); })
                         .then(function (result) {
                             if (done) return;
                             var m = matchesOf(result && result.rows);
-                            if (!m.length) {
-                                // Ответ получен, но совпадений нет: не считаем
-                                // это сбоем, ждём второй транспорт — возможно,
-                                // у него полнее база/другое написание.
-                                failures++;
-                                if (failures >= parallel.length) { done = true; settled = true; resolve(null); }
+                            answeredCount++;
+                            pending--;
+                            if (m.length) {
+                                done = true;
+                                found = found.concat(m);
+                                finish(result);
                                 return;
                             }
-                            done = true;
-                            settled = true;
-                            found = found.concat(m);
-                            resolve(result);
+                            if (pending === 0) { done = true; finish(null); }
                         })
                         .catch(function (error) {
                             recordFailure(variant, name, error);
-                            failures++;
-                            if (!done && failures >= parallel.length) {
-                                done = true;
-                                settled = true;
-                                resolve(null);
-                            }
+                            pending--;
+                            if (!done && pending === 0) { done = true; finish(null); }
                         });
                 });
-            }).then(function (result) {
-                if (result) return result;
-                return sequentialQuest(sequential, 0);
             });
-
-            function sequentialQuest(list, index) {
-                if (index >= list.length) return null;
-                var name = list[index];
-                return Promise.resolve()
-                    .then(function () { return ALL[name](variant, 1, tOpts); })
-                    .then(function (result) {
-                        var m = matchesOf(result && result.rows);
-                        if (m.length) { found = found.concat(m); return result; }
-                        return sequentialQuest(list, index + 1);
-                    }, function (error) {
-                        recordFailure(variant, name, error);
-                        return sequentialQuest(list, index + 1);
-                    });
-            }
         }
 
-        // Перебор написаний ФИО: останавливаемся на первом, где нашлись
-        // совпадения; общий бюджет времени ограничивает весь поиск.
+        function quest(variant) {
+            var tOpts = { timeoutMs: Math.min(8000, budgetMs) };
+            var answeredBefore = answeredCount;
+            return raceOn(planOne(), variant, tOpts).then(function (result) {
+                if (result || found.length) return result;
+                return raceOn(planTwo(), variant, tOpts).then(function (second) {
+                    if (second) return second;
+                    // false = «каналы ответили, игрока нет», null = «никто не
+                    // ответил». Это разные вещи для перебора написаний ФИО.
+                    // «Нет игрока» отдаём и при пустых ответах: свой прокси или
+                    // сервер могли ответить пустой таблицей по одному написанию
+                    // и найти игрока по другому (Фамилия Имя ↔ Имя Фамилия).
+                    // Не перебираем дальше только когда не ответил НИКТО.
+                    return answeredCount > answeredBefore ? false : null;
+                });
+            });
+        }
+
+        // Перебор написаний ФИО. Останавливаемся, когда нашлись совпадения.
+        // Если же ни один канал НЕ ответил (null), следующее написание
+        // бессмысленно: оно упрётся в те же мёртвые каналы и просто съест
+        // бюджет — на этом и висел телефон. Поэтому в таком случае сразу
+        // выходим и отдаём ошибку наверх.
         function runVariants(index) {
             if (index >= variants.length) return Promise.resolve(false);
             return Promise.resolve()
                 .then(function () { return quest(variants[index]); })
                 .then(function (result) {
                     if (found.length) return true;
-                    // null = ни один транспорт не ответил; false-результат
-                    // (пустые rows) = ответ был, но игрока нет — пробуем
-                    // следующее написание, оно часто и находит.
+                    if (result === null) return false;
+                    // Ответ был, но игрока нет — пробуем другое написание.
                     return runVariants(index + 1);
                 });
         }
@@ -581,9 +636,20 @@
         return err;
     }
 
+    // В Safari (iOS, в т.ч. PWA) вызов fetch, снятого с window без привязки,
+    // падает с «Illegal invocation». На десктопном Chrome это работает, поэтому
+    // канал выглядел «живым» только там. Привязываем всегда.
+    function rootFetch() {
+        if (typeof root.fetch !== 'function') return null;
+        // Привязываем КАЖДЫЙ раз: fetch могут подменить (полифилл, тесты,
+        // Service Worker-обвязка), и закэшированная привязка указывала бы на
+        // старую функцию.
+        try { return root.fetch.bind(root); } catch (e) { return root.fetch; }
+    }
+
     function fetchDirectOnce(target, timeoutMs) {
-        var fetchFn = root.fetch;
-        if (typeof fetchFn !== 'function') return Promise.reject(new Error('fetch unavailable'));
+        var fetchFn = rootFetch();
+        if (!fetchFn) return Promise.reject(new Error('fetch unavailable'));
         var controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
         var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs);
         var init = controller ? { signal: controller.signal, credentials: 'omit', mode: 'cors' } : { credentials: 'omit', mode: 'cors' };
@@ -607,11 +673,66 @@
      * запасной путь, если сайт АГР не разрешил прямой запрос из браузера.
      * -> { rows, proxy: 'server' }
      */
-    function fetchViaServer(query) {
+    // Регион функции (firebase.functions() по умолчанию us-central1).
+    var FUNCTION_ORIGIN = 'https://us-central1-livescore-b77e4.cloudfunctions.net/';
+
+    /**
+     * Вызов callable-функции обычным fetch (формат протокола callable:
+     * POST {data:{…}} → {result:{…}}). Нужен как страховка: в PWA на iOS
+     * бандл firebase-functions-compat иногда не догружается (офлайн-старт,
+     * блокировка сторонних скриптов), и тогда pestovoFunctions() отклоняется —
+     * раньше это навсегда убивало серверный канал. Заголовок Authorization
+     * берём у текущей сессии Firebase, как это делает сам SDK.
+     */
+    function serverViaHttp(query, timeoutMs) {
+        var fetchFn = rootFetch();
+        if (!fetchFn) return Promise.reject(rgError('unavailable', 'fetch unavailable'));
+        var tokenPromise = Promise.resolve();
+        try {
+            var user = root.auth && root.auth.currentUser;
+            if (user && typeof user.getIdToken === 'function') tokenPromise = user.getIdToken();
+        } catch (e) { tokenPromise = Promise.resolve(); }
+        var controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+        var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs || 12000);
+        return tokenPromise
+            .catch(function () { return null; })
+            .then(function (token) {
+                var headers = { 'Content-Type': 'application/json' };
+                if (token) headers.Authorization = 'Bearer ' + token;
+                return fetchFn(FUNCTION_ORIGIN + 'rusgolfSearch', {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({ data: { query: query } }),
+                    signal: controller ? controller.signal : undefined
+                });
+            })
+            .then(function (response) {
+                return response.json().catch(function () { return null; }).then(function (json) {
+                    if (response.status === 404) throw rgError('unavailable', 'rusgolfSearch is not deployed');
+                    if (!response.ok) {
+                        var message = String((json && json.error && json.error.message) || ('HTTP ' + response.status));
+                        if (response.status === 401 || response.status === 403) throw rgError('auth', message);
+                        throw new Error(message);
+                    }
+                    return json;
+                });
+            })
+            .then(function (json) {
+                var html = json && json.result && json.result.html;
+                var parsed = parseResults(html);
+                if (!parsed.valid) throw rgError('empty', 'unparseable server response');
+                return { rows: parsed.rows, proxy: 'server' };
+            })
+            .finally(function () { clearTimeout(timer); });
+    }
+
+    function fetchViaServer(query, opts) {
         var fnFactory = typeof root.pestovoFunctions === 'function' ? root.pestovoFunctions : null;
         var q = String(query || '').trim();
         if (!q) return Promise.reject(rgError('empty', 'empty query'));
-        if (!fnFactory) return Promise.reject(rgError('unavailable', 'functions unavailable'));
+        var timeoutMs = (opts && opts.timeoutMs > 0) ? opts.timeoutMs : 12000;
+        // Если SDK функций недоступен — не сдаёмся, а идём в функцию напрямую.
+        if (!fnFactory) return serverViaHttp(q, timeoutMs);
         return Promise.resolve()
             .then(function () { return fnFactory(); })
             .then(function (fns) { return fns.httpsCallable('rusgolfSearch')({ query: q }); })
@@ -624,8 +745,14 @@
                 // вероятный случай (workflow деплоил только hosting).
                 var code = String((error && error.code) || '');
                 var message = String((error && error.message) || '');
-                if (/not-found|NOT_FOUND|internal/i.test(code + ' ' + message)) {
+                if (/not-found|NOT_FOUND/i.test(code + ' ' + message)) {
                     throw rgError('unavailable', 'rusgolfSearch is not deployed');
+                }
+                // SDK не загрузился/не инициализировался — пробуем тот же вызов
+                // напрямую по HTTP, прежде чем считать канал мёртвым.
+                if (/функци.*не загрузился|not available|unavailable|failed-precondition|network-request-failed/i.test(code + ' ' + message)
+                    || /firebase\.functions/i.test(message)) {
+                    return serverViaHttp(q, timeoutMs);
                 }
                 throw error;
             });
@@ -639,8 +766,8 @@
         try { custom = (root.localStorage.getItem('pestovo_rg_proxy') || '').trim(); } catch (e) { /* storage optional */ }
         if (!custom || custom.indexOf('{url}') === -1) return Promise.reject(new Error('no custom proxy'));
         var target = SEARCH_BASE + encodeURIComponent(String(query || '').trim());
-        var fetchFn = root.fetch;
-        if (typeof fetchFn !== 'function') return Promise.reject(new Error('fetch unavailable'));
+        var fetchFn = rootFetch();
+        if (!fetchFn) return Promise.reject(new Error('fetch unavailable'));
         var controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
         var timeoutMs = (opts && opts.timeoutMs > 0) ? opts.timeoutMs : 15000;
         var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs);
@@ -690,7 +817,7 @@
         return fetchDirectOnce(target, directTimeout(opts)).then(remember, function () {
             // Первый путь не прошёл (CORS/сеть) — пробуем script-тег: браузер
             // игрока сам обращается к АГР, просто без чтения HTML-ответа.
-            return fetchDirectViaScript(target).then(function (result) {
+            return fetchDirectViaScript(target, Math.min(4000, directTimeout(opts))).then(function (result) {
                 if (result && result.rows && result.rows.length) return remember(result);
                 // Ответа-таблицы нет: страница АГР отработала, но её HTML
                 // браузеру не прочитать (CORS). Это НЕ сбой соединения:
@@ -711,14 +838,18 @@
      * уже был сделан с IP игрока), сообщаем наверх пустым результатом,
      * чтобы вызывающий код не показывал игроку никаких «зайдите на сайт».
      */
-    function fetchDirectViaScript(target) {
+    function fetchDirectViaScript(target, timeoutMs) {
         return new Promise(function (resolve, reject) {
             if (!root.document || typeof root.document.createElement !== 'function') {
                 reject(new Error('no document')); return;
             }
             var done = false;
             var script = root.document.createElement('script');
-            var timer = setTimeout(function () { finish(new Error('direct script timeout')); }, 12000);
+            // Мобильная сеть медленная: раньше тег висел 12 секунд и один этот
+            // канал съедал весь бюджет поиска, так что очередь до прокси не
+            // доходила. Ограничиваем его тем же коротким таймаутом, что и fetch.
+            var timer = setTimeout(function () { finish(new Error('direct script timeout')); },
+                (timeoutMs > 0) ? timeoutMs : 12000);
             function finish(err, value) {
                 if (done) return;
                 done = true;
@@ -791,8 +922,8 @@
         var perProxyMs = opts.timeoutMs > 0 ? opts.timeoutMs : 25000;
         var target = SEARCH_BASE + encodeURIComponent(String(query || '').trim());
         var proxies = buildProxyList();
-        var fetchFn = root.fetch;
-        if (typeof fetchFn !== 'function') return Promise.reject(new Error('Fetch is unavailable'));
+        var fetchFn = rootFetch();
+        if (!fetchFn) return Promise.reject(new Error('Fetch is unavailable'));
         if (!proxies.length) return Promise.reject(new Error('No Rusgolf proxies configured'));
         return new Promise(function (resolve, reject) {
             var done = false;
@@ -853,6 +984,7 @@
         searchByName: searchByName,
         buildProxyList: buildProxyList,
         fetchViaServer: fetchViaServer,
+        serverViaHttp: serverViaHttp,
         fetchViaCustomProxy: fetchViaCustomProxy,
         fetchDirect: fetchDirect,
         fetchViaProxy: fetchViaProxy

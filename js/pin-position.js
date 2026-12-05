@@ -372,6 +372,14 @@ function normalizePinPositions(value) {
         if (image) entry.image = image;
         if (point) entry.point = point;
         if (sideLetter) entry.sideLetter = sideLetter;
+        // Сохраняем оригинальное ON значение со знаком (например "+1", "-2")
+        if (raw && typeof raw === 'object' && raw.on !== undefined && raw.on !== null && raw.on !== '') {
+            entry.on = String(raw.on);
+        }
+        // Также сохраняем rawMeasure.on для совместимости
+        if (raw && typeof raw === 'object' && raw.rawMeasure && raw.rawMeasure.on) {
+            if (!entry.on) entry.on = String(raw.rawMeasure.on);
+        }
         out.holes[h] = entry;
     });
     return out;

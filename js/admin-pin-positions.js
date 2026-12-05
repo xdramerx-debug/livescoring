@@ -838,6 +838,11 @@ function pinAdminPayload() {
             if (pin.fromCenter) measure.fromCenter = true;
             entry.measure = measure;
         }
+        // Сохраняем оригинальное ON значение со знаком (например "+1", "-2")
+        // для правильного отображения в турнирной карточке
+        if (pin.on !== undefined && pin.on !== null && pin.on !== '') {
+            entry.on = String(pin.on);
+        }
         if (pin.image) entry.image = pin.image;
         if (pin.point) entry.point = { x: pin.point.x, y: pin.point.y };
         if (pin.sideLetter) entry.sideLetter = pin.sideLetter;

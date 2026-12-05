@@ -140,6 +140,59 @@ function fakeFetch(behaviour) {
     check(client.getMode() === 'fallback' && client.hasStoredMode() === true,
         'выбор режима запоминается как явная настройка');
 
+    // ── 10. Мобильные/PWA каналы ───────────────────────────────────────────
+    // Серверная функция отдаёт норм. результат без firebase-functions SDK:
+    // в PWA на iOS бандл функций иногда не догружается, и раньше серверный
+    // канал от этого просто умирал.
+    win.pestovoFunctions = undefined;
+    client.setMode('proxy');
+    const httpSeen = [];
+    win.fetch = (url, opts) => {
+        httpSeen.push({ url: String(url), opts: opts || {} });
+        return Promise.resolve({
+            ok: true, status: 200,
+            json: () => Promise.resolve({ result: { html: TABLE } })
+        });
+    };
+    const r10 = await client.fetchViaServer('Иванов Иван', { timeoutMs: 500 });
+    check(r10.rows.length === 1 && r10.proxy === 'server',
+        'без firebase-functions SDK функция вызывается напрямую по HTTP (страховка для PWA)');
+    check(httpSeen.some(x => x.url === 'https://us-central1-livescore-b77e4.cloudfunctions.net/rusgolfSearch' && x.opts.method === 'POST'),
+        'прямой вызов идёт POST-ом на адрес функции с телом {data:{…}}');
+    check(httpSeen.every(x => !/\/\/(localhost|127\.0\.0\.1)/.test(x.url)),
+        'прямой вызов не использует localhost (PWA в браузере работает только по сети)');
+
+    // 404 от функции — «не задеплоена», а не «нет сети».
+    win.fetch = () => Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve(null) });
+    let notDeployed = null;
+    try { await client.fetchViaServer('Иванов Иван', { timeoutMs: 500 }); } catch (e) { notDeployed = e; }
+    check(!!notDeployed && notDeployed.__rgKind === 'unavailable', 'HTTP 404 от функции распознаётся как «функция не задеплоена»');
+
+    // Один зависший канал не съедает бюджет: волна закрывается по таймауту,
+    // и следующий канал всё равно приносит ответ. Именно это ломалось на
+    // телефоне — <script> висел 12 секунд, и очередь до прокси не доходила.
+    win.localStorage.removeItem('pestovo_rg_proxy');
+    const hungStarted = Date.now();
+    win.fetch = url => {
+        const u = String(url);
+        if (u.startsWith('https://us-central1-')) return new Promise(() => {}); // сервер «висит»
+        if (u.indexOf('allorigins') !== -1) return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(TABLE) });
+        return Promise.reject(new Error('blocked'));
+    };
+    win.pestovoFunctions = () => Promise.reject(new Error('functions SDK не загрузился'));
+    const r11 = await client.searchByName('Иванов Иван', { mode: 'fallback', timeoutMs: 400, budgetMs: 9000 });
+    check(r11.matches.length === 1 && Date.now() - hungStarted < 8000,
+        'зависший серверный канал не блокирует поиск: ответ приходит другим каналом');
+
+    // Офлайн (PWA без сети) — отдельная ошибка, а не «АГР недоступен».
+    const realOnLine = Object.getOwnPropertyDescriptor(win.navigator, 'onLine');
+    Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
+    let offline = null;
+    try { await client.searchByName('Иванов Иван', { mode: 'fallback', budgetMs: 500 }); } catch (e) { offline = e; }
+    check(!!offline && offline.__rgKind === 'offline', 'без сети поиск сразу сообщает об офлайне');
+    if (realOnLine) Object.defineProperty(win.navigator, 'onLine', realOnLine);
+    else delete win.navigator.onLine;
+
     if (failures) { console.error('FAILED ' + failures); process.exit(1); }
     console.log('Passed all checks');
     process.exit(0);

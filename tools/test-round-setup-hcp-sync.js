@@ -265,6 +265,36 @@ function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     win.PestovoRusgolf.setMode('proxy');
     check(win.PestovoRusgolf.getMode() === 'proxy', 'режим подключения к АГР переключается настройкой');
 
+    // ── Мобильный сценарий: сообщение + свой тап «Повторить» в карточке ──
+    win.PestovoRusgolf.setMode('proxy');
+    const realSearchByName = win.PestovoRusgolf.searchByName;
+    win.PestovoRusgolf.searchByName = () => Promise.reject(new Error('network blocked'));
+    win.document.getElementById('pl-name-2').value = 'Пётр';
+    win.document.getElementById('pl-last-2').value = 'Петров';
+    win.eval('refreshSetupPlayerHandicap(2)');
+    // Общий бюджет поиска в тесте сокращён, но волна каналов доходит до
+    // конца только после своих таймаутов — ждём с запасом.
+    await wait(1500);
+    const statusEl = win.document.getElementById('pl-hcp-status-2');
+    const retryBtn = statusEl && statusEl.querySelector('.spc-hcp-status-retry');
+    check(!!retryBtn, 'в карточке есть свой тап «Повторить» (кнопка обновления может быть свёрнута в шапку)');
+    check(!!retryBtn && retryBtn.getAttribute('data-act') === 'refreshSetupPlayerHandicap' && retryBtn.getAttribute('data-arg') === '2',
+        '«Повторить» запускает тот же поиск для той же карточки');
+    check(!!retryBtn && retryBtn.getAttribute('data-stop') === '1',
+        '«Повторить» не переключает карточку (data-stop)');
+    win.PestovoRusgolf.searchByName = realSearchByName;
+    // Офлайн (PWA без сети) — отдельное сообщение, а не «АГР недоступен».
+    const realOnLine = Object.getOwnPropertyDescriptor(win.navigator, 'onLine');
+    Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });
+    win.document.getElementById('pl-hcp-2').value = '';
+    win.eval('refreshSetupPlayerHandicap(2)');
+    await wait(40);
+    const offlineStatus = win.document.getElementById('pl-hcp-status-2');
+    check(!!offlineStatus && /интернет/i.test(offlineStatus.textContent),
+        'без сети игрок видит «нет интернета», а не «АГР недоступен»');
+    if (realOnLine) Object.defineProperty(win.navigator, 'onLine', realOnLine);
+    else delete win.navigator.onLine;
+
     // Переходов на сайт АГР больше нет: ни функции открытия вкладки, ни окна.
     check(typeof win.openAgrInNewTab === 'undefined', 'перехода на сайт АГР из формы раунда больше нет');
     check(typeof win.setupAgrSameTab === 'undefined' && typeof win.copySetupAgrLink === 'undefined',

@@ -122,6 +122,24 @@
         }
         #player-slots .spc-hcp-status.hidden { display: none; }
         #player-slots .spc-hcp-status > i { flex: 0 0 auto; color: var(--gold); }
+
+        /* Тап «Повторить» рядом с сообщением об ошибке: кнопка обновления
+           может быть свёрнута в шапку карточки, а игроку нужно нажать ещё раз
+           не уходя из карточки. 40px — минимум для пальца в перчатке. */
+        #player-slots .spc-hcp-status .spc-hcp-status-retry {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            min-height: 40px; padding: 0 14px; margin-left: auto;
+            color: var(--gold); background: rgba(201, 168, 76, 0.12);
+            border: 1px solid rgba(201, 168, 76, 0.45); border-radius: 9px;
+            font: inherit; font-weight: 700; font-size: 12.5px; cursor: pointer;
+            touch-action: manipulation;
+        }
+        #player-slots .spc-hcp-status .spc-hcp-status-retry:hover { background: var(--gold); color: #13251a; }
+        #player-slots .spc-hcp-status .spc-hcp-status-retry:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+        @media (max-width: 520px) {
+            #player-slots .spc-hcp-status .spc-hcp-status-msg { flex-basis: 100%; }
+            #player-slots .spc-hcp-status .spc-hcp-status-retry { width: 100%; margin-left: 0; }
+        }
         #player-slots .spc-hcp-status .spc-hcp-status-msg { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
         #player-slots .spc-hcp-status.is-success { border-color: rgba(46, 204, 113, 0.4); background: rgba(46, 204, 113, 0.08); }
         #player-slots .spc-hcp-status.is-success > i { color: #2ecc71; }
@@ -610,7 +628,7 @@
     <div class="container">
         <div class="footer-bottom">
             <p data-i18n="footer_club">&copy; 2024 Пестово</p>
-            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.177.1</span></p>
+            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.178.0</span></p>
         </div>
     </div>
 </footer>
@@ -623,7 +641,7 @@
     <script defer src="js/vendor/qrcode-generator-1.4.4.js?v=4c79be16"></script>
 <script defer src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
 <script defer src="js/qr-code.js?v=2a26e819"></script>
-<script defer src="js/rusgolf-client.js?v=b4710c52"></script>
+<script defer src="js/rusgolf-client.js?v=51f5e419"></script>
 <script defer src="js/name-variants.js?v=2b58f796"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=61b14756"></script>
@@ -636,7 +654,7 @@
 <script defer src="js/score-display.js?v=8c8f213a"></script>
 <script defer src="js/live.js?v=b69d9a37"></script>
 <script defer src="js/solo.js?v=8ebc1f83"></script>
-<script defer src="js/round-setup.js?v=0dfdf4e6"></script>
+<script defer src="js/round-setup.js?v=a9dd56a3"></script>
 <script defer src="js/score-write.js?v=568de45f"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script defer src="js/product-ux.js?v=7e3a34bc"></script>

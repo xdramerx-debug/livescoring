@@ -273,6 +273,11 @@ const hosting = read('firebase.json');
 const csp = (hosting.match(/default-src[^"]+/) || [''])[0];
 ok(/script-src[^;]*https:\/\/api\.vk\.com/.test(csp),
     'CSP script-src содержит https://api.vk.com (без него JSONP блокируется в проде)');
+// Поиск гандикапа в АГР: последний резервный канал — JSONP через allorigins.
+// Без этого хоста в script-src канал молча блокируется CSP именно в проде
+// (в локальной разработке заголовков нет, поэтому баг и не воспроизводился).
+ok(/script-src[^;]*https:\/\/api\.allorigins\.win/.test(csp),
+    'CSP script-src содержит https://api.allorigins.win (иначе JSONP-канал АГР блокируется)');
 ok(/connect-src[^;]*https:/.test(csp),
     'CSP connect-src разрешает https: (fetch к api.telegram.org)');
 // 'unsafe-inline' в style-src легален и был там до доставки — проверяем

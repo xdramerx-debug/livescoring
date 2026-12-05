@@ -21,6 +21,13 @@ const admin = require('firebase-admin');
 const { getDatabase } = require('firebase-admin/database');
 const { getAuth } = require('firebase-admin/auth');
 const webpush = require('web-push');
+// fetch в рантайме Cloud Functions может быть недоступен (в отличие от
+// локального Node 22). node-fetch — обычная зависимость, поэтому поиск в АГР
+// не зависит от рантайма: раньше из-за этого функция могла падать при вызове.
+const fetchImpl = (typeof fetch === 'function') ? fetch : require('node-fetch');
+const AbortSignalTimeout = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+    ? function (ms) { return AbortSignal.timeout(ms); }
+    : function (ms) { const c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; };
 
 admin.initializeApp();
 const db = getDatabase();
@@ -898,10 +905,10 @@ async function rusgolfFetchPage(query, attempt) {
     const url = RUSGOLF_SEARCH_BASE + encodeURIComponent(query);
     let response;
     try {
-        response = await fetch(url, {
+        response = await fetchImpl(url, {
             headers: RUSGOLF_HEADERS,
             redirect: 'follow',
-            signal: AbortSignal.timeout(attempt === 0 ? 8000 : 12000)
+            signal: AbortSignalTimeout(attempt === 0 ? 8000 : 12000)
         });
     } catch (e) {
         if (functions.logger) functions.logger.warn('rusgolfSearch: fetch failed', String(e && e.message || e));

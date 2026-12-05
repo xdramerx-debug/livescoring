@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.177.0-d5807216';
+const CACHE_NAME = 'pestovo-v1.177.1-d5807216';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin

@@ -105,6 +105,7 @@ jobs:
           npx firebase deploy --only hosting --project livescore-b77e4 --non-interactive
 
       - name: Deploy functions
+        id: deploy_functions
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TARGET: ${{ github.event.inputs.target || 'hosting,functions' }}
@@ -118,7 +119,40 @@ jobs:
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$credentials_file"
           export GOOGLE_APPLICATION_CREDENTIALS="$credentials_file"
-          npx firebase deploy --only functions --project livescore-b77e4 --non-interactive --force
+          # Вывод деплоя функций сохраняем в файл: логи этого шага из
+          # некоторых окружений не читаются, а причина сбоя должна быть видна
+          # в аннотации check-run (::error:: попадает туда целиком).
+          set -o pipefail
+          if npx firebase deploy --only functions --project livescore-b77e4 --non-interactive --force 2>&1 | tee /tmp/functions-deploy.log; then
+            echo "functions_ok=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "functions_ok=false" >> "$GITHUB_OUTPUT"
+          echo "===== ПРИЧИНА СБОЯ ДЕПЛОЯ ФУНКЦИЙ ====="
+          # Самое информативное: строки с ошибкой и подсказки CLI.
+          reason=$(grep -iE "error|denied|permission|billing|blaze|quota|not enabled|failed|api" /tmp/functions-deploy.log | grep -viE "^\s*$|warning" | tail -n 12 | tr '\n' ' ')
+          echo "::error::Deploy functions: ${reason:-см. шаг Deploy functions}"
+          # Стабильные подсказки по самым частым причинам.
+          echo "::warning::Частые причины: (1) у сервисного аккаунта нет roles/cloudfunctions.developer + roles/iam.serviceAccountUser + roles/cloudbuild.builds.editor; (2) в проекте не включён биллинг (Blaze); (3) не включены API: cloudfunctions, cloudbuild, artifactregistry, run."
+          tail -n 40 /tmp/functions-deploy.log
+          exit 1
+
+      - name: List deployed functions
+        if: always() && steps.deploy_functions.outputs.functions_ok == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          credentials_file="${RUNNER_TEMP}/firebase-service-account-3.json"
+          trap 'rm -f "$credentials_file"' EXIT
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$credentials_file"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials_file"
+          npx firebase functions:list --project livescore-b77e4 --non-interactive 2>&1 | tee /tmp/functions-list.log || true
+          if grep -q rusgolfSearch /tmp/functions-list.log; then
+            echo "::notice::rusgolfSearch задеплоена"
+          else
+            echo "::error::В списке функций нет rusgolfSearch — проверьте functions/index.js и логи деплоя."
+          fi
 
       # Cloud Functions деплоятся из functions/ (свой package-lock). Если
       # функции не задеплоены, клиент видит «АГР недоступен», потому что

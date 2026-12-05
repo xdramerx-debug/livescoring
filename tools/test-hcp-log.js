@@ -115,7 +115,11 @@ function makeWindow(extraHtml) {
     check(logged && logged.value.playerName === 'Иванов Иван Иванович', 'log stores the official RUSGOLF name of the player');
     check(logged && logged.value.oldHcp === 15 && logged.value.newHcp === 8.3, 'log stores 15 → 8.3');
     check(logged && logged.value.actorUid === 'user-1' && logged.value.source === 'rusgolf-self', 'log records the player who updated it');
-    check(win.__opts && win.__opts.timeoutMs === 8000, 'RUSGOLF lookup uses a short per-proxy timeout');
+    // В режиме proxy серверная функция идёт первым каналом с коротким таймаутом,
+    // весь поиск ограничен общим бюджетом (не «висит» минуту на телефоне).
+    check(!!win.__opts && win.__opts.timeoutMs > 0 && win.__opts.timeoutMs <= 12000,
+        'RUSGOLF lookup uses a short per-try timeout');
+    check(win.eval('SETUP_HCP_SEARCH_BUDGET_MS') === 15000, 'поиск ограничен общим бюджетом времени');
 
     // Строка другого игрока: кнопка видна (поиск по ФИО, как в админке),
     // но чужой профиль не перезаписывается — только форма раунда и журнал.

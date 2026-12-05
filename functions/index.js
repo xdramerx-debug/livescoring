@@ -856,19 +856,52 @@ exports.testOfficialCallDelivery = functions.runWith({}).https.onCall(async func
 const RUSGOLF_SEARCH_BASE = 'https://hcp.rusgolf.ru/public/player/ru/?search=';
 const RUSGOLF_MAX_QUERY = 100;
 const RUSGOLF_MAX_HTML = 2000000;
-exports.rusgolfSearch = functions.runWith({ timeoutSeconds: 20, memory: '256MB' }).https.onCall(async function (data, context) {
-    if (!(context && context.auth && context.auth.uid)) {
-        throw new functions.https.HttpsError('unauthenticated', 'Authentication required.');
+// Параметры запроса к АГР: сайт отдаёт таблицу обычному браузеру, а боту с
+// «честным» UA может ответить пустой страницей — поэтому представляемся
+// браузером. Принимаем и HTML, и markdown (на случай, если перед нами
+// окажется r.jina.ai-подобный ответ).
+const RUSGOLF_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+    'Cache-Control': 'no-cache'
+};
+
+// Кэш ответов АГР в памяти инстанса: одинаковые ФИО (одну и ту же карточку
+// часто обновляют дважды — при создании раунда и в админке) не должны
+// порождать повторные запросы к чужому сайту. 5 минут — компромисс: гандикап
+// HI меняется редко, а кнопку можно нажать повторно.
+const RUSGOLF_CACHE_TTL_MS = 5 * 60 * 1000;
+const RUSGOLF_CACHE_MAX = 200;
+const _rusgolfCache = new Map();
+function rusgolfCacheGet(key) {
+    const hit = _rusgolfCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.at > RUSGOLF_CACHE_TTL_MS) { _rusgolfCache.delete(key); return null; }
+    return hit.value;
+}
+function rusgolfCacheSet(key, value) {
+    if (_rusgolfCache.size >= RUSGOLF_CACHE_MAX) {
+        // Простейшая LRU-разгрузка: удаляем самую старую запись.
+        const oldest = _rusgolfCache.keys().next();
+        if (!oldest.done) _rusgolfCache.delete(oldest.value);
     }
-    const query = String((data && data.query) || '').trim().replace(/\s+/g, ' ');
-    if (!query || query.length > RUSGOLF_MAX_QUERY) {
-        throw new functions.https.HttpsError('invalid-argument', 'Query is empty or too long.');
-    }
+    _rusgolfCache.set(key, { at: Date.now(), value: value });
+}
+
+/**
+ * Загружает страницу поиска АГР. Возвращает HTML (или markdown) либо бросает
+ * HttpsError. Вынесено из обработчика: retry по времени ответа и повторный
+ * запрос при пустом/непонятном ответе — типичные сбои этого сайта.
+ */
+async function rusgolfFetchPage(query, attempt) {
+    const url = RUSGOLF_SEARCH_BASE + encodeURIComponent(query);
     let response;
     try {
-        response = await fetch(RUSGOLF_SEARCH_BASE + encodeURIComponent(query), {
-            headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PestovoLiveScoring/1.0)', 'Accept': 'text/html' },
-            signal: AbortSignal.timeout(12000)
+        response = await fetch(url, {
+            headers: RUSGOLF_HEADERS,
+            redirect: 'follow',
+            signal: AbortSignal.timeout(attempt === 0 ? 8000 : 12000)
         });
     } catch (e) {
         if (functions.logger) functions.logger.warn('rusgolfSearch: fetch failed', String(e && e.message || e));
@@ -878,6 +911,42 @@ exports.rusgolfSearch = functions.runWith({ timeoutSeconds: 20, memory: '256MB' 
         if (functions.logger) functions.logger.warn('rusgolfSearch: HTTP ' + response.status);
         throw new functions.https.HttpsError('unavailable', 'RUSGOLF is unavailable.');
     }
-    const html = (await response.text()).slice(0, RUSGOLF_MAX_HTML);
-    return { html: html };
+    const body = (await response.text()).slice(0, RUSGOLF_MAX_HTML);
+    // Признак полезного ответа: таблица результатов либо markdown-таблица
+    // (r.jina.ai). Пустая страница поиска без таблицы — повод повторить.
+    const useful = /<table/i.test(body) || /^\|\s*№/m.test(body) || body.indexOf('Фамилия, Имя, Отчество') !== -1;
+    if (!useful && attempt < 1) {
+        if (functions.logger) functions.logger.warn('rusgolfSearch: response without results, retrying');
+        return rusgolfFetchPage(query, attempt + 1);
+    }
+    return body;
+}
+
+exports.rusgolfSearch = functions.runWith({ timeoutSeconds: 30, memory: '256MB' }).https.onCall(async function (data, context) {
+    if (!(context && context.auth && context.auth.uid)) {
+        throw new functions.https.HttpsError('unauthenticated', 'Authentication required.');
+    }
+    const query = String((data && data.query) || '').trim().replace(/\s+/g, ' ');
+    if (!query || query.length > RUSGOLF_MAX_QUERY) {
+        throw new functions.https.HttpsError('invalid-argument', 'Query is empty or too long.');
+    }
+    const cacheKey = query.toLowerCase();
+    const cached = rusgolfCacheGet(cacheKey);
+    if (cached) return { html: cached, attempt: 0, cached: true };
+    // Один повтор на уровне обработчика: сайт АГР иногда отвечает таймаутом
+    // или пустой страницей, и второй запрос почти всегда проходит.
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const html = await rusgolfFetchPage(query, attempt);
+            // Кэшируем только содержательный ответ (с таблицей): пустую
+            // страницу «ничего не найдено» тоже кэшируем — это валидный ответ.
+            rusgolfCacheSet(cacheKey, html);
+            return { html: html, attempt: attempt, cached: false };
+        } catch (e) {
+            lastError = e;
+            if (e && e.code === 'invalid-argument') throw e;
+        }
+    }
+    throw lastError || new functions.https.HttpsError('unavailable', 'RUSGOLF is unavailable.');
 });

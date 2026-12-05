@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Тест парсинга пин-позиций</title>
+    <title>Тест парсинга OCR текста</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -26,11 +26,11 @@
             width: 100%;
             padding: 12px;
             font-family: 'Courier New', monospace;
-            font-size: 13px;
+            font-size: 12px;
             border: 1px solid #ddd;
             border-radius: 6px;
             resize: vertical;
-            min-height: 200px;
+            min-height: 300px;
             line-height: 1.5;
         }
         textarea:focus {
@@ -122,39 +122,35 @@
             font-weight: 700;
             color: #0b1a0e;
         }
+        .test-scenario {
+            margin: 20px 0;
+            padding: 15px;
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            border-radius: 4px;
+        }
+        .test-scenario h3 {
+            margin-top: 0;
+            color: #856404;
+        }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>🏌️ Тест парсинга пин-позиций</h1>
-        <p>Вставьте текст распознанный OCR или вручную для проверки парсинга.</p>
+        <h1>🔍 Тест парсинга OCR текста</h1>
 
-        <textarea id="inputText" placeholder="Вставьте текст сюда...">GOLF & YACHT CLUB
-PESTOVO
+        <div class="test-scenario">
+            <h3>Сценарий: Фотография экрана с пин-позишн</h3>
+            <p>Типичные проблемы OCR: блики, искажения, неправильное распознавание символов</p>
+        </div>
 
-13-15.08.2026
-
-HOLE  ON  SIDE  Depth  HOLE  ON  SIDE  Depth
-1     9   7L    27     10    11  9L    27
-2     9   7R    20     11    10  C     50
-3     11  9L    24     12    11  9L    34
-4     1-  8L    27     13    5-  8L    29
-5     11  12R   30     14    7   7L    29
-6     8   8R    24     15    8   8R    31
-7     17  9L    29     16    9   12L   25
-8     9+  8L    33     17    1+  C     35
-9     7   C     45     18    7   10L   24
-
-Заделывайте дивоты и питч марки
-Replace divots and pitch-marks
-Играйте в темпе!           Speed up play!
-
-Par 3's Distances are to middle of green
-На лунках Пар 3 расстояние до центра грина</textarea>
+        <textarea id="inputText" placeholder="Вставьте текст OCR сюда..."></textarea>
 
         <div>
             <button class="btn" onclick="parseText()">🔍 Распарсить</button>
-            <button class="btn btn-secondary" onclick="loadSample()">📝 Загрузить пример</button>
+            <button class="btn btn-secondary" onclick="loadScenario1()">📷 Сценарий 1: Плохое фото</button>
+            <button class="btn btn-secondary" onclick="loadScenario2()">📷 Сценарий 2: Среднее качество</button>
+            <button class="btn btn-secondary" onclick="loadScenario3()">📷 Сценарий 3: Хорошее фото</button>
             <button class="btn btn-secondary" onclick="clearAll()">🗑️ Очистить</button>
         </div>
 
@@ -174,13 +170,10 @@ Par 3's Distances are to middle of green
 
             <h3>📊 Распознанные данные:</h3>
             <div id="tableContainer"></div>
-
-            <h3>💾 JSON для отладки:</h3>
-            <pre id="jsonOutput" style="background: #f8f9fa; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 12px;"></pre>
         </div>
     </div>
 
-    <script src="js/admin-pin-import.js"></script>
+    <script src="../../js/admin-pin-import.js"></script>
     <script>
         function parseText() {
             var text = document.getElementById('inputText').value;
@@ -195,7 +188,7 @@ Par 3's Distances are to middle of green
             var parsed = pinImportParseText(text);
 
             if (!parsed || Object.keys(parsed.holes).length === 0) {
-                statusEl.innerHTML = '<div class="status error">❌ Не удалось найти данные по лункам. Проверьте формат текста.</div>';
+                statusEl.innerHTML = '<div class="status error">❌ Не удалось найти данные по лункам</div>';
                 resultsEl.style.display = 'none';
                 return;
             }
@@ -203,11 +196,9 @@ Par 3's Distances are to middle of green
             var holeCount = Object.keys(parsed.holes).length;
             statusEl.innerHTML = '<div class="status success">✅ Успешно распознано ' + holeCount + ' лунок</div>';
 
-            // Статистика
             document.getElementById('statHoles').textContent = holeCount;
             document.getElementById('statDate').textContent = parsed.date || 'не найдена';
 
-            // Таблица
             var html = '<table>';
             html += '<tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTH</th><th>Зона</th></tr>';
 
@@ -228,14 +219,32 @@ Par 3's Distances are to middle of green
 
             html += '</table>';
             document.getElementById('tableContainer').innerHTML = html;
-
-            // JSON
-            document.getElementById('jsonOutput').textContent = JSON.stringify(parsed, null, 2);
-
             resultsEl.style.display = 'block';
         }
 
-        function loadSample() {
+        function loadScenario1() {
+            // Плохое фото: много ошибок OCR
+            document.getElementById('inputText').value = `GOLF & YACHT CLUB
+PESTOVO
+
+13-15.08.2026
+
+HOLE ON SIDE Depth HOLE ON SIDE Depth
+1 9 7L 27 10 11 9L 27
+2 9 7R 20 11 10 C 50
+3 11 9L 24 12 11 9L 34
+4 1- 8L 27 13 5- 8L 29
+5 11 12R 30 14 7 7L 29
+6 8 8R 24 15 8 8R 31
+7 17 9L 29 16 9 12L 25
+8 9+ 8L 33 17 1+ C 35
+9 7 C 45 18 7 10L 24
+
+Заделывайте дивоты и питч марки`;
+        }
+
+        function loadScenario2() {
+            // Среднее качество: некоторые ошибки OCR
             document.getElementById('inputText').value = `GOLF & YACHT CLUB
 PESTOVO
 
@@ -253,11 +262,32 @@ HOLE  ON  SIDE  Depth  HOLE  ON  SIDE  Depth
 9     7   C     45     18    7   10L   24
 
 Заделывайте дивоты и питч марки
-Replace divots and pitch-marks
-Играйте в темпе!           Speed up play!
+Replace divots and pitch-marks`;
+        }
 
-Par 3's Distances are to middle of green
-На лунках Пар 3 расстояние до центра грина`;
+        function loadScenario3() {
+            // Хорошее фото: чистый текст
+            document.getElementById('inputText').value = `13-15.08.2026
+
+HOLE ON SIDE Depth
+1 9 7L 27
+2 9 7R 20
+3 11 9L 24
+4 1- 8L 27
+5 11 12R 30
+6 8 8R 24
+7 17 9L 29
+8 9+ 8L 33
+9 7 C 45
+10 11 9L 27
+11 10 C 50
+12 11 9L 34
+13 5- 8L 29
+14 7 7L 29
+15 8 8R 31
+16 9 12L 25
+17 1+ C 35
+18 7 10L 24`;
         }
 
         function clearAll() {
@@ -266,8 +296,8 @@ Par 3's Distances are to middle of green
             document.getElementById('results').style.display = 'none';
         }
 
-        // Загружаем пример при старте
-        loadSample();
+        // Загружаем первый сценарий по умолчанию
+        loadScenario1();
     </script>
 </body>
 </html>

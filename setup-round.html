@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" href="img/logo.png">
     <link rel="apple-touch-icon" href="img/icon-180.png">
     <title data-i18n="nav_round">Раунд — Пестово</title>
-    <link rel="stylesheet" href="css/style.css?v=d2770459">
+    <link rel="stylesheet" href="css/style.css?v=0665e4fd">
     <link rel="stylesheet" href="css/theme-v2.css?v=265c7b83">
     <link rel="stylesheet" href="css/product-ux.css?v=ad3d977a">
     <link rel="stylesheet" href="css/design-presets.css?v=77ff3916">
@@ -21,7 +21,7 @@
     <script src="js/ui-events.js?v=7eecb455"></script>
     <script src="js/design-system.js?v=b78132a0"></script>
     <link rel="stylesheet" href="css/fonts-local.css?v=8523462a">
-    <link rel="stylesheet" href="css/fontawesome-subset.css?v=6e75f2bc">
+    <link rel="stylesheet" href="css/fontawesome-subset.css?v=d9d24dcb">
     <style>
         /* ═══════════════════════════════════════════════════════════
            ЕДИНЫЙ БЛОК «СОЗДАНИЕ РАУНДА» (v1.69.0)
@@ -104,9 +104,73 @@
             display: flex; align-items: center; justify-content: center; gap: 8px;
             width: 100%; min-height: 44px; margin: 2px 0 12px; padding: 10px 14px;
             border-radius: 12px;
+            /* На тач-экранах — без задержки двойного тапа и без выделения текста
+               при чуть неточном нажатии: жест всегда доходит до click кнопки. */
+            touch-action: manipulation;
+            user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: rgba(201, 168, 76, 0.22);
         }
         #player-slots .setup-hcp-refresh-body.hidden { display: none; }
         #player-slots .setup-hcp-refresh-body .setup-hcp-refresh-text { display: inline; line-height: 1.3; }
+
+        /* Статус поиска АГР внутри карточки игрока (виден и в свёрнутом виде). */
+        #player-slots .spc-hcp-status {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+            margin: 0 12px 10px; padding: 9px 12px; border-radius: 10px;
+            font-size: 12.5px; line-height: 1.4; color: var(--text);
+            background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border);
+        }
+        #player-slots .spc-hcp-status.hidden { display: none; }
+        #player-slots .spc-hcp-status > i { flex: 0 0 auto; color: var(--gold); }
+        #player-slots .spc-hcp-status .spc-hcp-status-msg { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+        #player-slots .spc-hcp-status.is-success { border-color: rgba(46, 204, 113, 0.4); background: rgba(46, 204, 113, 0.08); }
+        #player-slots .spc-hcp-status.is-success > i { color: #2ecc71; }
+        #player-slots .spc-hcp-status.is-warn { border-color: rgba(243, 178, 60, 0.45); background: rgba(243, 178, 60, 0.08); }
+        #player-slots .spc-hcp-status.is-warn > i { color: #f3b23c; }
+        #player-slots .spc-hcp-status.is-error { border-color: rgba(224, 90, 74, 0.45); background: rgba(224, 90, 74, 0.09); }
+        #player-slots .spc-hcp-status.is-error > i { color: var(--red); }
+        #player-slots .spc-hcp-agr-link {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            min-height: 40px; padding: 6px 12px; border-radius: 9px;
+            border: 1px solid rgba(201, 168, 76, 0.5); background: rgba(201, 168, 76, 0.12);
+            color: var(--gold); font-weight: 700; font-size: 12px; text-decoration: none;
+            white-space: nowrap; cursor: pointer; touch-action: manipulation;
+        }
+        @media (pointer: coarse) {
+            #player-slots .spc-hcp-agr-link { min-height: 44px; }
+        }
+
+        /* Окна выбора игрока АГР и ручного перехода на сайт АГР должны быть
+           выше подсказок автозаполнения (.autocomplete-suggestions: 9999999). */
+        .setup-hcp-picker { z-index: 10000000; }
+        .setup-agr-sheet__reason {
+            padding: 8px 10px; border-radius: 8px; font-size: 12px !important;
+            background: rgba(224, 90, 74, 0.1); border: 1px solid rgba(224, 90, 74, 0.3);
+            color: var(--text) !important; overflow-wrap: anywhere;
+        }
+        .setup-agr-sheet .setup-agr-sheet__open {
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            width: 100%; min-height: 50px; margin: 4px 0 10px; padding: 12px 14px;
+            text-decoration: none; text-align: center; touch-action: manipulation;
+        }
+        .setup-agr-sheet__row { display: flex; gap: 8px; margin-bottom: 10px; }
+        .setup-agr-sheet__row > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 10px 8px; font-size: 12.5px; }
+        @media (max-width: 380px) {
+            .setup-agr-sheet__row { flex-direction: column; }
+        }
+        body.sun-mode .setup-hcp-picker__card { background: #fff; border-color: #1b5e20; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22); }
+        body.sun-mode .setup-hcp-picker__card h3 { color: #142017; }
+        body.sun-mode .setup-hcp-picker__card p { color: #33463a; }
+        body.sun-mode .setup-hcp-choice { background: #f4f8f5; border-color: #c5d2c8; color: #142017; }
+        body.sun-mode .setup-hcp-choice:hover,
+        body.sun-mode .setup-hcp-choice:focus-visible { background: #e6f1e8; border-color: #1b5e20; }
+        body.sun-mode .setup-hcp-choice__meta { color: #4a5d50; }
+        body.sun-mode .setup-hcp-choice__hcp { color: #1b5e20; }
+        body.sun-mode #player-slots .spc-hcp-status { background: #f4f8f5; border-color: #c5d2c8; color: #142017; }
+        body.sun-mode #player-slots .spc-hcp-status.is-success { background: #e8f5e9; border-color: #7cb987; }
+        body.sun-mode #player-slots .spc-hcp-status.is-warn { background: #fff6df; border-color: #d9a441; }
+        body.sun-mode #player-slots .spc-hcp-status.is-error { background: #fff0ee; border-color: #d98a80; }
+        body.sun-mode #player-slots .spc-hcp-agr-link { background: #fff; border-color: #1b5e20; color: #1b5e20; }
 
         /* «План прохождения» — свёрнутая строка-карточка с понятным индикатором
            вместо треугольника по умолчанию. Подпись summary переписывает
@@ -157,7 +221,10 @@
            Flex-строка (без сетки): кнопка не может наехать на аватар.
            Повышенная специфичность перекрывает старые правила адаптера. */
         body.round-setup-page #player-slots .setup-player-card .setup-player-head {
-            display: flex; align-items: center; gap: 10px; padding: 9px 12px; min-height: 0;
+            /* nowrap обязателен: pr164-adapter задаёт flex-wrap: wrap, из-за
+               которого на телефоне шеврон и кнопка АГР прыгали по строкам при
+               blur поля имени — между touchstart и touchend кнопка уезжала. */
+            display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; padding: 9px 12px; min-height: 0;
         }
         body.round-setup-page #player-slots .setup-player-card .spc-avatar {
             flex: 0 0 28px; width: 28px; height: 28px; font-size: 11px;
@@ -568,7 +635,7 @@
     <div class="container">
         <div class="footer-bottom">
             <p data-i18n="footer_club">&copy; 2024 Пестово</p>
-            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.145.0</span></p>
+            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.175.0</span></p>
         </div>
     </div>
 </footer>
@@ -577,24 +644,24 @@
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=17049340"></script>
+<script type="module" src="dist/livescoring-modules.js?v=39dc3f90"></script>
     <script defer src="js/vendor/qrcode-generator-1.4.4.js?v=4c79be16"></script>
 <script defer src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
 <script defer src="js/qr-code.js?v=2a26e819"></script>
 <script defer src="js/rusgolf-client.js?v=f571bade"></script>
 <script defer src="js/name-variants.js?v=2b58f796"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
-<script defer src="js/utils.js?v=b99aae7a"></script>
+<script defer src="js/utils.js?v=61b14756"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
 <script defer src="js/entry-scorecard.js?v=9b8c4167"></script>
 <script defer src="js/score-kiosk.js?v=fda399fb"></script>
 <script defer src="js/score-pad.js?v=03df3958"></script>
 <script defer src="js/official-call.js?v=7ae05fbc"></script>
-<script defer src="js/pin-position.js?v=1.164.0"></script>
+<script defer src="js/pin-position.js?v=63d36323"></script>
 <script defer src="js/score-display.js?v=8c8f213a"></script>
 <script defer src="js/live.js?v=b69d9a37"></script>
 <script defer src="js/solo.js?v=8ebc1f83"></script>
-<script defer src="js/round-setup.js?v=5d4be68c"></script>
+<script defer src="js/round-setup.js?v=51fe2eee"></script>
 <script defer src="js/score-write.js?v=568de45f"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script defer src="js/product-ux.js?v=7e3a34bc"></script>

@@ -5,13 +5,6 @@
 
 'use strict';
 
-// Состояние импорта
-var pinImportV2State = {
-    manualData: {},
-    dateValue: '',
-    activeHole: 1
-};
-
 // Показать/скрыть панель импорта
 function pinImportV2Toggle() {
     var panel = document.getElementById('pin-import-v2-panel');
@@ -78,13 +71,13 @@ function pinImportV2CreatePanel() {
         </div>
 
         <div class="pin-import-v2-actions">
-            <button type="button" class="btn btn-g" onclick="pinImportV2Parse()">
+            <button type="button" class="btn btn-g" data-act="pinImportV2Parse">
                 <i class="fas fa-check"></i> Применить
             </button>
-            <button type="button" class="btn btn-ol" onclick="pinImportV2LoadExample()">
+            <button type="button" class="btn btn-ol" data-act="pinImportV2LoadExample">
                 <i class="fas fa-file-import"></i> Загрузить пример
             </button>
-            <button type="button" class="btn btn-ol" onclick="pinImportV2Clear()">
+            <button type="button" class="btn btn-ol" data-act="pinImportV2Clear">
                 <i class="fas fa-eraser"></i> Очистить
             </button>
         </div>
@@ -151,8 +144,8 @@ function pinImportV2ParseText(text) {
 
     // Ищем дату
     var datePatterns = [
-        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/,
-        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{2})/,
+        /(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{4})/,
+        /(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{2})/,
         /(\d{2}\.\d{2}\.\d{4})/,
         /(\d{2}\.\d{2}\.\d{2})/
     ];
@@ -223,14 +216,14 @@ function pinImportV2ParseSide(sideStr) {
 
     match = sideStr.match(/^([LR])\s*([\d]+)$/);
     if (match) {
-        var num = parseInt(match[2], 10);
-        var letter = match[1];
+        num = parseInt(match[2], 10);
+        letter = match[1];
         if (num >= 0 && num <= 30) {
             return { side: letter === 'L' ? -num : num, letter: letter };
         }
     }
 
-    var num = parseInt(sideStr, 10);
+    num = parseInt(sideStr, 10);
     if (!isNaN(num) && num >= 0 && num <= 30) {
         return { side: num, letter: '' };
     }
@@ -315,7 +308,7 @@ function pinImportV2DetermineZone(side, depth) {
 // Парсинг даты
 function pinImportV2ParseDate(dateStr) {
     if (!dateStr) return null;
-    var cleanDate = dateStr.replace(/^(\d{1,2})[\-–]\d{1,2}\./, '$1.');
+    var cleanDate = dateStr.replace(/^(\d{1,2})[-–]\d{1,2}\./, '$1.');
     var match = cleanDate.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
     if (!match) return null;
 

@@ -42,7 +42,16 @@ const QUIET = process.argv.includes('--quiet');
 // Осознанно живые глобалы: вызываются динамически (window[name]) или являются
 // публичным контрактом, который не видно статическим поиском. Перед добавлением
 // проверить вручную, как это делал docs/CODE-AUDIT-2026-09.md.
-const ALLOWLIST = {};
+const ALLOWLIST = {
+    // Диагностические и запасные парсеры Excel-импорта пин-позиций: основной
+    // поток читает ячейки по координатам, а эти помощники вызывают из консоли
+    // DevTools при разборе новых форматов таблиц (pinImportExcelCopyData
+    // вызывается их разметкой через data-act).
+    pinImportExcelNormalizeData: 'запасной нормализатор таблицы Excel для ручной диагностики из DevTools',
+    pinImportExcelParseData: 'запасной парсер произвольной таблицы Excel для ручной диагностики из DevTools',
+    pinImportExcelShowDebugData: 'отладочный вывод сырых ячеек Excel из DevTools',
+    pinImportExcelShowCopyButton: 'отладочная кнопка копирования сырых данных Excel из DevTools'
+};
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'public', 'img', '.bundle-check']);
 

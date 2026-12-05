@@ -51,6 +51,19 @@ function setupSetFullName(idx, full) {
 window.setupGetFullName = setupGetFullName;
 window.setupSetFullName = setupSetFullName;
 
+// Локальное экранирование: round-setup.js может отработать раньше utils.js
+// (или в изолированных тестах без него) — окно АГР не должно падать на escapeHtml.
+function setupEsc(value) {
+    if (typeof escapeHtml === 'function') return escapeHtml(value);
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+function setupIsEn() {
+    return typeof currentLang !== 'undefined' && currentLang === 'en';
+}
+
 // Данные всех игроков формы (для единого создания раунда).
 function getSetupPlayers() {
     var out = [];
@@ -114,7 +127,11 @@ function setupPlayerCardHtml(idx, opts) {
             '<div class="form-group" style="flex:1 1 90px;"><label>' + t('field_auto') + '</label><input type="text" id="pl-field-' + idx + '" class="form-input" readonly placeholder="—"></div>' +
         '</div>';
 
-    return '<div class="' + cls + '" data-pidx="' + idx + '">' + head + '<div class="spc-fields">' + body + '</div></div>';
+    // Статус поиска АГР — прямой ребёнок карточки (между шапкой и .spc-fields):
+    // виден и у раскрытой, и у свёрнутой карточки, в отличие от тоста у верхнего
+    // края экрана, который на телефоне уходит за пределы видимости.
+    var status = '<div class="spc-hcp-status hidden" id="pl-hcp-status-' + idx + '" aria-live="polite"></div>';
+    return '<div class="' + cls + '" data-pidx="' + idx + '">' + head + status + '<div class="spc-fields">' + body + '</div></div>';
 }
 
 // ──────────────────────── РЕНДЕР СЛОТОВ ────────────────────────
@@ -168,12 +185,52 @@ function setupPlayerOnClear(idx) {
     };
 }
 
+// Черновик формы после ухода на сайт АГР (см. saveSetupFormState). Читаем из
+// sessionStorage один раз и применяем на первом же рендере слотов: раньше
+// восстановление шло по setTimeout(500мс) и проигрывало гонку асинхронной
+// перерисовке после загрузки usersPublic на медленной мобильной сети.
+var setupDraftLoaded = false;
+var setupPendingDraft = null;
+function setupTakePendingDraft() {
+    if (setupDraftLoaded) return setupPendingDraft;
+    setupDraftLoaded = true;
+    try {
+        var raw = sessionStorage.getItem('pestovo_setup_draft');
+        if (!raw) return null;
+        sessionStorage.removeItem('pestovo_setup_draft');
+        var state = JSON.parse(raw);
+        if (!state || !state.players || !state.players.length) return null;
+        if (!state.savedAt || Date.now() - state.savedAt > 30 * 60 * 1000) return null;
+        setupPendingDraft = state;
+    } catch (e) {
+        setupPendingDraft = null;
+        console.warn('[setup] restore draft failed', e);
+    }
+    return setupPendingDraft;
+}
+
 // Перерисовка карточек игроков.
 // preserve=true — сохранить уже введённые значения (смена языка, добавление
 // и удаление игроков) — пользователь ничего не теряет.
 function renderSetupPlayers(preserve) {
     var el = document.getElementById('player-slots');
     if (!el) return;
+
+    var draft = setupTakePendingDraft();
+    if (draft) {
+        var order = [];
+        var byIdx = {};
+        draft.players.forEach(function (p) {
+            var n = parseInt(p && p.idx, 10);
+            if (!isFinite(n) || n <= 0 || byIdx[n] || order.length >= SETUP_MAX_PLAYERS) return;
+            byIdx[n] = true;
+            order.push(n);
+        });
+        if (order.length) {
+            setupPlayerOrder = order;
+            setupPlayerSeq = Math.max(setupPlayerSeq, Math.max.apply(null, order));
+        }
+    }
 
     var saved = {};
     if (preserve) {
@@ -235,6 +292,53 @@ function renderSetupPlayers(preserve) {
 
     // Дефолты от текущего пользователя (первая карточка = создатель)
     applyUnifiedUserDefaults();
+
+    // Черновик из АГР важнее автодефолтов профиля: возвращаем введённые ФИО,
+    // uid, ти, гандикапы и раскрытую карточку.
+    if (draft) {
+        draft.players.forEach(function (p) {
+            var idx = parseInt(p.idx, 10);
+            if (setupPlayerOrder.indexOf(idx) === -1) return;
+            var g = function(id) { return document.getElementById(id); };
+            if (g('pl-uid-' + idx)) g('pl-uid-' + idx).value = p.uid || '';
+            if (g('pl-name-' + idx)) g('pl-name-' + idx).value = p.name || '';
+            if (g('pl-last-' + idx)) g('pl-last-' + idx).value = p.last || '';
+            if (g('pl-mid-' + idx)) g('pl-mid-' + idx).value = p.mid || '';
+            if (p.gender && g('pl-gender-' + idx)) g('pl-gender-' + idx).value = p.gender;
+            if (p.tee && g('pl-tee-' + idx)) g('pl-tee-' + idx).value = p.tee;
+            if (g('pl-hcp-' + idx)) g('pl-hcp-' + idx).value = p.hcp || '';
+            var card = el.querySelector('[data-pidx="' + idx + '"]');
+            if (card && setupIsAccordion()) {
+                var open = p.open !== undefined ? !!p.open : setupPlayerOrder.length === 1;
+                card.classList.toggle('open', open);
+                var h = card.querySelector('.setup-player-head');
+                if (h) h.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
+        });
+        // Если первая карточка в черновике — не сам вошедший игрок, не оставляем
+        // его uid из applyUnifiedUserDefaults(): markSetupPlayerMeta ниже
+        // проставит uid обратно только при совпадении ФИО с профилем.
+        try {
+            var firstUid = document.getElementById('pl-uid-' + setupPlayerOrder[0]);
+            if (firstUid && typeof setupIsOwnRow === 'function' && !setupIsOwnRow(setupPlayerOrder[0])) firstUid.value = draft.players[0].uid || '';
+        } catch (e) { console.warn('[silent]', e); }
+        var st = draft.settings || {};
+        var rangeEl = document.getElementById('grp-range');
+        if (st.range && rangeEl) {
+            rangeEl.value = st.range;
+            var holeEl = document.getElementById('grp-hole');
+            if (holeEl && typeof buildStartHoleOptions === 'function') buildStartHoleOptions(holeEl, rangeEl.value);
+        }
+        if (st.hole && document.getElementById('grp-hole')) document.getElementById('grp-hole').value = st.hole;
+        if (st.format && document.getElementById('grp-format')) document.getElementById('grp-format').value = st.format;
+        if (st.time && document.getElementById('grp-time')) document.getElementById('grp-time').value = st.time;
+        setupPlaceAllRefreshBtns();
+        setTimeout(function () {
+            if (typeof toast === 'function') {
+                toast(setupIsEn() ? 'Form restored after AGR search' : 'Данные формы восстановлены', 'info');
+            }
+        }, 0);
+    }
 
     // Метаданные: аватары, цвет ТИ, полевой гандикап
     setupPlayerIndices().forEach(function(idx) {
@@ -363,7 +467,7 @@ var setupHcpRefreshRunning = {};
 // Найденные в RUSGOLF строки по карточкам формы — для окна выбора игрока.
 var setupHcpCandidates = {};
 // Общий дедлайн поиска в RUSGOLF: кнопка не может «висеть» дольше этого срока.
-var SETUP_HCP_LOOKUP_DEADLINE_MS = 30000;
+var SETUP_HCP_LOOKUP_DEADLINE_MS = 20000;
 // Прокси поиска АГР задаёт администратор (settings/rusgolf/proxy). Страница
 // раунда тоже должна её использовать: иначе поиск идёт только через публичные
 // прокси и часто недоступен.
@@ -425,8 +529,81 @@ function syncSetupHcpRefreshButton(idx) {
     button.setAttribute('aria-hidden', visible ? 'false' : 'true');
     button.setAttribute('aria-busy', running ? 'true' : 'false');
     button.classList.toggle('is-loading', running);
+    var btnTitle = running
+        ? (setupIsEn() ? 'Searching RUSGOLF…' : 'Поиск в RUSGOLF…')
+        : (typeof t === 'function' ? t('refresh_hcp_from_rusgolf') : 'Обновить гандикап из АГР');
+    button.setAttribute('title', btnTitle);
+    button.setAttribute('aria-label', btnTitle);
     var label = button.querySelector('.setup-hcp-refresh-text');
-    if (label) label.textContent = running ? (currentLang === 'en' ? 'Searching…' : 'Поиск…') : (currentLang === 'en' ? 'Update handicap from RGA' : 'Обновить гандикап из АГР');
+    if (label) label.textContent = running ? (setupIsEn() ? 'Searching…' : 'Поиск…') : (setupIsEn() ? 'Update handicap from RGA' : 'Обновить гандикап из АГР');
+}
+
+function setupAgrSearchUrl(query) {
+    return 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent(String(query || '').trim());
+}
+
+// Статус поиска прямо в карточке игрока: на телефоне короткий тост вверху
+// страницы легко пропустить (карточки 2–4 ниже экрана), а здесь сообщение и
+// рабочая ссылка на АГР остаются на месте, пока игрок не изменил ФИО.
+function setSetupHcpStatus(idx, kind, message, query) {
+    var el = document.getElementById('pl-hcp-status-' + idx);
+    if (!el) return;
+    if (!kind) {
+        el.className = 'spc-hcp-status hidden';
+        el.innerHTML = '';
+        return;
+    }
+    var icon = kind === 'loading' ? 'fa-spinner fa-spin'
+        : kind === 'success' ? 'fa-circle-check'
+        : kind === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info';
+    var html = '<i class="fas ' + icon + '" aria-hidden="true"></i>' +
+        '<span class="spc-hcp-status-msg">' + setupEsc(message || '') + '</span>';
+    if ((kind === 'error' || kind === 'warn') && query) {
+        html += '<a class="spc-hcp-agr-link" href="' + setupEsc(setupAgrSearchUrl(query)) + '" target="_blank" rel="noopener noreferrer" data-act="setupAgrLinkTap" data-stop="1">' +
+            '<i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> ' +
+            (setupIsEn() ? 'Open AGR search' : 'Открыть поиск в АГР') + '</a>';
+    }
+    el.className = 'spc-hcp-status is-' + kind;
+    el.innerHTML = html;
+}
+
+// Скрываем подсказки автозаполнения и убираем фокус с поля имени: на телефоне
+// открытая клавиатура и выпадающий список перекрывают карточку и результат поиска.
+function setupCloseSlotAutocompletes() {
+    try {
+        var active = document.activeElement;
+        if (active && active.closest && active.closest('#player-slots') && typeof active.blur === 'function') active.blur();
+        var lists = document.querySelectorAll('#player-slots .autocomplete-suggestions');
+        for (var i = 0; i < lists.length; i++) {
+            lists[i].style.display = 'none';
+            lists[i].classList.add('hidden');
+        }
+    } catch (e) { console.warn('[silent]', e); }
+}
+
+// Серверная функция rusgolfSearch требует Firebase-сессию (анонимная тоже
+// подходит — см. functions/index.js). На телефоне игрок часто открывает форму
+// без входа в аккаунт: без анонимной сессии вызов функции сразу отклонялся,
+// оставались только нестабильные публичные CORS-прокси. Подписываем анонимно
+// по требованию; если Anonymous Auth выключен — просто идём дальше на прокси.
+var setupAnonAuthPromise = null;
+function setupEnsureLookupAuth() {
+    try {
+        if (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) return Promise.resolve();
+        if (typeof auth === 'undefined' || !auth || typeof auth.signInAnonymously !== 'function') return Promise.resolve();
+        if (auth.currentUser && auth.currentUser.uid) return Promise.resolve();
+        if (!setupAnonAuthPromise) {
+            var timer = null;
+            var timeout = new Promise(function (resolve) { timer = setTimeout(resolve, 5000); });
+            var signIn = Promise.resolve().then(function () { return auth.signInAnonymously(); });
+            setupAnonAuthPromise = Promise.race([signIn, timeout])
+                .catch(function (err) { console.warn('[setup hcp] anonymous auth unavailable', err); })
+                .then(function () { if (timer) clearTimeout(timer); });
+        }
+        return setupAnonAuthPromise;
+    } catch (e) {
+        return Promise.resolve();
+    }
 }
 
 function setupNormalizeHcpName(value) {
@@ -534,10 +711,10 @@ function setupHcpPickerHtml(idx, rows) {
         if (row.number) details.push(row.number);
         details.push(row.gender === 'women' ? (isEn ? 'Female' : 'Жен.') : (isEn ? 'Male' : 'Муж.'));
         if (row.hcpDate) details.push((isEn ? 'updated ' : 'обновлён ') + row.hcpDate);
-        return '<button type="button" class="setup-hcp-choice" title="' + escapeHtml(setupRusgolfRowLabel(row)) + '" data-act="pickSetupHcpCandidate" data-arg="' + idx + '" data-arg2="' + i + '">' +
-            '<span class="setup-hcp-choice__name">' + escapeHtml(row.fio || '') + '</span>' +
-            '<span class="setup-hcp-choice__meta">' + escapeHtml(details.join(' · ')) + '</span>' +
-            '<span class="setup-hcp-choice__hcp">' + escapeHtml(row.hcp != null ? fmtExactHcp(row.hcp) : '—') + '</span>' +
+        return '<button type="button" class="setup-hcp-choice" title="' + setupEsc(setupRusgolfRowLabel(row)) + '" data-act="pickSetupHcpCandidate" data-arg="' + idx + '" data-arg2="' + i + '">' +
+            '<span class="setup-hcp-choice__name">' + setupEsc(row.fio || '') + '</span>' +
+            '<span class="setup-hcp-choice__meta">' + setupEsc(details.join(' · ')) + '</span>' +
+            '<span class="setup-hcp-choice__hcp">' + setupEsc(row.hcp != null ? fmtExactHcp(row.hcp) : '—') + '</span>' +
             '</button>';
     }).join('');
     return '<div class="setup-hcp-picker" id="setup-hcp-picker" role="dialog" aria-modal="true" data-act="pestovoBackdrop" data-ev="1" data-arg="closeSetupHcpPicker" aria-label="' + (isEn ? 'Choose the player from RUSGOLF' : 'Выберите игрока из RUSGOLF') + '">' +
@@ -552,6 +729,8 @@ function setupHcpPickerHtml(idx, rows) {
 var setupHcpPickerEscBound = false;
 function openSetupHcpPicker(idx, rows) {
     if (!rows || !rows.length) return;
+    setupCloseSlotAutocompletes();
+    closeSetupAgrFallback();
     setupHcpCandidates[idx] = rows;
     closeSetupHcpPicker();
     var host = document.createElement('div');
@@ -572,6 +751,19 @@ function closeSetupHcpPicker() {
     if (el && el.parentNode) el.parentNode.removeChild(el);
 }
 
+function setupNotifyHcpApplied(idx, result) {
+    if (!result) return;
+    var value = fmtExactHcp(result.hcp);
+    setSetupHcpStatus(idx, 'success', result.saved
+        ? (setupIsEn() ? 'RUSGOLF handicap saved to profile: ' + value : 'Гандикап из АГР сохранён в профиле: ' + value)
+        : (setupIsEn() ? 'RUSGOLF handicap filled in: ' + value : 'Гандикап из АГР подставлен: ' + value));
+    if (typeof toast === 'function') {
+        toast((result.saved
+            ? (setupIsEn() ? '✅ RUSGOLF handicap saved to your profile: ' : '✅ Гандикап из RUSGOLF сохранён в профиле: ')
+            : (setupIsEn() ? '✅ RUSGOLF handicap filled in: ' : '✅ Гандикап из RUSGOLF подставлен: ')) + value, 'success');
+    }
+}
+
 function pickSetupHcpCandidate(idx, index) {
     idx = parseInt(idx, 10);
     index = parseInt(index, 10);
@@ -581,12 +773,12 @@ function pickSetupHcpCandidate(idx, index) {
     if (!row) return;
     if (typeof vib === 'function') vib(15);
     applySetupRusgolfRow(idx, row).then(function (result) {
-        if (typeof toast === 'function') {
-            toast((currentLang === 'en' ? '✅ RUSGOLF handicap filled in: ' : '✅ Гандикап из RUSGOLF подставлен: ') + fmtExactHcp(result.hcp), 'success');
-        }
+        setupNotifyHcpApplied(idx, result);
     }).catch(function (error) {
         console.warn('[setup hcp rusgolf]', error);
-        if (typeof toast === 'function') toast((currentLang === 'en' ? 'Could not save the RUSGOLF handicap: ' : 'Не удалось сохранить гандикап RUSGOLF: ') + (error && error.message || error), 'error');
+        var msg = (setupIsEn() ? 'Could not save the RUSGOLF handicap: ' : 'Не удалось сохранить гандикап RUSGOLF: ') + (error && error.message || error);
+        setSetupHcpStatus(idx, 'error', msg, setupGetFullName(idx));
+        if (typeof toast === 'function') toast(msg, 'error');
     });
 }
 
@@ -594,197 +786,237 @@ function refreshSetupPlayerHandicap(idx) {
     idx = parseInt(idx, 10);
     if (setupHcpRefreshRunning[idx]) return;
     var genderEl = document.getElementById('pl-gender-' + idx);
-    var button = document.getElementById('pl-hcp-refresh-' + idx);
 
     // Поиск по имени и фамилии — как в админ-панели (вкладка RUSGOLF).
     var query = setupGetFullName(idx);
     if (query.split(/\s+/).filter(Boolean).length < 2) {
-        if (typeof toast === 'function') toast(currentLang === 'en' ? 'Enter first and last name.' : 'Укажите имя и фамилию.', 'warn');
+        if (typeof toast === 'function') toast(setupIsEn() ? 'Enter first and last name.' : 'Укажите имя и фамилию.', 'warn');
         return;
     }
     var rusgolf = window.PestovoRusgolf;
     if (!rusgolf || typeof rusgolf.searchByName !== 'function') {
-        if (typeof toast === 'function') toast(currentLang === 'en' ? 'Rusgolf sync is unavailable on this page.' : 'Синхронизация с RUSGOLF на этой странице недоступна.', 'error');
+        var noClient = setupIsEn() ? 'RUSGOLF sync is unavailable on this page.' : 'Автопоиск RUSGOLF недоступен на этой странице.';
+        setSetupHcpStatus(idx, 'error', noClient, query);
+        if (typeof toast === 'function') toast(noClient, 'error');
+        openSetupAgrFallback(idx, query, noClient);
         return;
     }
 
+    setupCloseSlotAutocompletes();
+    if (typeof vib === 'function') vib(10);
     var expectedGender = genderEl && genderEl.value ? genderEl.value : '';
     // Номер RUSGOLF известен только для своей карточки — служит подсказкой
     // при выборе между несколькими совпадениями.
     var ownNumber = setupIsOwnRow(idx) && typeof currentUserData !== 'undefined' && currentUserData
         ? String(currentUserData.rusgolfNumber || '').replace(/\s+/g, '').toUpperCase() : '';
 
+    // Синхронно блокируем кнопку и показываем состояние: повторный тап во время
+    // поиска игнорируется, а игрок сразу видит отклик в самой карточке.
     setupHcpRefreshRunning[idx] = true;
     syncSetupHcpRefreshButton(idx);
-    if (button) button.setAttribute('title', currentLang === 'en' ? 'Searching RUSGOLF…' : 'Поиск в RUSGOLF…');
+    setSetupHcpStatus(idx, 'loading', setupIsEn() ? 'Searching RUSGOLF (hcp.rusgolf.ru)…' : 'Идёт поиск в базе АГР (hcp.rusgolf.ru)…');
 
     var timer = null;
     var deadline = new Promise(function (resolve, reject) {
         timer = setTimeout(function () {
-            reject(new Error(currentLang === 'en'
+            var err = new Error(setupIsEn()
                 ? 'RUSGOLF did not answer in time. Try again or enter the handicap manually.'
-                : 'RUSGOLF не ответил вовремя. Попробуйте ещё раз или введите гандикап вручную.'));
+                : 'RUSGOLF не ответил вовремя. Попробуйте ещё раз или введите гандикап вручную.');
+            err.code = 'timeout';
+            reject(err);
         }, SETUP_HCP_LOOKUP_DEADLINE_MS);
     });
-    var lookup = rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber });
+    // Promise.resolve().then(...) страхует от синхронного исключения в клиенте:
+    // без него кнопка оставалась заблокированной («Поиск…») до перезагрузки.
+    var lookup = setupEnsureLookupAuth().then(function () {
+        return rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber });
+    });
+
+    var finish = function () {
+        if (timer) clearTimeout(timer);
+        setupHcpRefreshRunning[idx] = false;
+        syncSetupHcpRefreshButton(idx);
+    };
 
     Promise.race([lookup, deadline]).then(function (result) {
         if (!result || result.status === 'none' || !result.matches.length) {
+            var notFound = setupIsEn()
+                ? 'No RUSGOLF match was found. Check the name or search on the AGR site.'
+                : 'Совпадение в АГР не найдено. Проверьте ФИО или поищите на сайте АГР.';
+            setSetupHcpStatus(idx, 'warn', notFound, query);
+            saveSetupFormState();
             if (typeof toast === 'function') {
-                toast(currentLang === 'en'
+                toast(setupIsEn()
                     ? 'No RUSGOLF match was found. Check the name and try again.'
-                    : 'Совпадение в RUSGOLF не найдено. Проверьте ФИО и попробуйте ещё раз.', 'warn');
+                    : 'Совпадение в RUSGOLF не найдено. Проверьте ФИО и попробуйте ещё раз.', 'warn', { duration: 6000 });
             }
             return null;
         }
         if (result.status === 'ambiguous') {
+            setSetupHcpStatus(idx, null);
             openSetupHcpPicker(idx, result.matches);
             return null;
         }
         return applySetupRusgolfRow(idx, result.unique);
     }).then(function (result) {
-        if (result && typeof toast === 'function') {
-            var value = fmtExactHcp(result.hcp);
-            if (result.saved) {
-                toast((currentLang === 'en' ? '✅ RUSGOLF handicap saved to your profile: ' : '✅ Гандикап из RUSGOLF сохранён в профиле: ') + value, 'success');
-            } else {
-                toast((currentLang === 'en' ? '✅ RUSGOLF handicap filled in: ' : '✅ Гандикап из RUSGOLF подставлен: ') + value, 'success');
-            }
-        }
+        setupNotifyHcpApplied(idx, result);
     }).catch(function (error) {
         console.warn('[setup hcp rusgolf]', error);
         var msg = (error && error.message) || String(error || '');
-        if (typeof toast === 'function') toast((currentLang === 'en' ? 'Could not sync RUSGOLF: ' : 'Не удалось синхронизировать RUSGOLF: ') + msg, 'error');
-        // Fallback: все транспорты недоступны — предложить открыть АГР вручную.
-        var isUnavailable = /недоступ|unavailable|proxies|timeout/i.test(msg);
-        if (isUnavailable) {
-            var agrUrl = 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent(query || '');
-            // Сохраняем данные формы перед переходом
-            saveSetupFormState();
-            var promptMsg = (typeof currentLang !== 'undefined' && currentLang === 'en')
-                ? 'Open AGR search in a new tab? You can copy the handicap manually.'
-                : 'Открыть поиск в АГР в новой вкладке? Гандикап можно будет ввести вручную.';
-            if (typeof window !== 'undefined' && window.confirm(promptMsg)) {
-                openAgrInNewTab(agrUrl);
-            }
-        }
-    }).then(function () {
-        if (timer) clearTimeout(timer);
-        setupHcpRefreshRunning[idx] = false;
-        syncSetupHcpRefreshButton(idx);
-        if (button) button.setAttribute('title', t('refresh_hcp_from_rusgolf'));
-    });
+        var fullMsg = (setupIsEn() ? 'Could not sync RUSGOLF: ' : 'Не удалось синхронизировать RUSGOLF: ') + msg;
+        setSetupHcpStatus(idx, 'error', fullMsg, query);
+        if (typeof toast === 'function') toast(fullMsg, 'error', { duration: 6000 });
+        // Раньше здесь были window.confirm + window.open из асинхронного catch:
+        // мобильные браузеры и PWA блокировали вкладку без жеста пользователя,
+        // и после «Открыть поиск в АГР в новой вкладке?» не происходило ничего.
+        // Теперь — своё окно с настоящей ссылкой <a target="_blank">: вкладку
+        // открывает сам тап по ссылке, поэтому блокировщик попапов не мешает.
+        openSetupAgrFallback(idx, query, msg);
+    }).then(finish, finish);
 }
 
-// Сохранение состояния формы setup-round в sessionStorage
+// Сохранение состояния формы setup-round в sessionStorage перед уходом в АГР
 function saveSetupFormState() {
     try {
         var cards = document.querySelectorAll('#player-slots .setup-player-card');
-        var state = { savedAt: Date.now(), players: [] };
+        var val = function (id) { var e = document.getElementById(id); return e ? e.value : ''; };
+        var state = {
+            savedAt: Date.now(),
+            settings: {
+                time: val('grp-time'),
+                range: val('grp-range'),
+                hole: val('grp-hole'),
+                format: val('grp-format')
+            },
+            players: []
+        };
         cards.forEach(function (card) {
             var idx = card.getAttribute('data-pidx');
             if (!idx) return;
-            var nameEl = document.getElementById('pl-name-' + idx);
-            var lastEl = document.getElementById('pl-last-' + idx);
-            var genderEl = document.getElementById('pl-gender-' + idx);
-            var teeEl = document.getElementById('pl-tee-' + idx);
-            var hcpEl = document.getElementById('pl-hcp-' + idx);
             state.players.push({
                 idx: idx,
-                name: nameEl ? nameEl.value : '',
-                last: lastEl ? lastEl.value : '',
-                gender: genderEl ? genderEl.value : 'men',
-                tee: teeEl ? teeEl.value : 'bl',
-                hcp: hcpEl ? hcpEl.value : ''
+                uid: val('pl-uid-' + idx),
+                name: val('pl-name-' + idx),
+                last: val('pl-last-' + idx),
+                mid: val('pl-mid-' + idx),
+                gender: val('pl-gender-' + idx) || 'men',
+                tee: val('pl-tee-' + idx) || 'bl',
+                hcp: val('pl-hcp-' + idx),
+                open: card.classList.contains('open')
             });
         });
         sessionStorage.setItem('pestovo_setup_draft', JSON.stringify(state));
     } catch (e) { console.warn('[setup] save draft failed', e); }
 }
 
-// Восстановление состояния формы setup-round из sessionStorage
-function restoreSetupFormState() {
-    try {
-        var raw = sessionStorage.getItem('pestovo_setup_draft');
-        if (!raw) return false;
-        var state = JSON.parse(raw);
-        if (!state || !state.players || !state.players.length) return false;
-        // Не восстанавливаем слишком старые данные (> 30 минут)
-        if (Date.now() - state.savedAt > 30 * 60 * 1000) {
-            sessionStorage.removeItem('pestovo_setup_draft');
-            return false;
-        }
-        state.players.forEach(function (p) {
-            var nameEl = document.getElementById('pl-name-' + p.idx);
-            var lastEl = document.getElementById('pl-last-' + p.idx);
-            var genderEl = document.getElementById('pl-gender-' + p.idx);
-            var teeEl = document.getElementById('pl-tee-' + p.idx);
-            var hcpEl = document.getElementById('pl-hcp-' + p.idx);
-            if (nameEl && p.name) nameEl.value = p.name;
-            if (lastEl && p.last) lastEl.value = p.last;
-            if (genderEl && p.gender) genderEl.value = p.gender;
-            if (teeEl && p.tee) teeEl.value = p.tee;
-            if (hcpEl && p.hcp) {
-                hcpEl.value = p.hcp;
-                // Пересчитать полевой гандикап
-                if (typeof calcPlayerFieldHcp === 'function') {
-                    try { calcPlayerFieldHcp(p.idx); } catch (e) { /* ignore */ }
-                }
-            }
+// ── Ручной поиск на сайте АГР, если автосинхронизация недоступна ──────────
+// Ключевой момент для мобильных/PWA: переход делает НАСТОЯЩАЯ ссылка
+// <a href target="_blank"> по тапу пользователя, а не window.open из Promise.
+var setupAgrFallbackState = { idx: null, query: '', url: '' };
+var setupAgrFallbackEscBound = false;
+
+function openSetupAgrFallback(idx, query, reason) {
+    if (typeof document === 'undefined' || !document.body) return;
+    var url = setupAgrSearchUrl(query);
+    setupAgrFallbackState = { idx: idx, query: String(query || ''), url: url };
+    saveSetupFormState();
+    closeSetupHcpPicker();
+    closeSetupAgrFallback();
+    var isEn = setupIsEn();
+    var host = document.createElement('div');
+    host.innerHTML =
+        '<div class="setup-hcp-picker setup-agr-sheet" id="setup-agr-sheet" role="dialog" aria-modal="true" data-act="pestovoBackdrop" data-ev="1" data-arg="closeSetupAgrFallback" aria-label="' + (isEn ? 'Open AGR search' : 'Поиск на сайте АГР') + '">' +
+        '<div class="setup-hcp-picker__card">' +
+        '<h3>' + (isEn ? 'Search AGR manually' : 'Поиск на сайте АГР') + '</h3>' +
+        '<p>' + (isEn
+            ? 'Automatic sync failed. Open the AGR search for <b>' + setupEsc(query) + '</b>, check the handicap and enter it in the form — your players are saved.'
+            : 'Автоматическая синхронизация не сработала. Откройте поиск «<b>' + setupEsc(query) + '</b>» на сайте АГР и введите гандикап в форму — состав игроков сохранён.') + '</p>' +
+        (reason ? '<p class="setup-agr-sheet__reason">' + setupEsc(reason) + '</p>' : '') +
+        '<a class="btn btn-g btn-block setup-agr-sheet__open" href="' + setupEsc(url) + '" target="_blank" rel="noopener noreferrer" data-act="setupAgrOpenFromSheet">' +
+            '<i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> <span>' + (isEn ? 'Open AGR search in new tab' : 'Открыть поиск в АГР в новой вкладке') + '</span></a>' +
+        '<div class="setup-agr-sheet__row">' +
+            '<button type="button" class="btn btn-ol" data-act="copySetupAgrLink"><i class="fas fa-clone" aria-hidden="true"></i> <span>' + (isEn ? 'Copy link' : 'Скопировать ссылку') + '</span></button>' +
+            '<button type="button" class="btn btn-ol" data-act="setupAgrSameTab"><i class="fas fa-arrow-right" aria-hidden="true"></i> <span>' + (isEn ? 'Open in this tab' : 'В этой вкладке') + '</span></button>' +
+        '</div>' +
+        '<button type="button" class="btn btn-ol btn-block" data-act="closeSetupAgrFallback">' + (isEn ? 'Cancel' : 'Отмена') + '</button>' +
+        '</div></div>';
+    document.body.appendChild(host.firstChild);
+    if (!setupAgrFallbackEscBound) {
+        setupAgrFallbackEscBound = true;
+        document.addEventListener('keydown', function (event) {
+            if (event && event.key === 'Escape') closeSetupAgrFallback();
         });
-        sessionStorage.removeItem('pestovo_setup_draft');
-        return true;
-    } catch (e) { console.warn('[setup] restore draft failed', e); return false; }
+    }
+    var link = document.querySelector('#setup-agr-sheet .setup-agr-sheet__open');
+    if (link && typeof link.focus === 'function') {
+        try { link.focus({ preventScroll: true }); } catch (e) { try { link.focus(); } catch (e2) { /* noop */ } }
+    }
 }
 
-// Открытие АГР в новой вкладке надёжным способом
+function closeSetupAgrFallback() {
+    var el = document.getElementById('setup-agr-sheet');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+
+// Тап по любой ссылке АГР внутри формы: сохраняем черновик и не трогаем
+// preventDefault — браузер сам открывает вкладку в рамках жеста пользователя.
+function setupAgrLinkTap() {
+    saveSetupFormState();
+}
+
+function setupAgrOpenFromSheet() {
+    saveSetupFormState();
+    if (typeof vib === 'function') vib(10);
+    // Не удаляем <a> синхронно в его же click: Safari отменяет переход, если
+    // ссылка отсоединена от DOM до default action. Закрываем после кадра.
+    setTimeout(closeSetupAgrFallback, 250);
+}
+
+// Фолбэк для PWA/оболочек, где новая вкладка недоступна: уходим в этой же
+// вкладке, а при возврате «Назад» renderSetupPlayers восстановит черновик.
+function setupAgrSameTab() {
+    saveSetupFormState();
+    var url = setupAgrFallbackState.url;
+    closeSetupAgrFallback();
+    if (url && typeof window !== 'undefined' && window.location) window.location.href = url;
+}
+
+function copySetupAgrLink() {
+    var url = setupAgrFallbackState.url;
+    if (!url) return;
+    var okMsg = setupIsEn() ? 'AGR link copied' : 'Ссылка на поиск в АГР скопирована';
+    var done = function () { if (typeof toast === 'function') toast(okMsg, 'success'); };
+    if (typeof copyOrShare === 'function') {
+        copyOrShare(url, okMsg);
+        return;
+    }
+    var copyPromise = (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText)
+        ? navigator.clipboard.writeText(url)
+        : Promise.reject(new Error('clipboard unavailable'));
+    copyPromise.then(done, function () {
+        if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+            window.prompt(setupIsEn() ? 'Copy this link:' : 'Скопируйте ссылку:', url);
+        }
+    });
+}
+
+// Программное открытие (только из синхронного обработчика жеста!). Раньше
+// window.open(..., 'noopener,noreferrer') всегда возвращал null по спецификации,
+// поэтому следом срабатывал ещё и a.click() — на десктопе открывалось ДВЕ
+// вкладки, а на мобильном без жеста молча не открывалась ни одна.
 function openAgrInNewTab(url) {
+    saveSetupFormState();
     try {
-        // Способ 1: window.open (может не работать в PWA)
-        var opened = window.open(url, '_blank', 'noopener,noreferrer');
-        if (opened && !opened.closed && typeof opened.closed !== 'undefined') {
-            console.log('[AGR] Opened in new tab');
+        var opened = window.open(url, '_blank');
+        if (opened) {
+            try { opened.opener = null; } catch (e) { /* cross-origin */ }
             return true;
         }
-    } catch (e) { 
+    } catch (e) {
         console.warn('[AGR] window.open failed', e);
     }
-    
-    try {
-        // Способ 2: создание <a> элемента с target="_blank"
-        var a = document.createElement('a');
-        a.href = url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        console.log('[AGR] Clicked link element');
-        return true;
-    } catch (e) { 
-        console.warn('[AGR] link click failed', e);
-    }
-    
-    // Способ 3: показать URL для ручного копирования
-    var copyMsg = (typeof currentLang !== 'undefined' && currentLang === 'en')
-        ? 'Copy this link and open in your browser:\n\n' + url
-        : 'Скопируйте ссылку и откройте в браузере:\n\n' + url;
-    
-    var result = window.prompt(copyMsg, url);
-    if (result !== null) {
-        // Пользователь нажал OK — пытаемся скопировать в буфер
-        try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(url);
-                if (typeof toast === 'function') {
-                    toast(currentLang === 'en' ? 'Link copied!' : 'Ссылка скопирована!', 'success');
-                }
-            }
-        } catch (e) { 
-            console.warn('[AGR] clipboard failed', e);
-        }
-    }
+    // Вкладку заблокировал браузер/PWA: честно возвращаем false, чтобы
+    // вызывающий код показал ссылку, а не делал вид, что переход состоялся.
     return false;
 }
 
@@ -807,7 +1039,12 @@ function bindSetupSlotsMeta() {
         var target = e.target;
         if (!target || !target.closest) return;
         var card = target.closest('[data-pidx]');
-        if (card) markSetupPlayerMeta(parseInt(card.getAttribute('data-pidx'), 10));
+        if (!card) return;
+        var idx = parseInt(card.getAttribute('data-pidx'), 10);
+        if (target.id && /^(pl-name-|pl-last-|pl-hcp-)/.test(target.id) && !setupHcpRefreshRunning[idx]) {
+            setSetupHcpStatus(idx, null);
+        }
+        markSetupPlayerMeta(idx);
     });
     el.addEventListener('change', function(e) {
         var target = e.target;
@@ -892,7 +1129,7 @@ function setupMarkFieldError(input, message) {
     var note = document.createElement('p');
     note.className = 'pv-field-error';
     note.setAttribute('role', 'alert');
-    note.innerHTML = '<i class="fas fa-circle-exclamation" aria-hidden="true"></i> ' + escapeHtml(message);
+    note.innerHTML = '<i class="fas fa-circle-exclamation" aria-hidden="true"></i> ' + setupEsc(message);
     if (input.parentNode) input.parentNode.appendChild(note);
 }
 
@@ -1010,15 +1247,8 @@ document.addEventListener('DOMContentLoaded', function() {
     setupLoadRgProxy();
     try {
         var p = new URLSearchParams(window.location.search);
+        // Черновик после возврата из АГР подхватывает сам renderSetupPlayers()
+        // (setupTakePendingDraft) — без гонки с асинхронной загрузкой пользователей.
         if (!p.get('round')) initUnifiedSetup();
     } catch (e) { console.warn('[silent]', e); }
-
-    // Восстановление черновика формы после возврата из АГР
-    setTimeout(function() {
-        if (restoreSetupFormState()) {
-            if (typeof toast === 'function') {
-                toast(currentLang === 'en' ? 'Form restored from previous session' : 'Данные формы восстановлены', 'success');
-            }
-        }
-    }, 500);
 });

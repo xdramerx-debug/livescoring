@@ -1175,7 +1175,7 @@ function pinAdminRenderModePreviews() {
                 html += '<tr>';
                 for (var c = 0; c < 2; c++) {
                     var hnum = r * 2 + c + 1;
-                    var isActive = hnum === 1;
+                    isActive = hnum === 1;
                     html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;font-weight:700;' : '') + '">' + hnum + '</td>';
                     html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;' : '') + '">10</td>';
                     html += '<td style="padding:2px;text-align:center;' + (isActive ? 'background:#f0c14b;' : '') + '">8L</td>';
@@ -1256,7 +1256,7 @@ function pinAdminRenderSummaryTable(draft) {
     html += '<thead><tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTН</th><th>Зона</th></tr></thead>';
     html += '<tbody>';
     for (var i = 1; i <= 9; i++) {
-        var pin = holes[i];
+        pin = holes[i];
         var zone = (pin && pin.zone) || 'mc';
         var zoneLabel = pinZoneLabel(zone);
         var zoneClass = zone.replace(/\s+/g, '').toLowerCase();
@@ -1307,21 +1307,21 @@ function pinAdminRenderSummaryTable(draft) {
     html += '<table>';
     html += '<thead><tr><th>Лунка</th><th>ON</th><th>SIDE</th><th>DEPTН</th><th>Зона</th></tr></thead>';
     html += '<tbody>';
-    for (var i = 10; i <= 18; i++) {
-        var pin = holes[i];
-        var zone = (pin && pin.zone) || 'mc';
-        var zoneLabel = pinZoneLabel(zone);
-        var zoneClass = zone.replace(/\s+/g, '').toLowerCase();
+    for (i = 10; i <= 18; i++) {
+        pin = holes[i];
+        zone = (pin && pin.zone) || 'mc';
+        zoneLabel = pinZoneLabel(zone);
+        zoneClass = zone.replace(/\s+/g, '').toLowerCase();
         
-        var on = '';
-        var side = '';
-        var depth = '';
+        on = '';
+        side = '';
+        depth = '';
         
         if (pin) {
             // Читаем из pin.on (прямое поле после импорта) - сохраняет знак +/-
             if (pin.on !== undefined && pin.on !== null) on = String(pin.on);
             
-            var rawOrMeasure = pin.rawMeasure || pin.measure;
+            rawOrMeasure = pin.rawMeasure || pin.measure;
             if (rawOrMeasure) {
                 // ON = up в системе (если нет pin.on)
                 if (!on && rawOrMeasure.up !== undefined && rawOrMeasure.up !== null) {
@@ -1332,7 +1332,7 @@ function pinAdminRenderSummaryTable(draft) {
                     on = String(rawOrMeasure.on);
                 }
                 if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
-                    var sideNum = parseFloat(rawOrMeasure.side);
+                    sideNum = parseFloat(rawOrMeasure.side);
                     side = (!isNaN(sideNum) && sideNum === 0) ? 'C' : String(rawOrMeasure.side);
                 }
                 if (!depth && rawOrMeasure.depth !== undefined && rawOrMeasure.depth !== null) {

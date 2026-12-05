@@ -35,9 +35,6 @@
 
 'use strict';
 
-// Режим импорта: 'auto' (OCR), 'manual' (ручной ввод)
-var pinImportMode = 'auto';
-
 // Состояние импорта
 var pinImportState = {
     processing: false,
@@ -152,7 +149,7 @@ function pinImportPreprocessImage(file) {
                 // Шаг 2: Повышение контраста
                 var contrast = 1.5; // Коэффициент контраста (1.0 = без изменений)
                 var intercept = 128 * (1 - contrast);
-                for (var i = 0; i < data.length; i += 4) {
+                for (i = 0; i < data.length; i += 4) {
                     data[i] = data[i] * contrast + intercept;
                     data[i + 1] = data[i + 1] * contrast + intercept;
                     data[i + 2] = data[i + 2] * contrast + intercept;
@@ -160,7 +157,7 @@ function pinImportPreprocessImage(file) {
 
                 // Шаг 3: Бинаризация (пороговое значение)
                 var threshold = 128;
-                for (var i = 0; i < data.length; i += 4) {
+                for (i = 0; i < data.length; i += 4) {
                     var avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
                     var value = avg > threshold ? 255 : 0;
                     data[i] = value;
@@ -258,8 +255,8 @@ function pinImportParseText(text) {
 
     // Ищем дату в различных форматах
     var datePatterns = [
-        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/,
-        /(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{2})/,
+        /(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{4})/,
+        /(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{2})/,
         /(\d{2}\.\d{2}\.\d{4})/,
         /(\d{2}\.\d{2}\.\d{2})/
     ];
@@ -293,7 +290,7 @@ function pinImportParseText(text) {
     // Формат: "1  9  7L  27" или "1 | 9 | 7L | 27"
     lines.forEach(function (line) {
         // Разбиваем по множественным пробелам или разделителям
-        var parts = line.split(/[\|\t]{1,}| {2,}/).map(function (p) { return p.trim(); }).filter(Boolean);
+        var parts = line.split(/[|\t]{1,}| {2,}/).map(function (p) { return p.trim(); }).filter(Boolean);
 
         // Ищем паттерн: номер лунки (1-18) + данные
         for (var i = 0; i < parts.length; i++) {
@@ -356,9 +353,9 @@ function pinImportParseText(text) {
     // Ищем паттерны вида "7L 27" или "9L 27" рядом с номером лунки
     if (Object.keys(holes).length < 5) {
         // Разбиваем текст на токены
-        var tokens = processedText.split(/[\s\|\t\n]+/).filter(Boolean);
+        var tokens = processedText.split(/[\s|\t\n]+/).filter(Boolean);
 
-        for (var i = 0; i < tokens.length - 2; i++) {
+        for (i = 0; i < tokens.length - 2; i++) {
             var token = tokens[i];
 
             // Проверяем что это SIDE значение (число + L/R или C)
@@ -405,7 +402,7 @@ function pinImportParseText(text) {
         var regex = /\b([\d]+[LlRr]|[LlRr][\d]+|C|c|Ц)\s+(\d{2,3})\b/g;
         var m;
         while ((m = regex.exec(processedText)) !== null) {
-            var sideData = pinImportParseSide(m[1]);
+            sideData = pinImportParseSide(m[1]);
             var depth = parseInt(m[2], 10);
             if (sideData && depth >= 15 && depth <= 60) {
                 foundPairs.push({ side: sideData.side, sideLetter: sideData.letter, depth: depth });
@@ -445,7 +442,7 @@ function pinImportParseSide(sideStr) {
 
     // Нормализация: убираем лишние символы, приводим к верхнему регистру
     sideStr = sideStr.toUpperCase()
-        .replace(/[^0-9LRСЦ.+\-]/g, '')  // Оставляем только цифры, L, R, точки, знаки
+        .replace(/[^0-9LRСЦ.+-]/g, '')  // Оставляем только цифры, L, R, точки, знаки
         .replace(/С/g, 'C')  // Кириллическая С → латинская C
         .replace(/Ц/g, 'C');  // Кириллическая Ц → C
 
@@ -470,26 +467,26 @@ function pinImportParseSide(sideStr) {
     // Формат: буква + число (L7, R12)
     match = sideStr.match(/^([LR])\s*([\d]+(?:[.,][\d]+)?)$/i);
     if (match) {
-        var num = parseFloat(match[2].replace(',', '.'));
-        var letter = match[1].toUpperCase();
+        num = parseFloat(match[2].replace(',', '.'));
+        letter = match[1].toUpperCase();
         if (!isNaN(num) && num >= 0 && num <= 30) {
-            var side = letter === 'L' ? -num : num;
+            side = letter === 'L' ? -num : num;
             return { side: side, letter: letter };
         }
     }
 
     // Формат: просто число (центр, но с числом - редкость)
-    var num = parseFloat(sideStr.replace(',', '.'));
+    num = parseFloat(sideStr.replace(',', '.'));
     if (!isNaN(num) && num >= 0 && num <= 30) {
         return { side: num, letter: '' };
     }
 
     // Формат: число с знаком (+7, -3)
-    match = sideStr.match(/^([+\-])([\d]+)$/);
+    match = sideStr.match(/^([+-])([\d]+)$/);
     if (match) {
-        var num = parseInt(match[2], 10);
+        num = parseInt(match[2], 10);
         if (num >= 0 && num <= 30) {
-            var side = match[1] === '-' ? -num : num;
+            side = match[1] === '-' ? -num : num;
             return { side: side, letter: num > 0 ? 'R' : (num < 0 ? 'L' : '') };
         }
     }
@@ -617,7 +614,7 @@ function pinImportParseDate(dateStr) {
 
     // Убираем диапазон дат, берём первую дату
     // 13-15.08.2026 → 13.08.2026
-    var cleanDate = dateStr.replace(/^(\d{1,2})[\-–]\d{1,2}\./, '$1.');
+    var cleanDate = dateStr.replace(/^(\d{1,2})[-–]\d{1,2}\./, '$1.');
 
     // Парсим ДД.ММ.ГГГГ или ДД.ММ.ГГ
     var match = cleanDate.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
@@ -707,7 +704,7 @@ function pinImportShowRawText(text) {
 
     var html = '<h4>📝 Распознанный текст:</h4>';
     html += '<pre class="pin-import-raw-text" style="background:#f8f9fa;padding:12px;border-radius:6px;font-size:11px;max-height:200px;overflow-y:auto;white-space:pre-wrap;">';
-    html += escapeHtml(text);
+    html += pinImportEscapeHtml(text);
     html += '</pre>';
     html += '<p style="font-size:11px;color:var(--muted);margin-top:8px;">';
     html += 'Если текст распознан неправильно, попробуйте сделать более чёткое фото или используйте ручной ввод.</p>';
@@ -718,7 +715,7 @@ function pinImportShowRawText(text) {
 }
 
 // Экранирование HTML
-function escapeHtml(text) {
+function pinImportEscapeHtml(text) {
     if (!text) return '';
     return String(text)
         .replace(/&/g, '&amp;')
@@ -763,7 +760,7 @@ function pinImportShowManualInput(rawText) {
 
     html += '<textarea id="pin-import-manual-text" class="pin-import-manual-text" rows="12" placeholder="' + placeholder.replace(/\n/g, '&#10;') + '">';
     if (rawText) {
-        html += escapeHtml(rawText);
+        html += pinImportEscapeHtml(rawText);
     }
     html += '</textarea>';
 
@@ -772,15 +769,15 @@ function pinImportShowManualInput(rawText) {
     html += '<input type="text" id="pin-import-manual-date" class="form-input" placeholder="13-15.08.2026" style="max-width:300px;">';
     html += '</div>';
     html += '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">';
-    html += '<button type="button" class="btn btn-g" onclick="pinImportApplyManual()">✅ Применить</button>';
-    html += '<button type="button" class="btn btn-ol" onclick="pinImportHideManual()">Отмена</button>';
+    html += '<button type="button" class="btn btn-g" data-act="pinImportApplyManual">✅ Применить</button>';
+    html += '<button type="button" class="btn btn-ol" data-act="pinImportHideManual">Отмена</button>';
     html += '</div>';
 
     container.innerHTML = html;
     container.hidden = false;
 
     // Показываем контейнер ручного ввода
-    var preview = document.getElementById('pin-import-preview');
+    preview = document.getElementById('pin-import-preview');
     if (preview && !rawText) {
         preview.hidden = true;
     }

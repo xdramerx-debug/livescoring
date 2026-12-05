@@ -673,8 +673,8 @@ function swipe(win, el, dx) {
             check(sheet.querySelector('.pin-measure').textContent.indexOf('4,0 L') !== -1,
                 'SIDE в таблице чисел читается как «4,0 L», а не «-4.0»');
             check(win.pinSideText(4.6) === '4,6 R' && win.pinSideText(-4.6) === '4,6 L' &&
-                win.pinSideText(0) === '0,0',
-                'сторона форматируется числом и буквой L/R');
+                win.pinSideText(0) === 'C',
+                'сторона форматируется числом и буквой L/R, ноль — как C (центр)');
 
             // Точка флажка: UP/DEPTH = 0.25 вглубь → y=0.75 на схеме (перед снизу),
             // SIDE −4 при WIDTH 24 → x = 0.5 − 4/24 = 0.333.
@@ -801,10 +801,14 @@ function swipe(win, el, dx) {
                     6: { zone: 'mc', measure: { up: 3, side: 'abc', depth: 10 } },
                     // Только непроверенная схема: опасная ссылка должна быть
                     // отброшена, а сама зона — остаться рабочей.
-                    7: { zone: 'mc', image: 'javascript' + ':alert(1)' }
+                    7: { zone: 'mc', image: 'javascript' + ':alert(1)' },
+                    8: { zone: 'mc', measure: { up: 9, side: 0, depth: 10, fromCenter: true } }
                 }
             });
-            check(dirty.holes[5] === undefined, 'UP больше DEPTH — измерение отбрасывается как опечатка');
+            check(dirty.holes[5] && dirty.holes[5].measure && dirty.holes[5].measure.up === 99,
+                'UP больше DEPTH сохраняется (пар-3: отсчёт может выходить за задний край грина)');
+            check(dirty.holes[8] === undefined,
+                'отсчёт от центра дальше заднего края (UP > DEPTH/2) отбрасывается как опечатка');
             check(dirty.holes[6] === undefined, 'нечисловой SIDE — измерение отбрасывается');
             check(dirty.holes[7] !== undefined && dirty.holes[7].image === undefined,
                 'опасная ссылка вместо картинки отбрасывается, запись остаётся');

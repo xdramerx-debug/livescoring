@@ -475,7 +475,7 @@ function pinFormatImportedDate(dateStr) {
     // Убираем диапазон дат, берём первую дату
     // 13-15.08.2026 → { start: 13, end: 15, month: 08, year: 2026 }
     // 13.08.2026 → { start: 13, end: null, month: 08, year: 2026 }
-    var match = dateStr.match(/^(\d{1,2})(?:[\-–](\d{1,2}))?\.(\d{2})\.(\d{2,4})$/);
+    var match = dateStr.match(/^(\d{1,2})(?:[-–](\d{1,2}))?\.(\d{2})\.(\d{2,4})$/);
     if (!match) return '';
 
     var startDay = parseInt(match[1], 10);

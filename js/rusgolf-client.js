@@ -350,27 +350,27 @@
             }
         };
 
-        // Две волны вместо одной очереди:
-        //   волна 1 — «наши» каналы (серверная функция, прямой запрос из
-        //             браузера, свой прокси админа);
-        //   волна 2 — публичные посредники и JSONP, если волна 1 не нашла
-        //             игрока. Внутри волны всё идёт параллельно.
-        // Так мобильная сеть не тратит весь бюджет на один зависший канал,
-        // но и лишние запросы к чужим сервисам не уходят, когда сервер ответил.
-        function planOne() {
+        // ВСЕ каналы стартуют одновременно (одна волна).
+        //
+        // В 1.178.0 здесь было две волны: публичные прокси ждали, пока
+        // закончится первая волна. Это оказалось регрессией: серверная функция
+        // не задеплоена, браузерный канал упирается в CORS и добивает остаток
+        // таймаута на <script> — и прокси, которые раньше работали параллельно
+        // с сервером (и давали ответ на компьютере), уже не успевали в бюджет.
+        // Кнопка перестала работать везде. Теперь снова как в рабочей версии:
+        // всё параллельно, у каждого канала свой короткий таймаут, выигрывает
+        // первый с совпадением по ФИО.
+        function plan() {
             if (wanted === 'direct') return ['direct'];
             // Страница или тесты подменили fetchViaProxy своим транспортом —
-            // у него своя логика (админка, мок), и он единственный канал:
-            // ждать параллельно «мёртвые» каналы бессмысленно.
+            // у него своя логика (админка, мок), и он единственный канал.
             if (overriddenProxy) return ['proxy'];
             // В режиме 'proxy' браузер игрока намеренно не участвует: так этот
-            // режим и задумывался (админка, сеть клуба без прямого доступа).
-            return (wanted === 'proxy') ? ['server', 'custom'] : ['server', 'direct', 'custom'];
-        }
-        function planTwo() {
-            if (wanted === 'direct' || overriddenProxy) return [];
-            if (wanted === 'proxy') return ['public', 'jsonp', 'proxy'];
-            return ['public', 'jsonp'];
+            // режим и задумывался (админка, сеть клуба без прямого доступа),
+            // но публичные прокси — часть этого режима.
+            return (wanted === 'proxy')
+                ? ['server', 'custom', 'public', 'jsonp', 'proxy']
+                : ['server', 'direct', 'custom', 'public', 'jsonp'];
         }
 
         function matchesOf(rows) {
@@ -441,20 +441,38 @@
         }
 
         function quest(variant) {
-            var tOpts = { timeoutMs: Math.min(8000, budgetMs) };
+            // Свой прокси админа редко настроен и отвечает мгновенно — ему
+            // можно и секунду. Публичные прокси и сервер — тоже коротко, чтобы
+            // не съедать бюджет одним медленным каналом.
+            var tOpts = { timeoutMs: Math.max(2500, Math.min(6000, budgetMs)) };
             var answeredBefore = answeredCount;
-            return raceOn(planOne(), variant, tOpts).then(function (result) {
+            return raceOn(plan(), variant, tOpts).then(function (result) {
                 if (result || found.length) return result;
-                return raceOn(planTwo(), variant, tOpts).then(function (second) {
-                    if (second) return second;
-                    // false = «каналы ответили, игрока нет», null = «никто не
-                    // ответил». Это разные вещи для перебора написаний ФИО.
-                    // «Нет игрока» отдаём и при пустых ответах: свой прокси или
-                    // сервер могли ответить пустой таблицей по одному написанию
-                    // и найти игрока по другому (Фамилия Имя ↔ Имя Фамилия).
-                    // Не перебираем дальше только когда не ответил НИКТО.
-                    return answeredCount > answeredBefore ? false : null;
-                });
+                // false = «каналы ответили, игрока нет», null = «никто не
+                // ответил». Это разные вещи для перебора написаний ФИО:
+                // пустой ответ по одному написанию не мешает найти игрока по
+                // другому (Фамилия Имя ↔ Имя Фамилия).
+                if (answeredCount > answeredBefore) return false;
+                // Последняя страховка: если не ответил НИКТО, повторяем ровно
+                // тот составной путь, который работал раньше (сервер → публичные
+                // прокси ∥ JSONP внутри fetchViaProxy). Это защита от того, что
+                // новый параллельный набор каналов на чьей-то сети блокируется
+                // целиком. Страница/тесты со своим транспортом сюда не попадают.
+                if (overriddenProxy || wanted === 'direct') return null;
+                return Promise.resolve()
+                    .then(function () { return baseTransport(variant, 1, tOpts); })
+                    .then(function (last) {
+                        var m = matchesOf(last && last.rows);
+                        if (m.length) {
+                            found = found.concat(m);
+                            usedTransport = usedTransport || 'proxy';
+                            return last;
+                        }
+                        return null;
+                    }, function (error) {
+                        recordFailure(variant, 'proxy', error);
+                        return null;
+                    });
             });
         }
 
@@ -817,7 +835,7 @@
         return fetchDirectOnce(target, directTimeout(opts)).then(remember, function () {
             // Первый путь не прошёл (CORS/сеть) — пробуем script-тег: браузер
             // игрока сам обращается к АГР, просто без чтения HTML-ответа.
-            return fetchDirectViaScript(target, Math.min(4000, directTimeout(opts))).then(function (result) {
+            return fetchDirectViaScript(target, Math.min(2000, directTimeout(opts))).then(function (result) {
                 if (result && result.rows && result.rows.length) return remember(result);
                 // Ответа-таблицы нет: страница АГР отработала, но её HTML
                 // браузеру не прочитать (CORS). Это НЕ сбой соединения:

@@ -184,6 +184,28 @@ function fakeFetch(behaviour) {
     check(r11.matches.length === 1 && Date.now() - hungStarted < 8000,
         'зависший серверный канал не блокирует поиск: ответ приходит другим каналом');
 
+    // Регрессия 1.178.0: публичные прокси ждали, пока закончится «первая
+    // волна» каналов, и в бюджет не попадали — кнопка переставала работать
+    // везде (десктоп тоже). Прокси обязаны стартовать ОДНОВРЕМЕННО с сервером.
+    win.localStorage.removeItem('pestovo_rg_proxy');
+    win.fetch = url => {
+        const u = String(url);
+        if (u.startsWith('https://us-central1-')) return new Promise(() => {}); // сервер висит
+        if (u.indexOf('allorigins') !== -1) {
+            return new Promise(resolve => setTimeout(
+                () => resolve({ ok: true, status: 200, text: () => Promise.resolve(TABLE) }), 400));
+        }
+        return Promise.reject(new Error('blocked'));
+    };
+    win.pestovoFunctions = () => Promise.resolve({
+        httpsCallable: () => () => new Promise(() => {}) // вызов функции висит
+    });
+    const parallelStarted = Date.now();
+    const r12 = await client.searchByName('Иванов Иван', { mode: 'fallback', timeoutMs: 8000, budgetMs: 15000 });
+    const parallelMs = Date.now() - parallelStarted;
+    check(r12.matches.length === 1 && parallelMs < 2500,
+        'публичный прокси отвечает параллельно с сервером, а не после него (' + parallelMs + ' мс)');
+
     // Офлайн (PWA без сети) — отдельная ошибка, а не «АГР недоступен».
     const realOnLine = Object.getOwnPropertyDescriptor(win.navigator, 'onLine');
     Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false });

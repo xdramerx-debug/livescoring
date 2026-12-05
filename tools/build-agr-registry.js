@@ -71,43 +71,69 @@ function lastPage(text) {
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 /**
- * Транспорты для сборки. Сайт АГР не отдаёт CORS (это важно только для
- * браузера), но из CI он может резать по TLS/антиботу, поэтому путей
- * несколько и они пробуются по очереди.
+ * Транспорты для сборки.
+ *
+ * Сайт АГР не отдаёт CORS — для браузера это приговор, но из CI это
+ * неважно. Зато чужой сайт (и r.jina.ai с его лимитом запросов) быстро
+ * начинает отказывать, если долбить его сотней запросов подряд: первый полный
+ * прогон проходил, второй падал за 10 секунд — все транспорты отвечали
+ * «fetch failed». Поэтому: паузы между страницами, повторы с backoff и
+ * переключение на резервный транспорт, если основной начал отказывать.
  */
+const PACE_MS = Number(process.env.AGR_PACE_MS || 700);       // пауза между страницами
+const JINA_PACE_MS = Number(process.env.AGR_JINA_PACE_MS || 4000); // лимит r.jina.ai
+const RETRIES = 3;
+
+let activeTransport = 0;   // индекс текущего транспорта
+let consecutiveFails = 0;
+
 function transports(url) {
     const enc = encodeURIComponent(url);
     return [
-        { name: 'direct', url },
-        { name: 'r.jina.ai', url: 'https://r.jina.ai/' + url },
-        { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + enc },
-        { name: 'codetabs', url: 'https://api.codetabs.com/v1/proxy?quest=' + enc }
+        // Прямой запрос — самый быстрый и не зависит от чужого лимита.
+        { name: 'direct', url, pace: PACE_MS },
+        // r.jina.ai отдаёт markdown-таблицу; у бесплатного доступа лимит
+        // запросов в минуту, поэтому идём медленно.
+        { name: 'r.jina.ai', url: 'https://r.jina.ai/' + url, pace: JINA_PACE_MS },
+        { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + enc, pace: PACE_MS },
+        { name: 'codetabs', url: 'https://api.codetabs.com/v1/proxy?quest=' + enc, pace: PACE_MS }
     ];
 }
 
-/** Одна страница: перебирает транспорты, при неудаче всех — повтор с паузой. */
-async function fetchPage(url, attempt) {
-    attempt = attempt || 0;
+async function tryTransport(t, url) {
+    const res = await fetch(t.url, {
+        headers: { 'User-Agent': UA, Accept: 'text/html,text/plain', 'Accept-Language': 'ru' },
+        signal: AbortSignal.timeout(30000)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    if (!parseRows(text).length) throw new Error('таблица пустая (' + text.length + ' байт)');
+    return text;
+}
+
+/** Одна страница: текущий транспорт, при отказе — следующий, с повторами. */
+async function fetchPage(url) {
+    const list = transports(url);
     const errors = [];
-    for (const t of transports(url)) {
-        try {
-            const res = await fetch(t.url, {
-                headers: { 'User-Agent': UA, Accept: 'text/html,text/plain', 'Accept-Language': 'ru' },
-                signal: AbortSignal.timeout(30000)
-            });
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            const text = await res.text();
-            if (parseRows(text).length) return text;
-            errors.push(t.name + ': таблица пустая (' + text.length + ' байт)');
-        } catch (e) {
-            errors.push(t.name + ': ' + (e && e.message));
+    for (let i = 0; i < list.length; i++) {
+        const t = list[(activeTransport + i) % list.length];
+        for (let attempt = 0; attempt < RETRIES; attempt++) {
+            try {
+                const text = await tryTransport(t, url);
+                activeTransport = list.indexOf(t);
+                consecutiveFails = 0;
+                return text;
+            } catch (e) {
+                errors.push(t.name + '#' + (attempt + 1) + ': ' + (e && e.message));
+                if (attempt < RETRIES - 1) await sleep(1500 * (attempt + 1));
+            }
         }
+        // Три отказа подряд — этот транспорт, похоже, нас притормозил: дальше
+        // работаем следующим, он станет основным.
+        consecutiveFails++;
+        if (consecutiveFails >= 2) activeTransport = (activeTransport + 1) % list.length;
     }
-    if (attempt < 2) {
-        await sleep(2000 * (attempt + 1));
-        return fetchPage(url, attempt + 1);
-    }
-    throw new Error('ни один транспорт не отдал таблицу — ' + errors.join('; '));
+    throw new Error('ни один транспорт не отдал таблицу — ' + errors.slice(-4).join('; '));
 }
 
 function render(rows, label) {
@@ -153,7 +179,9 @@ async function scrape(base, pages) {
         }
         if (page % 10 === 0 || page === last) console.log('  стр. ' + page + '/' + last + ' — всего строк ' + all.length);
         if (page >= last) break;
-        await sleep(120); // вежливость к чужому сайту
+        // Вежливость к чужому сайту и его лимитам: без паузы сайт
+        // начинает отказывать, и сборка рушится на середине.
+        await sleep(transports(url)[activeTransport].pace);
     }
     return all;
 }

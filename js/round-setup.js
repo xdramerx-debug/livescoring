@@ -659,21 +659,13 @@ function refreshSetupPlayerHandicap(idx) {
         var isUnavailable = /недоступ|unavailable|proxies|timeout/i.test(msg);
         if (isUnavailable) {
             var agrUrl = 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent(query || '');
+            // Сохраняем данные формы перед переходом
+            saveSetupFormState();
             var promptMsg = (typeof currentLang !== 'undefined' && currentLang === 'en')
-                ? 'Open AGR search? You can copy the handicap manually.'
-                : 'Открыть поиск в АГР? Гандикап можно будет ввести вручную.';
+                ? 'Open AGR search in a new tab? You can copy the handicap manually.'
+                : 'Открыть поиск в АГР в новой вкладке? Гандикап можно будет ввести вручную.';
             if (typeof window !== 'undefined' && window.confirm(promptMsg)) {
-                try {
-                    // В PWA window.open может не работать, используем location
-                    var opened = window.open(agrUrl, '_blank', 'noopener');
-                    if (!opened || opened.closed || typeof opened.closed === 'undefined') {
-                        // Fallback: открываем в текущем окне
-                        window.location.href = agrUrl;
-                    }
-                } catch (e) {
-                    // Если всё не работает, открываем в текущем окне
-                    window.location.href = agrUrl;
-                }
+                openAgrInNewTab(agrUrl);
             }
         }
     }).then(function () {
@@ -682,6 +674,101 @@ function refreshSetupPlayerHandicap(idx) {
         syncSetupHcpRefreshButton(idx);
         if (button) button.setAttribute('title', t('refresh_hcp_from_rusgolf'));
     });
+}
+
+// Сохранение состояния формы setup-round в sessionStorage
+function saveSetupFormState() {
+    try {
+        var cards = document.querySelectorAll('#player-slots .setup-player-card');
+        var state = { savedAt: Date.now(), players: [] };
+        cards.forEach(function (card) {
+            var idx = card.getAttribute('data-pidx');
+            if (!idx) return;
+            var nameEl = document.getElementById('pl-name-' + idx);
+            var lastEl = document.getElementById('pl-last-' + idx);
+            var genderEl = document.getElementById('pl-gender-' + idx);
+            var teeEl = document.getElementById('pl-tee-' + idx);
+            var hcpEl = document.getElementById('pl-hcp-' + idx);
+            state.players.push({
+                idx: idx,
+                name: nameEl ? nameEl.value : '',
+                last: lastEl ? lastEl.value : '',
+                gender: genderEl ? genderEl.value : 'men',
+                tee: teeEl ? teeEl.value : 'bl',
+                hcp: hcpEl ? hcpEl.value : ''
+            });
+        });
+        sessionStorage.setItem('pestovo_setup_draft', JSON.stringify(state));
+    } catch (e) { console.warn('[setup] save draft failed', e); }
+}
+
+// Восстановление состояния формы setup-round из sessionStorage
+function restoreSetupFormState() {
+    try {
+        var raw = sessionStorage.getItem('pestovo_setup_draft');
+        if (!raw) return false;
+        var state = JSON.parse(raw);
+        if (!state || !state.players || !state.players.length) return false;
+        // Не восстанавливаем слишком старые данные (> 30 минут)
+        if (Date.now() - state.savedAt > 30 * 60 * 1000) {
+            sessionStorage.removeItem('pestovo_setup_draft');
+            return false;
+        }
+        state.players.forEach(function (p) {
+            var nameEl = document.getElementById('pl-name-' + p.idx);
+            var lastEl = document.getElementById('pl-last-' + p.idx);
+            var genderEl = document.getElementById('pl-gender-' + p.idx);
+            var teeEl = document.getElementById('pl-tee-' + p.idx);
+            var hcpEl = document.getElementById('pl-hcp-' + p.idx);
+            if (nameEl && p.name) nameEl.value = p.name;
+            if (lastEl && p.last) lastEl.value = p.last;
+            if (genderEl && p.gender) genderEl.value = p.gender;
+            if (teeEl && p.tee) teeEl.value = p.tee;
+            if (hcpEl && p.hcp) {
+                hcpEl.value = p.hcp;
+                // Пересчитать полевой гандикап
+                if (typeof calcPlayerFieldHcp === 'function') {
+                    try { calcPlayerFieldHcp(p.idx); } catch (e) { /* ignore */ }
+                }
+            }
+        });
+        sessionStorage.removeItem('pestovo_setup_draft');
+        return true;
+    } catch (e) { console.warn('[setup] restore draft failed', e); return false; }
+}
+
+// Открытие АГР в новой вкладке надёжным способом
+function openAgrInNewTab(url) {
+    try {
+        // Способ 1: window.open (может не работать в PWA)
+        var opened = window.open(url, '_blank', 'noopener,noreferrer');
+        if (opened && !opened.closed && typeof opened.closed !== 'undefined') return true;
+    } catch (e) { /* ignore */ }
+    try {
+        // Способ 2: создание <a> элемента с target="_blank"
+        var a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        return true;
+    } catch (e) { /* ignore */ }
+    // Способ 3: показать URL для ручного копирования
+    var copyMsg = (typeof currentLang !== 'undefined' && currentLang === 'en')
+        ? 'Copy this link and open in your browser:\n\n' + url
+        : 'Скопируйте ссылку и откройте в браузере:\n\n' + url;
+    if (window.prompt(copyMsg, url)) {
+        // Пользователь нажал OK — пытаемся скопировать в буфер
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url);
+            }
+        } catch (e) { /* ignore */ }
+    }
+    return false;
 }
 
 // Режим сопоставления форм имён задаётся в админке (settings/nameMatching);
@@ -908,4 +995,13 @@ document.addEventListener('DOMContentLoaded', function() {
         var p = new URLSearchParams(window.location.search);
         if (!p.get('round')) initUnifiedSetup();
     } catch (e) { console.warn('[silent]', e); }
+
+    // Восстановление черновика формы после возврата из АГР
+    setTimeout(function() {
+        if (restoreSetupFormState()) {
+            if (typeof toast === 'function') {
+                toast(currentLang === 'en' ? 'Form restored from previous session' : 'Данные формы восстановлены', 'success');
+            }
+        }
+    }, 500);
 });

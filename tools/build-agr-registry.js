@@ -87,11 +87,29 @@ const RETRIES = 3;
 let activeTransport = 0;   // индекс текущего транспорта
 let consecutiveFails = 0;
 
+/**
+ * Запасной транспорт через системный curl.
+ *
+ * Node-овский fetch (undici) падает на «неправильном» TLS мгновенным
+ * `fetch failed` — а сайт АГР как раз старый: OpenSSL в Node отказывается
+ * от такого рукопожатия. curl с ослабленным seclevel обычно проходит, поэтому
+ * в CI это отдельный путь.
+ */
+function curlGet(url, timeoutSec) {
+    const { execFileSync } = require('child_process');
+    const args = ['-sS', '--max-time', String(timeoutSec || 30), '-L',
+        '-A', UA, '-H', 'Accept-Language: ru',
+        // Устаревшие наборы шифров и TLS 1.2 — именно на них спотыкается Node.
+        '--tlsv1.2', '--ciphers', 'DEFAULT@SECLEVEL=1', url];
+    return execFileSync('curl', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+}
+
 function transports(url) {
     const enc = encodeURIComponent(url);
     return [
         // Прямой запрос — самый быстрый и не зависит от чужого лимита.
         { name: 'direct', url, pace: PACE_MS },
+        { name: 'curl', url, pace: PACE_MS, fn: () => curlGet(url) },
         // r.jina.ai отдаёт markdown-таблицу; у бесплатного доступа лимит
         // запросов в минуту, поэтому идём медленно.
         { name: 'r.jina.ai', url: 'https://r.jina.ai/' + url, pace: JINA_PACE_MS },
@@ -101,6 +119,11 @@ function transports(url) {
 }
 
 async function tryTransport(t) {
+    if (t.fn) {
+        const text = t.fn() || '';
+        if (!parseRows(text).length) throw new Error('таблица пустая (' + text.length + ' байт)');
+        return text;
+    }
     const res = await fetch(t.url, {
         headers: { 'User-Agent': UA, Accept: 'text/html,text/plain', 'Accept-Language': 'ru' },
         signal: AbortSignal.timeout(30000)

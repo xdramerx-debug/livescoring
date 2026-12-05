@@ -469,20 +469,6 @@
                 // (в консоли это видно как ERR_FAILED по два раза на каждый
                 // прокси). Перебираем написания ФИО, пока не кончится бюджет.
                 return null;
-                return Promise.resolve()
-                    .then(function () { return baseTransport(variant, 1, tOpts); })
-                    .then(function (last) {
-                        var m = matchesOf(last && last.rows);
-                        if (m.length) {
-                            found = found.concat(m);
-                            usedTransport = usedTransport || 'proxy';
-                            return last;
-                        }
-                        return null;
-                    }, function (error) {
-                        recordFailure(variant, 'proxy', error);
-                        return null;
-                    });
             });
         }
 

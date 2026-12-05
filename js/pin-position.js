@@ -330,13 +330,17 @@ function pinZoneLabel(zone) {
 // зону из PIN_ZONES, отбрасывается: панель показывает только проверенные
 // данные, а мусор в базе не ломает экран ввода счёта.
 function normalizePinPositions(value) {
-    var out = { enabled: true, updatedAt: 0, updatedBy: '', note: '', importedDate: '', holes: {} };
+    var out = { enabled: true, updatedAt: 0, updatedBy: '', note: '', importedDate: '', displayMode: 'full', holes: {} };
     if (!value || typeof value !== 'object') return out;
     if (value.enabled === false || value.enabled === 0 || value.enabled === 'false') out.enabled = false;
     out.updatedAt = parseInt(value.updatedAt, 10) || 0;
     out.updatedBy = typeof value.updatedBy === 'string' ? value.updatedBy : '';
     out.note = typeof value.note === 'string' ? value.note.slice(0, 280) : '';
     out.importedDate = typeof value.importedDate === 'string' ? value.importedDate : '';
+    // Сохраняем режим отображения
+    if (value.displayMode && PIN_DISPLAY_MODES[value.displayMode]) {
+        out.displayMode = value.displayMode;
+    }
     var holes = value.holes && typeof value.holes === 'object' ? value.holes : {};
     Object.keys(holes).forEach(function (key) {
         var h = parseInt(key, 10);

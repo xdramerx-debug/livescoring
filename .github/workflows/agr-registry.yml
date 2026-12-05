@@ -13,6 +13,17 @@ on:
   schedule:
     - cron: '0 0 * * *'
   workflow_dispatch:
+  # Первая полная сборка не должна ждать полуночи: как только меняется сам
+  # сборщик, реестр или этот файл — пересобираем сразу.
+  # Коммит бота, сделанный с GITHUB_TOKEN, новых запусков не порождает,
+  # поэтому цикла нет.
+  push:
+    branches:
+      - arena/01a02acd-livescoring
+    paths:
+      - 'js/agr-registry.js'
+      - 'tools/build-agr-registry.js'
+      - '.github/workflows/agr-registry.yml'
 
 permissions:
   contents: write

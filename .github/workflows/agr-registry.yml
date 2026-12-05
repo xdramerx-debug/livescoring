@@ -60,6 +60,21 @@ jobs:
       - name: Проверить, что реестр не усох
         run: node tools/check-agr-registry.js
 
+      - name: Диагностика реестра (всегда)
+        if: always()
+        run: |
+          node -e "
+            const fs=require('fs'),vm=require('vm');
+            const src=fs.readFileSync('js/agr-registry.js','utf8');
+            const sb={window:{}}; sb.window.window=sb.window; vm.createContext(sb); vm.runInContext(src,sb);
+            const r=sb.window.PestovoAgrRegistry||{};
+            const p=r.people||[];
+            console.log('DIAG people='+p.length+' updatedAt='+r.updatedAt+' newest='+r.newestHcpDate);
+            console.log('DIAG sample='+JSON.stringify(p.slice(0,2)));
+            const bad=p.filter(x=>!/^RU\d{6,}$/.test(String(x.number||''))||!x.fio);
+            console.log('DIAG bad='+bad.length+' '+JSON.stringify(bad.slice(0,3)));
+          "
+
       - name: Обновить версии ассетов
         run: node tools/rev-assets.js
 

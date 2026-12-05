@@ -742,8 +742,14 @@ function openAgrInNewTab(url) {
     try {
         // Способ 1: window.open (может не работать в PWA)
         var opened = window.open(url, '_blank', 'noopener,noreferrer');
-        if (opened && !opened.closed && typeof opened.closed !== 'undefined') return true;
-    } catch (e) { /* ignore */ }
+        if (opened && !opened.closed && typeof opened.closed !== 'undefined') {
+            console.log('[AGR] Opened in new tab');
+            return true;
+        }
+    } catch (e) { 
+        console.warn('[AGR] window.open failed', e);
+    }
+    
     try {
         // Способ 2: создание <a> элемента с target="_blank"
         var a = document.createElement('a');
@@ -754,19 +760,30 @@ function openAgrInNewTab(url) {
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
+        console.log('[AGR] Clicked link element');
         return true;
-    } catch (e) { /* ignore */ }
+    } catch (e) { 
+        console.warn('[AGR] link click failed', e);
+    }
+    
     // Способ 3: показать URL для ручного копирования
     var copyMsg = (typeof currentLang !== 'undefined' && currentLang === 'en')
         ? 'Copy this link and open in your browser:\n\n' + url
         : 'Скопируйте ссылку и откройте в браузере:\n\n' + url;
-    if (window.prompt(copyMsg, url)) {
+    
+    var result = window.prompt(copyMsg, url);
+    if (result !== null) {
         // Пользователь нажал OK — пытаемся скопировать в буфер
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(url);
+                if (typeof toast === 'function') {
+                    toast(currentLang === 'en' ? 'Link copied!' : 'Ссылка скопирована!', 'success');
+                }
             }
-        } catch (e) { /* ignore */ }
+        } catch (e) { 
+            console.warn('[AGR] clipboard failed', e);
+        }
     }
     return false;
 }

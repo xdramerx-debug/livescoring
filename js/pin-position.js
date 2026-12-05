@@ -95,7 +95,7 @@ var PIN_MEASURE_DEFAULTS = { depth: 30, width: 24 };
 // (+ вправо / − влево), поэтому у него минимум отрицательный.
 var PIN_MEASURE_RANGE = {
     depth: { min: 1, max: 120 },
-    up: { min: 0, max: 120 },
+    up: { min: -60, max: 120 },
     side: { min: -60, max: 60 },
     width: { min: 0, max: 120 }
 };
@@ -157,9 +157,8 @@ function pinMeasureOrNull(raw) {
         if (up > depth / 2) return null;
         return { depth: depth, up: up, side: side, width: width, fromCenter: true };
     }
-    // UP не может быть больше глубины грина: такое число — опечатка, а не
-    // позиция, поэтому такую лунку считаем неизмеренной, а не «за грином».
-    if (up > depth) return null;
+    // UP может быть отрицательным (ближе к ти чем передний край) или больше глубины
+    // (дальше заднего края) — такое значение принимаем как есть для пар 3.
     return { depth: depth, up: up, side: side, width: width };
 }
 
@@ -732,17 +731,10 @@ function pinRenderTournamentCard(activeHole, activePin) {
         var on = '';
         var side = '';
         var depth = '';
-        var isPar3 = (typeof holePar === 'function') ? holePar(h) === 3 : false;
         
         if (measure) {
-            // Для пар 3 показываем отклонение от центра грина со знаком + или -
-            if (isPar3 && measure.up && measure.depth) {
-                var center = measure.depth / 2;
-                var deviation = measure.up - center;
-                on = (deviation >= 0 ? '+' : '') + deviation.toFixed(0);
-            } else {
-                on = measure.up ? measure.up.toFixed(0) : '';
-            }
+            // Показываем ON значение как есть (админ вводит сам со знаком +/- для пар 3)
+            on = measure.up !== null && measure.up !== undefined ? String(measure.up) : '';
             // Показываем C если sideLetter пустой или C
             if (measure.side) {
                 var sideLetter = p.sideLetter || 'C';

@@ -45,6 +45,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Диагностика транспортов
+        run: node tools/agr-probe.js 2>&1 | tee agr-probe.log || true
+
       - name: Собрать полный реестр АГР
         # pipefail: без него tee глотает ненулевой код сборки и шаг «зелёный».
         run: |
@@ -65,7 +68,7 @@ jobs:
           node tools/rev-assets.js
           # Лог сборки тоже коммитим: по нему видно, что именно произошло
           # (логи и артефакты Actions снаружи часто недоступны).
-          git add js/agr-registry.js sw.js agr-build.log
+          git add js/agr-registry.js sw.js agr-build.log agr-probe.log
           if git diff --cached --quiet; then
             echo "Реестр без изменений ($SUMMARY)"
             exit 0

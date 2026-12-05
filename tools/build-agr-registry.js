@@ -200,7 +200,7 @@ async function scrape(base, pages) {
             last = lastPage(text);
             console.log('страниц в реестре: ' + last);
         }
-        if (page % 10 === 0 || page === last) console.log('  стр. ' + page + '/' + last + ' — всего строк ' + all.length);
+        console.log('  стр. ' + page + '/' + last + ' — строк на странице ' + rows.length + ', всего ' + all.length);
         if (page >= last) break;
         // Вежливость к чужому сайту и его лимитам: без паузы сайт
         // начинает отказывать, и сборка рушится на середине.
@@ -220,6 +220,15 @@ async function main() {
     } else {
         const base = club ? SITE + '?search=' + encodeURIComponent(club) : SITE;
         rows = await scrape(base, MAX_PAGES);
+        console.log('ИТОГО строк после обхода: ' + rows.length);
+        if (!club && rows.length < 500) {
+            // Страницы не открылись или пагинация не сработала — второй заход
+            // только через r.jina.ai (он отдаёт markdown и держит лимит иначе).
+            console.log('Мало строк — повтор через r.jina.ai');
+            activeTransport = 1;
+            rows = rows.concat(await scrape(base, MAX_PAGES));
+            console.log('ИТОГО после повтора: ' + rows.length);
+        }
     }
 
     const uniq = new Map();

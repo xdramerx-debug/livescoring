@@ -46,7 +46,7 @@ jobs:
           node-version: '22'
 
       - name: Собрать полный реестр АГР
-        run: node tools/build-agr-registry.js 2>&1 | tee agr-build.log
+        run: node tools/build-agr-registry.js 2>&1 | tee agr-build.log 2>&1 | tee agr-build.log
 
       # Проверки идут ПОСЛЕ коммита и не блокируют его: сборщик сам не даёт
       # записать меньше 500 строк, а доставить данные важнее формальностей.
@@ -60,7 +60,9 @@ jobs:
           # именно лишний require('./agr-build.json') ронял этот шаг.
           SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
           node tools/rev-assets.js
-          git add js/agr-registry.js sw.js
+          # Лог сборки тоже коммитим: по нему видно, что именно произошло
+          # (логи и артефакты Actions снаружи часто недоступны).
+          git add js/agr-registry.js sw.js agr-build.log
           if git diff --cached --quiet; then
             echo "Реестр без изменений ($SUMMARY)"
             exit 0

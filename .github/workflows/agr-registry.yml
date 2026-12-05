@@ -56,14 +56,16 @@ jobs:
         run: |
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
-          SUMMARY=$(node -e "const s=require('./agr-build.json');console.log(s.players+' игроков, HI от '+s.newestHcpDate)")
+          # Сводку считаем по самому файлу: никаких внешних зависимостей —
+          # именно лишний require('./agr-build.json') ронял этот шаг.
+          SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
           node tools/rev-assets.js
-          git add js/agr-registry.js sw.js agr-build.json
+          git add js/agr-registry.js sw.js
           if git diff --cached --quiet; then
-            echo "Реестр без изменений"
+            echo "Реестр без изменений ($SUMMARY)"
             exit 0
           fi
-          git commit -m "АГР: ежедневное обновление реестра — $SUMMARY (авто)"
+          git commit -m "АГР: обновление реестра — $SUMMARY (авто)"
           git push origin HEAD:${{ github.ref_name }}
 
       - name: Проверить целостность реестра

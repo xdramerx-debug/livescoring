@@ -1,0 +1,37 @@
+name: AGR registry
+
+# Локальный реестр клуба «Пестово» (js/agr-registry.js) — данные публичного
+# реестра АГР. Обновляем раз в сутки и вручную, чтобы гандикапы не устаревали.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: arena/01a02acd-livescoring
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Собрать реестр из АГР
+        run: node tools/build-agr-registry.js
+      - name: Обновить версии ассетов
+        run: node tools/rev-assets.js
+      - name: Закоммитить изменения
+        run: |
+          git config user.name "agr-registry-bot"
+          git config user.email "actions@github.com"
+          git add js/agr-registry.js sw.js *.html 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Реестр без изменений"
+            exit 0
+          fi
+          git commit -m "АГР: обновлён локальный реестр клуба (авто)"
+          git push

@@ -655,16 +655,16 @@ function pinPanelHTML(id, hole, pin) {
         '<button type="button" class="pin-tab" data-act="pestovoPinExpand" data-arg="' + escapeHtml(id) + '"' +
             ' aria-controls="' + escapeHtml(id) + '-sheet" aria-expanded="false"' +
             ' title="' + (en ? 'Swipe left to open the pin position' : 'Свайп влево — открыть пин-позицию') + '"' +
-            ' aria-label="' + (en ? 'Pin position, hole ' : 'Пин-позиция, лунка ') + escapeHtml(hole) + '">' +
+            ' aria-label="' + (en ? 'Flag position, hole ' : 'Положение флага, лунка ') + escapeHtml(hole) + '">' +
             '<span class="pin-tab__flag"><i class="fas fa-flag" aria-hidden="true"></i></span>' +
             '<span class="pin-tab__hole">' + escapeHtml(hole) + '</span>' +
             '<span class="pin-tab__hint"><i class="fas fa-chevron-left" aria-hidden="true"></i></span>' +
         '</button>' +
         '<div class="pin-sheet pin-sheet--' + displayMode + '" id="' + escapeHtml(id) + '-sheet" role="region" tabindex="-1" aria-hidden="true"' +
-            ' aria-label="' + (en ? 'Pin position' : 'Пин-позиция') + '">' +
+            ' aria-label="' + (en ? 'Flag position on green' : 'Положение флага на грине') + '">' +
             '<div class="pin-sheet__top">' +
                 '<span class="pin-sheet__kicker"><i class="fas fa-flag" aria-hidden="true"></i> ' +
-                    (en ? 'Pin position' : 'Пин-позиция') + '</span>' +
+                    (en ? 'Flag position on green' : 'Положение флага на грине') + '</span>' +
                 '<button type="button" class="pin-sheet__close" data-act="pestovoPinCollapse"' +
                     ' data-arg="' + escapeHtml(id) + '" aria-label="' + (en ? 'Collapse' : 'Свернуть') + '">' +
                     '<i class="fas fa-xmark" aria-hidden="true"></i></button>' +
@@ -707,17 +707,18 @@ function renderPinPanel(inst) {
 // Рендер турнирной карточки (таблица всех лунок с логотипом)
 function pinRenderTournamentCard(activeHole, activePin) {
     var en = pinPanelLangEn();
-    var club = typeof clubData !== 'undefined' ? clubData : {};
-    var clubName = club.name || (en ? 'Golf Club' : 'Гольф-клуб');
-    var logoUrl = club.logo || '';
     
-    // Получаем дату из pinPositionsState
+    // Получаем дату из pinPositionsState или используем сегодняшнюю
     var dateText = '';
     if (pinPositionsState && pinPositionsState.importDate) {
         dateText = pinPositionsState.importDate;
     } else if (pinPositionsState && pinPositionsState.updatedAt) {
         var d = new Date(pinPositionsState.updatedAt);
         dateText = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    } else {
+        // По умолчанию - сегодняшняя дата
+        var today = new Date();
+        dateText = today.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
     }
     
     // Собираем данные по всем лункам
@@ -734,12 +735,23 @@ function pinRenderTournamentCard(activeHole, activePin) {
         
         if (measure) {
             on = measure.up ? measure.up.toFixed(0) : '';
-            side = p.sideLetter ? (measure.side ? measure.side.toFixed(0) + ' ' + p.sideLetter : '') : '';
+            // Показываем C если sideLetter пустой или C
+            if (measure.side) {
+                var sideLetter = p.sideLetter || 'C';
+                side = measure.side.toFixed(0) + ' ' + sideLetter;
+            } else {
+                side = 'C';
+            }
             depth = measure.depth ? measure.depth.toFixed(0) : '';
         } else if (zoneMeta) {
             // Если нет точных измерений, показываем зону
             on = zoneMeta.up ? zoneMeta.up : '';
-            side = p.sideLetter ? (zoneMeta.side ? zoneMeta.side + ' ' + p.sideLetter : '') : '';
+            if (zoneMeta.side) {
+                var sideLetter2 = p.sideLetter || 'C';
+                side = zoneMeta.side + ' ' + sideLetter2;
+            } else {
+                side = 'C';
+            }
         }
         
         holesData.push({
@@ -778,9 +790,8 @@ function pinRenderTournamentCard(activeHole, activePin) {
     tipsHtml += '</div>';
     
     return '<div class="pin-tournament-card">' +
-        (logoUrl ? '<div class="pin-tournament-logo"><img src="' + escapeHtml(logoUrl) + '" alt="' + escapeHtml(clubName) + '"></div>' : 
-                  '<div class="pin-tournament-logo-placeholder"><i class="fas fa-golf-ball-tee"></i></div>') +
-        '<div class="pin-tournament-title">' + escapeHtml(clubName) + '</div>' +
+        '<div class="pin-tournament-logo"><img src="img/logo.png" alt="Logo"></div>' +
+        '<div class="pin-tournament-title">' + (en ? 'GOLF CLUB' : 'ГОЛЬФ-КЛУБ') + '</div>' +
         (dateText ? '<div class="pin-tournament-date">' + escapeHtml(dateText) + '</div>' : '') +
         tableHtml +
         tipsHtml +

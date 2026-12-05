@@ -63,21 +63,23 @@ jobs:
       - name: Закоммитить реестр
         if: always()
         run: |
+          set -x
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
-          # Сводку считаем по самому файлу: никаких внешних зависимостей —
-          # именно лишний require('./agr-build.json') ронял этот шаг.
-          SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
-          node tools/rev-assets.js
-          # Лог сборки тоже коммитим: по нему видно, что именно произошло
-          # (логи и артефакты Actions снаружи часто недоступны).
-          git add js/agr-registry.js sw.js agr-build.log
+          # rev-assets не должен ронять доставку данных: если он споткнулся,
+          # коммитим без него, а версии поправит следующий прогон.
+          node tools/rev-assets.js || echo "rev-assets не удался — пропускаю"
+          git add -A js/agr-registry.js sw.js agr-build.log 2>/dev/null || git add -A
           if git diff --cached --quiet; then
-            echo "Реестр без изменений ($SUMMARY)"
+            echo "Реестр без изменений"
             exit 0
           fi
+          SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
           git commit -m "АГР: обновление реестра — $SUMMARY (авто)"
-          git push origin HEAD:${{ github.ref_name }} || echo "push не удался (ветка защищена?)"
+          # Подтягиваем возможные новые коммиты: иначе push отвергается как
+          # non-fast-forward и данные не доезжают до репозитория.
+          git pull --rebase --autostash origin "${{ github.ref_name }}" || true
+          git push origin "HEAD:${{ github.ref_name }}"
 
       - name: Проверить целостность реестра
         run: node tools/check-agr-registry.js

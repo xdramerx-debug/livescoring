@@ -271,6 +271,15 @@ async function main() {
 }
 
 if (require.main === module) {
-    main().catch(e => { console.error('agr-registry:', e && e.message); process.exit(1); });
+    // Общий предохранитель: сборка не должна висеть. Останавливаемся и
+    // сообщаем, сколько успели, вместо бесконечного ожидания.
+    const LIMIT_MS = Number(process.env.AGR_LIMIT_MS || 20 * 60 * 1000);
+    const guard = setTimeout(() => {
+        console.error('agr-registry: превышен лимит ' + Math.round(LIMIT_MS / 1000) + ' с — останавливаюсь');
+        process.exit(1);
+    }, LIMIT_MS);
+    guard.unref();
+    main().then(() => clearTimeout(guard))
+        .catch(e => { console.error('agr-registry:', e && e.message); clearTimeout(guard); process.exit(1); });
 }
 module.exports = { parseRows, lastPage, render };

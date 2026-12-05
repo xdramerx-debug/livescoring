@@ -51,10 +51,17 @@ jobs:
           node-version: '22'
 
       - name: Собрать полный реестр АГР
-        # pipefail: без него tee глотает ненулевой код сборки и шаг «зелёный».
         run: |
-          set -o pipefail
+          set +e
           node tools/build-agr-registry.js 2>&1 | tee agr-build.log
+          CODE=${PIPESTATUS[0]}
+          # Аннотация читается через API (логи и артефакты часто недоступны),
+          # поэтому причина падения печатается именно сюда.
+          if [ "$CODE" -ne 0 ]; then
+            MSG=$(tail -c 1200 agr-build.log | tr '\n' '~')
+            echo "::error title=agr-build($CODE)::$MSG"
+          fi
+          exit $CODE
 
       # Проверки идут ПОСЛЕ коммита и не блокируют его: сборщик сам не даёт
       # записать меньше 500 строк, а доставить данные важнее формальностей.

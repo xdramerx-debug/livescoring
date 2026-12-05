@@ -64,11 +64,12 @@ win.document.head.appendChild = node => { setTimeout(() => node.onerror && node.
     const none = client.registryRows().find(r => r.number === 'RU012726');
     check(none && none.hcp === null, 'игрок без гандикапа («-») не считается найденным с HI');
 
-    // 4) Посторонний игрок: реестр не выдумывает совпадений, поиск уходит в сеть.
+    // 4) Несуществующий игрок: реестр не выдумывает совпадений. В реестре
+    //    теперь весь АГР, поэтому берём заведомо вымышленное ФИО.
     win.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-    const stranger = await client.searchByName('Абрамов Максим Владимирович', { budgetMs: 4000, lastName: 'Абрамов' });
-    check(!stranger.unique || stranger.unique.fio !== 'Абрамов Максим Владимирович',
-        'игрока не из клуба реестр не подставляет из чужих данных');
+    const stranger = await client.searchByName('Зюганов Тимур Фарафонович', { budgetMs: 4000, lastName: 'Зюганов' });
+    check(!stranger.unique, 'вымышленный игрок не находится в реестре');
+    check(stranger.matches.length === 0, 'реестр не выдаёт чужие совпадения на несуществующее ФИО');
 
     if (failures) { console.error('\n' + failures + ' проверок провалено'); process.exit(1); }
     console.log('\nВсе проверки локального реестра АГР пройдены ✔');

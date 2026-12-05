@@ -1,14 +1,25 @@
 name: AGR registry
 
-# Локальный реестр клуба «Пестово» (js/agr-registry.js) — данные публичного
-# реестра АГР. Обновляем раз в сутки и вручную, чтобы гандикапы не устаревали.
+# Полная локальная копия реестра АГР (js/agr-registry.js).
+#
+# Кнопка «Обновить гандикап из АГР» ищет игрока в этом файле: мгновенно, без
+# сети, без прокси и без серверной функции. Реестр нужно регулярно освежать —
+# отсюда ежедневная пересборка.
+#
+# Расписание: 00:00 UTC. GitHub cron всегда в UTC, а 00:00 UTC = 03:00 МСК
+# (в России нет перехода на летнее время, смещение постоянное).
+# Запуск вручную: Actions → AGR registry → Run workflow (ветку можно выбрать).
 on:
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: agr-registry
+  cancel-in-progress: false
 
 jobs:
   refresh:
@@ -16,22 +27,41 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: arena/01a02acd-livescoring
+          # Работаем в той ветке, из которой запущены (для расписания это
+          # ветка по умолчанию — то есть продакшн, из неё же gh-pages).
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Собрать реестр из АГР
+
+      - name: Собрать полный реестр АГР
         run: node tools/build-agr-registry.js
+
+      - name: Проверить, что реестр не усох
+        run: |
+          node -e "
+            const fs=require('fs');
+            const src=fs.readFileSync('js/agr-registry.js','utf8');
+            const m=src.match(/var DATA = (\"(?:[^\"\\\\]|\\\\.)*\")/);
+            const n=m?JSON.parse(m[1]).split('\n').length:0;
+            console.log('игроков в реестре: '+n);
+            if(n<500){console.error('Слишком мало строк — откатываюсь.');process.exit(1);}
+          "
+
       - name: Обновить версии ассетов
         run: node tools/rev-assets.js
+
+      - name: Проверить поиск по собранному реестру
+        run: node tools/test-agr-registry.js
+
       - name: Закоммитить изменения
         run: |
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
-          git add js/agr-registry.js sw.js *.html 2>/dev/null || true
+          git add js/agr-registry.js sw.js
           if git diff --cached --quiet; then
             echo "Реестр без изменений"
             exit 0
           fi
-          git commit -m "АГР: обновлён локальный реестр клуба (авто)"
-          git push
+          git commit -m "АГР: ежедневное обновление реестра (авто)"
+          git push origin HEAD:${{ github.ref_name }}

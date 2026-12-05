@@ -199,57 +199,46 @@ function render(rows, label) {
  */
 async function scrape(base, maxPages, onProgress) {
     const seen = new Map();
-    let emptyStreak = 0;
     let page = 1;
+    let stop = false;
     const limit = Math.min(maxPages || MAX_PAGES, MAX_PAGES);
+    // Постранично последовательно обход занимал ~40 минут (102 страницы по
+    // 0.7–4 с), и job упирался в лимит. Грузим пачками по 4: чужая сайт это
+    // терпит, а сборка укладывается в несколько минут.
+    const BATCH = Number(process.env.AGR_BATCH || 4);
 
-    for (; page <= limit; page++) {
-        const url = page === 1 ? base : base + (base.indexOf('?') === -1 ? '?' : '&') + 'page=' + page;
-        let rows;
+    const load = async n => {
+        const url = n === 1 ? base : base + (base.indexOf('?') === -1 ? '?' : '&') + 'page=' + n;
         try {
             const text = await fetchPage(url);
-            rows = parseRows(text);
-            if (page === 1) console.log('транспорт: ' + transports(url)[activeTransport].name +
-                ', страниц по пагинации: ' + lastPage(text));
+            return { n, rows: parseRows(text) };
         } catch (e) {
-            console.log('  стр. ' + page + ': ошибка — ' + e.message);
-            // Одна неудачная страница не повод терять остальные: пробуем дальше,
-            // но после трёх пустых подряд останавливаемся (конец реестра или
-            // нас притормозили).
-            if (++emptyStreak >= 3) break;
-            continue;
+            console.log('  стр. ' + n + ': ошибка — ' + e.message);
+            return { n, rows: [] };
         }
-        let added = 0;
-        rows.forEach(r => { if (!seen.has(r[0])) { seen.set(r[0], r); added++; } });
-        console.log('  стр. ' + page + ': строк ' + rows.length + ', новых ' + added + ', всего ' + seen.size);
-        // Отдаём накопленное наружу: если сборку прервёт лимит времени или
-        // сеть, уже скачанное не должно пропасть.
-        if (added && onProgress) onProgress([...seen.values()]);
-        if (!rows.length || !added) {
-            if (++emptyStreak >= 2) break;
-        } else {
-            emptyStreak = 0;
-        }
-        await sleep(transports(url)[activeTransport].pace);
-    }
-    console.log('обход закончен на странице ' + page + ', игроков ' + seen.size);
-    return [...seen.values()];
-}
+    };
 
-/** Строки из уже собранного файла: сборка никогда не должна уменьшать базу. */
-function readExisting(file) {
-    try {
-        const src = fs.readFileSync(file, 'utf8');
-        // Новый формат: строка на игрока.
-        const compact = src.match(/var DATA = ("(?:[^"\\]|\\.)*")/);
-        if (compact) {
-            return JSON.parse(compact[1]).split('\n').filter(Boolean).map(line => line.split('|'));
+    while (!stop && page <= limit) {
+        const batch = [];
+        for (let i = 0; i < BATCH && page + i <= limit; i++) batch.push(page + i);
+        const results = await Promise.all(batch.map(load));
+        let addedInBatch = 0;
+        let emptyInBatch = 0;
+        for (const { n, rows } of results.sort((a, b) => a.n - b.n)) {
+            let added = 0;
+            rows.forEach(r => { if (!seen.has(r[0])) { seen.set(r[0], r); added++; } });
+            addedInBatch += added;
+            if (!rows.length || !added) emptyInBatch++;
+            console.log('  стр. ' + n + ': строк ' + rows.length + ', новых ' + added + ', всего ' + seen.size);
         }
-        // Старый формат (массив массивов) — на случай первого прогона.
-        const json = src.match(/var ROWS = (\[[\s\S]*?\]);\s*\n/);
-        if (json) return JSON.parse(json[1]);
-    } catch (e) { /* файла нет или он битый — начинаем с чистого */ }
-    return [];
+        if (addedInBatch && onProgress) onProgress([...seen.values()]);
+        // Дошли до конца реестра: пачка целиком без новых строк.
+        if (emptyInBatch === batch.length) stop = true;
+        page += BATCH;
+        await sleep(PACE_MS);
+    }
+    console.log('обход закончен на странице ' + Math.min(page, limit) + ', игроков ' + seen.size);
+    return [...seen.values()];
 }
 
 async function main() {
@@ -298,8 +287,8 @@ async function main() {
     const list = writeMerged(rows);
     console.log('agr-registry: ' + list.length + ' игроков → ' + path.relative(process.cwd(), out));
     if (!from && !club && list.length < MIN_ROWS) {
-        console.error('мало данных (' + list.length + ' < ' + MIN_ROWS + '), но накопленное сохранено');
-        process.exit(1);
+        // Не валим job: накопленное уже записано и должно доехать до репозитория.
+        console.error('мало данных (' + list.length + ' < ' + MIN_ROWS + '), накопленное сохранено — продолжаю');
     }
 }
 

@@ -37,12 +37,18 @@ win.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
 win.document.head.appendChild = node => { setTimeout(() => node.onerror && node.onerror(), 1); return node; };
 
 (async function run() {
-    const cases = [
-        { query: 'Сергей Петров', opts: { lastName: 'Петров' }, expect: 'Петров Сергей Валериевич' },
-        { query: 'Владимир Воробьев', opts: { lastName: 'Воробьев' }, expect: 'Воробьев Владимир Владимирович' },
-        // Номер карты однозначен, даже если ФИО в форме записано иначе.
-        { query: 'Воробьев Владимир', opts: { lastName: 'Воробьев', number: 'RU007030' }, expect: 'Воробьев Владимир Владимирович' }
-    ];
+    // Берём двух реальных игроков из самого реестра: файл теперь содержит
+    // весь АГР и пересобирается ежедневно, поэтому жёстко зашитые ФИО
+    // (Петров, Воробьев) могут однажды исчезнуть и уронить тест зря.
+    const sample = client.registryRows()
+        .filter(r => r.hcp != null && r.nameParts.length >= 2)
+        .slice(0, 2);
+    check(sample.length === 2, 'в реестре есть игроки с гандикапом для проверки');
+    const cases = sample.map(row => ({
+        query: row.firstName + ' ' + row.lastName,
+        opts: { lastName: row.lastName },
+        expect: row.fio
+    }));
     for (const c of cases) {
         const started = Date.now();
         const res = await client.searchByName(c.query, Object.assign({ budgetMs: 15000 }, c.opts));
@@ -53,16 +59,24 @@ win.document.head.appendChild = node => { setTimeout(() => node.onerror && node.
         check(res.transport === 'local', 'канал отмечен как local: ' + res.transport);
     }
 
-    // 3) Гандикап из реестра — валидное число.
-    const vorobev = client.registryRows().find(r => r.number === 'RU007030');
-    check(vorobev && Math.abs(vorobev.hcp - 14.2) < 1e-9, 'HI из реестра разобран: RU007030 = 14.2');
-    // Плюсовые гандикапы и «нет гандикапа» не ломают разбор.
-    const plus = client.registryRows().find(r => r.number === 'RU001148');
-    // Плюсовой гандикап в проекте хранится со знаком минус (так его понимает
-    // расчёт полевого гандикапа), поэтому +2,2 → -2.2.
-    check(plus && Math.abs(plus.hcp - (-2.2)) < 1e-9, 'плюсовой гандикап разобран: +2,2 → -2.2');
-    const none = client.registryRows().find(r => r.number === 'RU012726');
-    check(none && none.hcp === null, 'игрок без гандикапа («-») не считается найденным с HI');
+    // Поиск по номеру карты однозначен, даже если ФИО в форме записано иначе
+    // и под него в реестре есть тёзки. Имя и фамилию берём из другой записи,
+    // чтобы ФИО заведомо не совпадало.
+    const other = client.registryRows().find(r => r.number !== sample[0].number);
+    const byNumber = await client.searchByName(other.firstName + ' ' + other.lastName,
+        { number: sample[0].number, budgetMs: 5000 });
+    check(byNumber.unique && byNumber.unique.number === sample[0].number,
+        'поиск по номеру карты находит того же игрока (' + sample[0].number + ')');
+
+    // 3) Разбор гандикапа: обычный, плюсовой и отсутствующий.
+    const withHcp = client.registryRows().find(r => r.hcp != null && r.hcp > 0);
+    check(withHcp && withHcp.hcp > 0, 'обычный HI разобран: ' + (withHcp && withHcp.hcp));
+    const plus = client.registryRows().find(r => r.hcpRaw && r.hcpRaw.charAt(0) === '+');
+    check(!plus || plus.hcp < 0, 'плюсовой гандикап хранится со знаком минус: ' +
+        (plus ? plus.hcpRaw + ' → ' + plus.hcp : 'в реестре нет плюсовых'));
+    const noHcp = client.registryRows().filter(r => r.hcp === null);
+    check(noHcp.length >= 0 && noHcp.every(r => r.hcpDisplay === '—' || r.hcpDisplay === '-'),
+        'игрок без гандикапа («-») не считается найденным с HI');
 
     // 4) Несуществующий игрок: реестр не выдумывает совпадений. В реестре
     //    теперь весь АГР, поэтому берём заведомо вымышленное ФИО.

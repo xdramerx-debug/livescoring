@@ -328,6 +328,9 @@
         var debug = [];
         var usedTransport = '';
         var found = [];
+        // Написание, на котором нашлись совпадения: по нему же решаем, точное
+        // это совпадение или нет (см. matchKind ниже).
+        var matchedVariant = '';
         // Офлайн (в PWA это обычный случай — приложение открывается без сети)
         // отличается от «АГР не отвечает»: игроку нужно другое сообщение.
         if (typeof root.navigator !== 'undefined' && root.navigator && root.navigator.onLine === false) {
@@ -419,8 +422,23 @@
                 : ['local', 'server', 'direct', 'custom', 'public', 'jsonp'];
         }
 
+        // Номер карты АГР — самодостаточный признак: если он известен, игрока
+        // надо находить по нему даже когда ФИО в форме записано иначе (или с
+        // опечаткой). Раньше номер только подсказывал выбор между уже
+        // найденными по имени, поэтому ошибка в фамилии при известном номере
+        // давала «игрок не найден».
+        function numberMatch(row) {
+            if (!opts.number || !row) return false;
+            var want = String(opts.number).replace(/\s+/g, '').toUpperCase();
+            return String(row.number || '').replace(/\s+/g, '').toUpperCase() === want;
+        }
+
         function matchesOf(rows) {
-            return (rows || []).filter(function (row) { return row && row.hcp != null && matchKind(query, row); });
+            return (rows || []).filter(function (row) {
+                if (!row) return false;
+                if (numberMatch(row)) return true;
+                return row.hcp != null && !!matchKind(query, row);
+            });
         }
 
         function recordFailure(variant, name, error) {
@@ -472,6 +490,7 @@
                             pending--;
                             if (m.length) {
                                 done = true;
+                                matchedVariant = variant;
                                 found = found.concat(m);
                                 finish(result);
                                 return;
@@ -578,10 +597,27 @@
             }
             // Точные совпадения — первыми: человек выбирает из понятного списка,
             // как в админке (вкладка «RUSGOLF» → «Найти»).
-            var exact = matches.filter(function (row) { return matchKind(query, row) === 'strong'; });
+            // Сравниваем с написанием, которое реально дало ответ: если игрок
+            // найден по фамилии «Анохина», то сверять надо с «Анохина», а не
+            // с исходным «Имя Фамилия» из формы — иначе точное совпадение
+            // превращалось в «выберите из списка» на ровном месте.
+            // «Сильное» совпадение ищем по обоим написаниям: вариант мог быть
+            // одной фамилией (по ней matchKind всегда слабый — нужно минимум
+            // два слова), тогда точность определяется исходным ФИО.
+            var strongOf = function (q) {
+                return matches.filter(function (row) { return matchKind(q, row) === 'strong'; });
+            };
+            var exact = matchedVariant ? strongOf(matchedVariant) : [];
+            if (!exact.length) exact = strongOf(query);
+            // Совпадение по номеру карты — точное по определению: номер
+            // уникален, ФИО при этом может быть записано иначе.
+            matches.forEach(function (row) {
+                if (numberMatch(row) && exact.indexOf(row) === -1) exact.push(row);
+            });
+            var matchQuery = exact.length ? (matchKind(query, exact[0]) === 'strong' ? query : (matchedVariant || query)) : (matchedVariant || query);
             matches.sort(function (a, b) {
-                var ka = matchKind(query, a) === 'strong' ? 0 : 1;
-                var kb = matchKind(query, b) === 'strong' ? 0 : 1;
+                var ka = matchKind(matchQuery, a) === 'strong' ? 0 : 1;
+                var kb = matchKind(matchQuery, b) === 'strong' ? 0 : 1;
                 return ka - kb;
             });
             var unique = exact.length === 1 ? exact[0] : null;

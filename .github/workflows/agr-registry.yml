@@ -28,13 +28,17 @@ on:
 permissions:
   contents: write
 
+# Имя группы менялось (agr-registry → agr-registry-2), потому что зависший
+# прогон держал группу и новые запуски просто стояли в очереди часами.
 concurrency:
-  group: agr-registry
+  group: agr-registry-2
   cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    # Жёсткий потолок: раньше прогон висел 39 минут, никто его не снимал.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:

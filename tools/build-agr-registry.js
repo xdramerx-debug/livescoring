@@ -232,6 +232,11 @@ async function main() {
         process.exit(1);
     }
     fs.writeFileSync(out, render(list, club), 'utf8');
+    // Краткая сводка рядом — её подхватывает workflow (сообщение коммита,
+    // проверка целостности): из CI больше ничего прочитать нельзя.
+    const summary = { players: list.length, newestHcpDate: list.map(r => r[4]).filter(Boolean).sort().slice(-1)[0] || '',
+        builtAt: new Date().toISOString() };
+    fs.writeFileSync(path.join(path.dirname(out), '..', 'agr-build.json'), JSON.stringify(summary) + '\n', 'utf8');
     console.log('agr-registry: ' + list.length + ' игроков → ' + path.relative(process.cwd(), out));
 }
 

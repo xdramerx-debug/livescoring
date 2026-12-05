@@ -733,8 +733,19 @@ function pinRenderTournamentCard(activeHole, activePin) {
         var depth = '';
         
         if (measure) {
-            // Показываем ON значение как есть (админ вводит сам со знаком +/- для пар 3)
-            on = measure.up !== null && measure.up !== undefined ? String(measure.up) : '';
+            // Проверяем есть ли оригинальное значение ON со знаком (из импорта)
+            var rawOn = p.on || (p.rawMeasure && p.rawMeasure.on);
+            if (rawOn && typeof rawOn === 'string' && /[+-]/.test(rawOn)) {
+                // Используем оригинальное значение со знаком
+                on = rawOn.replace(/[A-Z]+$/i, '').trim();
+            } else if (measure.fromCenter === true) {
+                // Добавляем знак +/- если fromCenter (пар 3)
+                var upVal = measure.up !== null && measure.up !== undefined ? measure.up : 0;
+                on = (upVal > 0 ? '+' : '') + String(upVal);
+            } else {
+                // Обычное значение без знака
+                on = measure.up !== null && measure.up !== undefined ? String(measure.up) : '';
+            }
             // Показываем C если sideLetter пустой или C
             if (measure.side) {
                 var sideLetter = p.sideLetter || 'C';

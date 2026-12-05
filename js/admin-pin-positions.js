@@ -1247,15 +1247,19 @@ function pinAdminRenderSummaryTable(draft) {
         var depth = '';
         
         if (pin) {
-            // Читаем из pin.on (прямое поле после импорта)
-            if (pin.on !== undefined) on = String(pin.on);
+            // Читаем из pin.on (прямое поле после импорта) - сохраняет знак +/-
+            if (pin.on !== undefined && pin.on !== null) on = String(pin.on);
             
             // Читаем из rawMeasure или measure
             var rawOrMeasure = pin.rawMeasure || pin.measure;
             if (rawOrMeasure) {
-                // ON = up в системе
+                // ON = up в системе (если нет pin.on)
                 if (!on && rawOrMeasure.up !== undefined && rawOrMeasure.up !== null) {
                     on = String(rawOrMeasure.up);
+                }
+                // Также проверяем rawMeasure.on для знака +/-
+                if (rawOrMeasure.on !== undefined && rawOrMeasure.on !== null && /[+-]/.test(String(rawOrMeasure.on))) {
+                    on = String(rawOrMeasure.on);
                 }
                 if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
                     var sideNum = parseFloat(rawOrMeasure.side);
@@ -1295,12 +1299,18 @@ function pinAdminRenderSummaryTable(draft) {
         var depth = '';
         
         if (pin) {
-            if (pin.on !== undefined) on = String(pin.on);
+            // Читаем из pin.on (прямое поле после импорта) - сохраняет знак +/-
+            if (pin.on !== undefined && pin.on !== null) on = String(pin.on);
             
             var rawOrMeasure = pin.rawMeasure || pin.measure;
             if (rawOrMeasure) {
+                // ON = up в системе (если нет pin.on)
                 if (!on && rawOrMeasure.up !== undefined && rawOrMeasure.up !== null) {
                     on = String(rawOrMeasure.up);
+                }
+                // Также проверяем rawMeasure.on для знака +/-
+                if (rawOrMeasure.on !== undefined && rawOrMeasure.on !== null && /[+-]/.test(String(rawOrMeasure.on))) {
+                    on = String(rawOrMeasure.on);
                 }
                 if (!side && rawOrMeasure.side !== undefined && rawOrMeasure.side !== null) {
                     var sideNum = parseFloat(rawOrMeasure.side);

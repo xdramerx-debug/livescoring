@@ -767,8 +767,8 @@ function pinRenderTournamentCard(activeHole, activePin) {
     var tableHtml = '<div class="pin-tournament-table">';
     tableHtml += '<table>';
     tableHtml += '<thead><tr>';
-    tableHtml += '<th>HOLE</th><th>ON</th><th>SIDE</th><th>Depth</th>';
-    tableHtml += '<th>HOLE</th><th>ON</th><th>SIDE</th><th>Depth</th>';
+    tableHtml += '<th class="pin-th-front">HOLE</th><th class="pin-th-front">ON</th><th class="pin-th-front">SIDE</th><th class="pin-th-front">Depth</th>';
+    tableHtml += '<th class="pin-th-back">HOLE</th><th class="pin-th-back">ON</th><th class="pin-th-back">SIDE</th><th class="pin-th-back">Depth</th>';
     tableHtml += '</tr></thead>';
     tableHtml += '<tbody>';
     
@@ -776,8 +776,8 @@ function pinRenderTournamentCard(activeHole, activePin) {
         var left = holesData[row];
         var right = holesData[row + 9];
         tableHtml += '<tr>';
-        tableHtml += pinTournamentRow(left);
-        tableHtml += pinTournamentRow(right);
+        tableHtml += pinTournamentRow(left, 'front');
+        tableHtml += pinTournamentRow(right, 'back');
         tableHtml += '</tr>';
     }
     
@@ -791,19 +791,18 @@ function pinRenderTournamentCard(activeHole, activePin) {
     
     return '<div class="pin-tournament-card">' +
         '<div class="pin-tournament-logo"><img src="img/logo.png" alt="Logo"></div>' +
-        '<div class="pin-tournament-title">' + (en ? 'GOLF CLUB' : 'ГОЛЬФ-КЛУБ') + '</div>' +
         (dateText ? '<div class="pin-tournament-date">' + escapeHtml(dateText) + '</div>' : '') +
         tableHtml +
         tipsHtml +
     '</div>';
 }
 
-function pinTournamentRow(data) {
+function pinTournamentRow(data, group) {
     var cls = data.isActive ? ' class="pin-tournament-active"' : '';
-    return '<td' + cls + '><b>' + data.hole + '</b></td>' +
-           '<td' + cls + '>' + data.on + '</td>' +
-           '<td' + cls + '>' + data.side + '</td>' +
-           '<td' + cls + '>' + data.depth + '</td>';
+    return '<td' + cls + ' class="pin-td-' + (group || 'front') + '"><b>' + data.hole + '</b></td>' +
+           '<td' + cls + ' class="pin-td-' + (group || 'front') + '">' + data.on + '</td>' +
+           '<td' + cls + ' class="pin-td-' + (group || 'front') + '">' + data.side + '</td>' +
+           '<td' + cls + ' class="pin-td-' + (group || 'front') + '">' + data.depth + '</td>';
 }
 
 // Состояние «свёрнуто/развёрнуто» живёт в классе: CSS анимирует transform,

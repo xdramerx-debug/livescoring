@@ -338,14 +338,14 @@
                         <p class="pin-pos-zone-label"><i class="fas fa-flag" aria-hidden="true"></i> <span id="pin-pos-zone-label" data-i18n="pin_zone_mc">Центр грина</span></p>
 
                         <div class="sev-sec-title" data-i18n="pin_pos_measure_title">Размеры грина в метрах</div>
-                        <p class="sev-sec-sub" data-i18n="pin_pos_measure_hint">UP — сколько метров вперёд от переднего края, SIDE — сколько метров в сторону от центральной линии (+ вправо, − влево), DEPTH — глубина грина. По этим числам флажок встаёт на схеме точно, а не по зоне 3×3.</p>
+                        <p class="sev-sec-sub" data-i18n="pin_pos_measure_hint">UP — сколько метров вперёд от переднего края (для пар 3: + дальше от ти, − ближе к ти), SIDE — сколько метров в сторону от центральной линии (+ вправо, − влево), DEPTH — глубина грина. По этим числам флажок встаёт на схеме точно, а не по зоне 3×3.</p>
                         <div class="pin-pos-measure">
                             <div class="pin-pos-measure__field pin-pos-measure__field--up">
                                 <label class="pin-pos-measure__side-top" for="pin-pos-up">
                                     <span class="pin-pos-measure__name">UP</span>
                                     <span class="pin-pos-measure__sub" id="pin-pos-up-hint" data-i18n="pin_pos_measure_up">вперёд</span>
                                 </label>
-                                <input type="text" inputmode="decimal" id="pin-pos-up" class="form-input" data-act="pinAdminSetMeasure" data-arg="up" data-val="1" placeholder="8,0" autocomplete="off">
+                                <input type="text" inputmode="decimal" id="pin-pos-up" class="form-input" data-act="pinAdminSetMeasure" data-arg="up" data-val="1" placeholder="8,0 или +5,-3" autocomplete="off">
                                 <label class="pin-pos-from-center" for="pin-pos-from-center">
                                     <input type="checkbox" id="pin-pos-from-center" data-act="pinAdminSetFromCenter" data-checked="1">
                                     <span data-i18n="pin_pos_from_center">от центра</span>
@@ -1322,7 +1322,7 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.169.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.170.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>

@@ -467,7 +467,9 @@ var setupHcpRefreshRunning = {};
 // Найденные в RUSGOLF строки по карточкам формы — для окна выбора игрока.
 var setupHcpCandidates = {};
 // Общий дедлайн поиска в RUSGOLF: кнопка не может «висеть» дольше этого срока.
-var SETUP_HCP_LOOKUP_DEADLINE_MS = 20000;
+var SETUP_HCP_LOOKUP_DEADLINE_MS = 18000;
+// Общий бюджет внутри клиента АГР (параллельные каналы + перебор ФИО).
+var SETUP_HCP_SEARCH_BUDGET_MS = 15000;
 // Прокси поиска АГР задаёт администратор (settings/rusgolf/proxy). Страница
 // раунда тоже должна её использовать: иначе поиск идёт только через публичные
 // прокси и часто недоступен.
@@ -779,12 +781,17 @@ function pickSetupHcpCandidate(idx, index) {
 // наш сервер и не сторонние CORS-прокси. Поэтому на setup-round по умолчанию
 // включён режим direct (см. js/rusgolf-client.js) — запрос уходит на
 // hcp.rusgolf.ru с IP нажавшего кнопку.
-// Администратор может изменить режим в админке (вкладка RUSGOLF):
-//   settings/rusgolf/mode = 'direct' | 'proxy' | 'fallback'
-// 'proxy' возвращает прежнюю схему (серверная функция + публичные прокси),
-// 'fallback' — сначала браузер игрока, затем прокси, если из сети клуба АГР
-// напрямую не отвечает.
-var SETUP_AGR_MODE = 'direct';
+// Порядок поиска (js/rusgolf-client.js) от самого надёжного к запасным:
+//   1) Cloud Function rusgolfSearch — сервер читает сайт АГР, CORS не мешает;
+//   2) свой прокси администратора, если задан;
+//   3) прямой запрос из браузера игрока (его IP);
+//   4) публичные CORS-посредники.
+// Раньше первым шёл прямой запрос: браузер не может прочитать чужой сайт без
+// CORS-заголовков, и при недоступной серверной функции (она не деплоилась)
+// игрок видел «АГР недоступен», хотя сайт на телефоне открывался нормально.
+// Администратор по-прежнему может выбрать режим в админке (settings/rusgolf/mode):
+// 'fallback' (по умолчанию), 'direct' (только браузер игрока) или 'proxy'.
+var SETUP_AGR_MODE = 'fallback';
 var setupAgrModePromise = null;
 // Режим, выбранный администратором (settings/rusgolf/mode/localStorage),
 // имеет приоритет. Если он ничего не выбирал — «IP игрока».
@@ -867,10 +874,15 @@ function refreshSetupPlayerHandicap(idx) {
     // прежний путь с анонимным входом для Cloud Function.
     var lookup = setupInitAgrMode().then(function (mode) {
         if (mode === 'direct') {
-            return rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber, mode: 'direct' });
+            // Только браузер игрока: серверная функция не нужна, анонимный
+            // вход не требуется.
+            return rusgolf.searchByName(query, { timeoutMs: 8000, budgetMs: SETUP_HCP_SEARCH_BUDGET_MS, gender: expectedGender, number: ownNumber, mode: 'direct' });
         }
+        // Серверная функция rusgolfSearch требует Firebase-сессию (анонимная
+        // подходит). Без неё вызов сразу отклонялся и оставались только
+        // нестабильные публичные прокси — отсюда и «недоступен».
         return setupEnsureLookupAuth().then(function () {
-            return rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber, mode: mode });
+            return rusgolf.searchByName(query, { timeoutMs: 8000, budgetMs: SETUP_HCP_SEARCH_BUDGET_MS, gender: expectedGender, number: ownNumber, mode: mode });
         });
     });
 
@@ -890,6 +902,9 @@ function refreshSetupPlayerHandicap(idx) {
             setSetupHcpStatus(idx, 'warn', notFound);
             if (typeof toast === 'function') {
                 toast(notFound, 'warn', { duration: 6000 });
+            }
+            if (typeof console !== 'undefined' && console.info) {
+                console.info('[setup hcp] AGR answered, no match for', query, result && result.transport);
             }
             return null;
         }

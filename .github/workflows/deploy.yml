@@ -23,12 +23,12 @@ on:
       target:
         description: 'Что деплоить'
         required: true
-        default: 'hosting'
+        default: 'hosting,functions'
         type: choice
         options:
+          - hosting,functions
           - hosting
           - functions
-          - hosting,functions
 
 concurrency:
   group: deploy-production
@@ -78,16 +78,73 @@ jobs:
           fi
 
       - name: Install firebase-tools
-        run: npm install --no-save firebase-tools@13
+        # firebase-tools@latest, а не жёстко 13: functions/ собираются под
+        # Node 22 и firebase-functions v7 — старый CLI не поддерживает такой
+        # рантайм, и деплой функций падал, оставляя rusgolfSearch неразвёрнутой.
+        run: npm install --no-save firebase-tools@latest
 
-      - name: Deploy
+      # Хостинг и функции — РАЗНЫЕ шаги: сбой деплоя функций не должен
+      # отменять публикацию сайта (и наоборот). Раньше единая команда
+      # `--only hosting` вообще не трогала функции, поэтому rusgolfSearch
+      # никогда не задеплоилась, а поиск гандикапа из АГР у игроков
+      # заканчивался сообщением «недоступен».
+      - name: Deploy hosting
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          TARGET: ${{ github.event.inputs.target || 'hosting' }}
+          TARGET: ${{ github.event.inputs.target || 'hosting,functions' }}
         run: |
+          case "$TARGET" in
+            *hosting*) ;;
+            *) echo "hosting не входит в TARGET ($TARGET) — пропуск"; exit 0 ;;
+          esac
           credentials_file="${RUNNER_TEMP}/firebase-service-account.json"
           trap 'rm -f "$credentials_file"' EXIT
           umask 077
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$credentials_file"
           export GOOGLE_APPLICATION_CREDENTIALS="$credentials_file"
-          npx firebase deploy --only "$TARGET" --project livescore-b77e4 --non-interactive
+          npx firebase deploy --only hosting --project livescore-b77e4 --non-interactive
+
+      - name: Deploy functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TARGET: ${{ github.event.inputs.target || 'hosting,functions' }}
+        run: |
+          case "$TARGET" in
+            *functions*) ;;
+            *) echo "functions не входит в TARGET ($TARGET) — пропуск"; exit 0 ;;
+          esac
+          credentials_file="${RUNNER_TEMP}/firebase-service-account-2.json"
+          trap 'rm -f "$credentials_file"' EXIT
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$credentials_file"
+          export GOOGLE_APPLICATION_CREDENTIALS="$credentials_file"
+          npx firebase deploy --only functions --project livescore-b77e4 --non-interactive --force
+
+      # Cloud Functions деплоятся из functions/ (свой package-lock). Если
+      # функции не задеплоены, клиент видит «АГР недоступен», потому что
+      # браузер не может прочитать hcp.rusgolf.ru из-за CORS, а серверная
+      # функция rusgolfSearch просто не существует. Проверяем, что после
+      # деплоя функция отвечает (не 404) — иначе падаем сразу, а не ждём
+      # жалоб игроков.
+      - name: Verify rusgolfSearch function is deployed
+        env:
+          TARGET: ${{ github.event.inputs.target || 'hosting,functions' }}
+        run: |
+          case "$TARGET" in
+            *functions*) ;;
+            *) echo "functions не входят в TARGET ($TARGET) — проверка пропущена"; exit 0 ;;
+          esac
+          url="https://us-central1-livescore-b77e4.cloudfunctions.net/rusgolfSearch"
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -X POST \
+              -H 'Content-Type: application/json' -d '{}' "$url" || true)
+            if [ "$code" = "404" ]; then
+              echo "rusgolfSearch ещё не отвечает (попытка $i/10)..."
+              sleep 10
+              continue
+            fi
+            echo "rusgolfSearch отвечает HTTP $code (ожидается 400/401/403 — функция есть)"
+            exit 0
+          done
+          echo "::error::Функция rusgolfSearch не задеплоилась (HTTP 404). Поиск гандикапа из АГР работать не будет."
+          exit 1

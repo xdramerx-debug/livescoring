@@ -102,7 +102,7 @@ function fakeFetch(behaviour) {
     client.setMode('direct');
     let scriptLoads = 0;
     const origAppend = win.document.head.appendChild.bind(win.document.head);
-    win.document.head.appendChild = node => { scriptLoads++; node.parentNode = win.document.head; setTimeout(() => node.onload && node.onload(), 0); return node; };
+    win.document.head.appendChild = node => { scriptLoads++; try { node.setAttribute('data-stub', '1'); } catch (e) {} setTimeout(() => node.onload && node.onload(), 0); return node; };
     win.fetch = () => Promise.reject(new Error('CORS blocked'));
     win.pestovoFunctions = undefined;
     const r8 = await client.fetchDirect('Иванов Иван2', { timeoutMs: 300, cacheMs: 0 }).catch(e => ({ error: e }));
@@ -110,14 +110,27 @@ function fakeFetch(behaviour) {
     check(!!r8 && !/allorigins|codetabs|jina|corsproxy|everyorigin/.test(JSON.stringify(r8)),
         'режим direct: даже без ответа публичные прокси не привлекаются');
 
+    // 8а) script-тег упал, но fetchDirect НЕ должен сам звать сервер:
+    //     в searchByName сервер идёт отдельным каналом параллельно.
+    win.document.head.appendChild = node => { scriptLoads++; try { node.setAttribute('data-stub', '1'); } catch (e) {} setTimeout(() => node.onerror && node.onerror(), 0); return node; };
+    let serverAsk0 = 0;
+    win.pestovoFunctions = () => Promise.resolve({
+        httpsCallable: () => () => { serverAsk0++; return Promise.resolve({ data: { html: TABLE } }); }
+    });
+    // Ожидаемо бросает «direct script error» (браузер не загрузил страницу АГР),
+    // но серверную функцию сам НЕ зовёт — это делает searchByName.
+    const r8a = await client.fetchDirect('Сидоров Сидор', { timeoutMs: 300, cacheMs: 0 }).catch(e => ({ error: e }));
+    check(!!r8a && !!r8a.error && serverAsk0 === 0,
+        'режим direct: без allowServerFallback сервер из fetchDirect не вызывается');
+
     // 8б) Браузер вообще не смог достучаться (script-тег тоже упал) —
     //     тихо спрашиваем НАШУ серверную функцию, без публичных прокси.
-    win.document.head.appendChild = node => { scriptLoads++; node.parentNode = win.document.head; setTimeout(() => node.onerror && node.onerror(), 0); return node; };
+    win.document.head.appendChild = node => { scriptLoads++; try { node.setAttribute('data-stub', '1'); } catch (e) {} setTimeout(() => node.onerror && node.onerror(), 0); return node; };
     let serverAsk = 0;
     win.pestovoFunctions = () => Promise.resolve({
         httpsCallable: () => () => { serverAsk++; return Promise.resolve({ data: { html: TABLE } }); }
     });
-    const r8b = await client.fetchDirect('Петров Пётр', { timeoutMs: 300, cacheMs: 0 });
+    const r8b = await client.fetchDirect('Петров Пётр', { timeoutMs: 300, cacheMs: 0, allowServerFallback: true });
     win.document.head.appendChild = origAppend;
     check(serverAsk === 1 && r8b.proxy === 'server' && r8b.rows.length === 1,
         'режим direct: если браузер не смог — тихий резерв через нашу серверную функцию');

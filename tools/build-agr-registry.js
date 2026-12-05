@@ -241,6 +241,23 @@ async function scrape(base, maxPages, onProgress) {
     return [...seen.values()];
 }
 
+/**
+ * Строки из уже собранного файла: сборка никогда не должна уменьшать базу.
+ * Понимает оба формата — текущий (строка на игрока) и прежний (массив массивов).
+ */
+function readExisting(file) {
+    try {
+        const src = fs.readFileSync(file, 'utf8');
+        const compact = src.match(/var DATA = ("(?:[^"\\]|\\.)*")/);
+        if (compact) {
+            return JSON.parse(compact[1]).split('\n').filter(Boolean).map(line => line.split('|'));
+        }
+        const json = src.match(/var ROWS = (\[[\s\S]*?\]);\s*\n/);
+        if (json) return JSON.parse(json[1]);
+    } catch (e) { /* файла нет или он битый — начинаем с чистого */ }
+    return [];
+}
+
 async function main() {
     const out = arg('--out', OUT_DEFAULT);
     const club = arg('--club', '');

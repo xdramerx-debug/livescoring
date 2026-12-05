@@ -247,7 +247,7 @@
      * до фамилии очередь не доходила, а игрок видел «не удалось найти».
      * Поэтому сначала — самое вероятное (фамилия), потом остальное.
      */
-    function queryVariants(query, lastNameHint) {
+    function queryVariants(query, lastNameHint, numberHint) {
         // В запрос идёт исходное написание (регистр сохраняем), нормализация — только для длины.
         var raw = String(query || '').trim().split(/\s+/).filter(Boolean);
         var out = [];
@@ -256,7 +256,10 @@
             if (v && out.indexOf(v) === -1) out.push(v);
         };
         var longest = raw.slice().sort(function (a, b) { return b.length - a.length; })[0];
-        // Фамилия из формы раунда — самый точный вариант запроса.
+        // Номер карты АГР — самый однозначный запрос из всех (ровно один игрок),
+        // если он уже известен из профиля.
+        push(numberHint);
+        // Фамилия из формы раунда — самый точный вариант по ФИО.
         push(lastNameHint);
         if (raw.length >= 2) {
             if (longest && longest.length >= 3) push(longest);
@@ -296,7 +299,7 @@
 
     function searchByName(query, opts) {
         opts = opts || {};
-        var variants = queryVariants(query, opts.lastName);
+        var variants = queryVariants(query, opts.lastName, opts.number);
         if (!variants.length) {
             return Promise.resolve({ rows: [], matches: [], unique: null, status: 'none', queries: [], transport: 'none', debug: [] });
         }
@@ -432,7 +435,8 @@
                         .then(function (result) {
                             if (done) return;
                             var m = matchesOf(result && result.rows);
-                            answeredCount++;
+                            // Пустой <script>-ответ данными не считается.
+                            if (!(result && result.empty)) answeredCount++;
                             pending--;
                             if (m.length) {
                                 done = true;
@@ -459,16 +463,32 @@
             var answeredBefore = answeredCount;
             return raceOn(plan(), variant, tOpts).then(function (result) {
                 if (result || found.length) return result;
-                // false = «каналы ответили, игрока нет», null = «никто не
-                // ответил». Это разные вещи для перебора написаний ФИО:
-                // пустой ответ по одному написанию не мешает найти игрока по
-                // другому (Фамилия Имя ↔ Имя Фамилия).
-                if (answeredCount > answeredBefore) return false;
-                // Полного повторного прохода здесь НЕТ: fetchViaProxy внутри и
-                // так поднимает те же каналы, и второй круг лишь удваивал время
-                // (в консоли это видно как ERR_FAILED по два раза на каждый
-                // прокси). Перебираем написания ФИО, пока не кончится бюджет.
-                return null;
+                // false = «каналы ответили данными, игрока нет» (тогда имеет
+                // смысл другое написание ФИО), null = «данных не пришло ни от
+                // кого». Пустой ответ <script>-канала и все CORS-ошибки — это
+                // не «ответ», поэтому повторяем набор каналов на следующем
+                // написании, а не сдаёмся на первом же.
+                return answeredCount > answeredBefore ? false : null;
+            });
+        }
+
+        /**
+         * «Никто не ответил» — это сбой связи, а не «игрок не найден». Если
+         * среди написаний ФИО остались ещё не опрошенные (например, ещё не
+         * пробовали полное «Имя Фамилия»), даём им шанс: на мобильной сети один
+         * канал может отказать на «Воробьев» и ответить на «Владимир Воробьев».
+         */
+        function retryMissingSpellings() {
+            var left = variants.filter(function (v) { return tried.indexOf(v) === -1; });
+            if (!left.length) return Promise.resolve(null);
+            // Каждое написание помечаем опробованным ДО запроса: иначе при
+            // очередном «никто не ответил» список «осталось попробовать» не
+            // уменьшался и рекурсия шла бесконечно (OOM в тестах).
+            var variant = left[0];
+            tried.push(variant);
+            return quest(variant).then(function (result) {
+                if (found.length) return result;
+                return retryMissingSpellings();
             });
         }
 
@@ -477,13 +497,17 @@
         // бессмысленно: оно упрётся в те же мёртвые каналы и просто съест
         // бюджет — на этом и висел телефон. Поэтому в таком случае сразу
         // выходим и отдаём ошибку наверх.
+        var tried = [];
         function runVariants(index) {
             if (index >= variants.length) return Promise.resolve(false);
+            tried.push(variants[index]);
             return Promise.resolve()
                 .then(function () { return quest(variants[index]); })
                 .then(function (result) {
                     if (found.length) return true;
-                    if (result === null) return false;
+                    if (result === null) return retryMissingSpellings().then(function (late) {
+                        return !!(late && found.length);
+                    });
                     // Ответ был, но игрока нет — пробуем другое написание.
                     return runVariants(index + 1);
                 });
@@ -884,7 +908,13 @@
             }
             script.async = true;
             script.src = target;
-            script.onload = function () { finish(null, { rows: [], proxy: 'direct-script' }); };
+            // ВАЖНО: onload у тега <script> на чужой домен срабатывает и тогда,
+            // когда загрузился не скрипт, а HTML-страница АГР: браузер молча
+            // ничего не исполняет. Данных такой «ответ» не несёт, поэтому
+            // помечаем его как пустой и не даём поиску принять это за
+            // «канал ответил, игрока нет» — иначе одна эта ветка обрывала
+            // весь поиск, хотя прокси в этот момент ещё работали.
+            script.onload = function () { finish(null, { rows: [], proxy: 'direct-script', empty: true }); };
             script.onerror = function () { finish(new Error('direct script error')); };
             try {
                 (root.document.head || root.document.body || root.document.documentElement).appendChild(script);

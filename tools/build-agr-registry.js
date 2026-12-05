@@ -188,25 +188,49 @@ function render(rows, label) {
 `;
 }
 
-async function scrape(base, pages) {
-    const all = [];
-    let last = 1;
-    for (let page = 1; page <= Math.min(pages || 1, MAX_PAGES); page++) {
+/**
+ * Обход реестра.
+ *
+ * Пагинации в ответе может не оказаться: разные транспорты отдают её
+ * по-разному, а r.jina.ai вообще вырезает блок ссылок. Поэтому основной
+ * признак — новые строки: листаем page=1,2,3…, пока страница не даст ни
+ * одного номера карты, которого ещё не видели. Так сборка не зависит ни от
+ * разметки пагинации, ни от того, какой транспорт ответил.
+ */
+async function scrape(base, maxPages) {
+    const seen = new Map();
+    let emptyStreak = 0;
+    let page = 1;
+    const limit = Math.min(maxPages || MAX_PAGES, MAX_PAGES);
+
+    for (; page <= limit; page++) {
         const url = page === 1 ? base : base + (base.indexOf('?') === -1 ? '?' : '&') + 'page=' + page;
-        const text = await fetchPage(url);
-        const rows = parseRows(text);
-        all.push(...rows);
-        if (page === 1) {
-            last = lastPage(text);
-            console.log('страниц в реестре: ' + last);
+        let rows;
+        try {
+            const text = await fetchPage(url);
+            rows = parseRows(text);
+            if (page === 1) console.log('транспорт: ' + transports(url)[activeTransport].name +
+                ', страниц по пагинации: ' + lastPage(text));
+        } catch (e) {
+            console.log('  стр. ' + page + ': ошибка — ' + e.message);
+            // Одна неудачная страница не повод терять остальные: пробуем дальше,
+            // но после трёх пустых подряд останавливаемся (конец реестра или
+            // нас притормозили).
+            if (++emptyStreak >= 3) break;
+            continue;
         }
-        console.log('  стр. ' + page + '/' + last + ' — строк на странице ' + rows.length + ', всего ' + all.length);
-        if (page >= last) break;
-        // Вежливость к чужому сайту и его лимитам: без паузы сайт
-        // начинает отказывать, и сборка рушится на середине.
+        let added = 0;
+        rows.forEach(r => { if (!seen.has(r[0])) { seen.set(r[0], r); added++; } });
+        console.log('  стр. ' + page + ': строк ' + rows.length + ', новых ' + added + ', всего ' + seen.size);
+        if (!rows.length || !added) {
+            if (++emptyStreak >= 2) break;
+        } else {
+            emptyStreak = 0;
+        }
         await sleep(transports(url)[activeTransport].pace);
     }
-    return all;
+    console.log('обход закончен на странице ' + page + ', игроков ' + seen.size);
+    return [...seen.values()];
 }
 
 async function main() {
@@ -221,12 +245,14 @@ async function main() {
         const base = club ? SITE + '?search=' + encodeURIComponent(club) : SITE;
         rows = await scrape(base, MAX_PAGES);
         console.log('ИТОГО строк после обхода: ' + rows.length);
-        if (!club && rows.length < 500) {
-            // Страницы не открылись или пагинация не сработала — второй заход
-            // только через r.jina.ai (он отдаёт markdown и держит лимит иначе).
+        if (!club && rows.length < MIN_ROWS) {
+            // Мало: пробуем ещё раз, начав с r.jina.ai (другой лимит и разметка).
             console.log('Мало строк — повтор через r.jina.ai');
             activeTransport = 1;
-            rows = rows.concat(await scrape(base, MAX_PAGES));
+            const retry = await scrape(base, MAX_PAGES);
+            const merged = new Map();
+            rows.concat(retry).forEach(r => { if (!merged.has(r[0])) merged.set(r[0], r); });
+            rows = [...merged.values()];
             console.log('ИТОГО после повтора: ' + rows.length);
         }
     }

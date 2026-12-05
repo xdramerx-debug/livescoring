@@ -46,7 +46,10 @@ jobs:
           node-version: '22'
 
       - name: Собрать полный реестр АГР
-        run: node tools/build-agr-registry.js 2>&1 | tee agr-build.log 2>&1 | tee agr-build.log
+        # pipefail: без него tee глотает ненулевой код сборки и шаг «зелёный».
+        run: |
+          set -o pipefail
+          node tools/build-agr-registry.js 2>&1 | tee agr-build.log 2>&1 | tee agr-build.log
 
       # Проверки идут ПОСЛЕ коммита и не блокируют его: сборщик сам не даёт
       # записать меньше 500 строк, а доставить данные важнее формальностей.

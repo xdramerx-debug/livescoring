@@ -93,7 +93,14 @@ function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
     win.eval('refreshSetupPlayerHandicap(1)');
     await wait(20);
-    check(win.__queries[0] === 'Иван Иванов', 'поиск в RUSGOLF идёт по полям «Имя» и «Фамилия»');
+    // АГР ищет по фамилии, поэтому первым запросом идёт именно она, а полное
+    // «Имя Фамилия» — следующим вариантом (см. queryVariants).
+    check(win.__queries[0] === 'Иванов', 'первый запрос в RUSGOLF — фамилия (сайт ищет по фамилии)');
+    // Полное «Имя Фамилия» тоже в списке вариантов (пробуется, если по
+    // фамилии не нашлось); первый запрос уже сматчился, поэтому проверяем
+    // сам список, а не журнал запросов.
+    check(win.PestovoRusgolf.queryVariants('Иван Иванов', 'Иванов').indexOf('Иван Иванов') !== -1,
+        'полное «Имя Фамилия» остаётся в списке вариантов поиска');
     check(win.document.getElementById('pl-mid-1').value === 'Иванович', 'отчество из RUSGOLF записывается скрыто');
     check(win.__updates.some(item => item.path === 'users/user-1' && item.value.middleName === 'Иванович'), 'отчество своей карточки сохраняется в профиль');
     check(win.document.getElementById('pl-hcp-1').value === '8.3', 'точное совпадение подставляет гандикап (регистр/порядок ФИО не важны)');

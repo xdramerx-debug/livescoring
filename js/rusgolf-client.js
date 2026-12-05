@@ -237,8 +237,17 @@
         return matchKind(query, row) === 'strong';
     }
 
-    /** Варианты запроса: как ввели, обратный порядок и одна длинная часть (фамилия). */
-    function queryVariants(query) {
+    /**
+     * Варианты запроса к АГР.
+     *
+     * Порядок важен. Сайт АГР ищет по ФАМИЛИИ (и по номеру карты), а не по
+     * строке «Имя Фамилия»: запрос «Сергей Петров» отдаёт пустую таблицу,
+     * «Петров» — находит игрока. Раньше первым шёл ввод как есть, и на каждый
+     * такой заведомо пустой запрос тратился целый проход по всем каналам —
+     * до фамилии очередь не доходила, а игрок видел «не удалось найти».
+     * Поэтому сначала — самое вероятное (фамилия), потом остальное.
+     */
+    function queryVariants(query, lastNameHint) {
         // В запрос идёт исходное написание (регистр сохраняем), нормализация — только для длины.
         var raw = String(query || '').trim().split(/\s+/).filter(Boolean);
         var out = [];
@@ -246,12 +255,14 @@
             var v = String(value || '').trim();
             if (v && out.indexOf(v) === -1) out.push(v);
         };
-        push(String(query || '').trim());
+        var longest = raw.slice().sort(function (a, b) { return b.length - a.length; })[0];
+        // Фамилия из формы раунда — самый точный вариант запроса.
+        push(lastNameHint);
         if (raw.length >= 2) {
-            push(raw.slice().reverse().join(' '));
-            var longest = raw.slice().sort(function (a, b) { return b.length - a.length; })[0];
             if (longest && longest.length >= 3) push(longest);
+            push(raw.slice().reverse().join(' '));
         }
+        push(String(query || '').trim());
         return out;
     }
 
@@ -285,7 +296,7 @@
 
     function searchByName(query, opts) {
         opts = opts || {};
-        var variants = queryVariants(query);
+        var variants = queryVariants(query, opts.lastName);
         if (!variants.length) {
             return Promise.resolve({ rows: [], matches: [], unique: null, status: 'none', queries: [], transport: 'none', debug: [] });
         }
@@ -453,26 +464,11 @@
                 // пустой ответ по одному написанию не мешает найти игрока по
                 // другому (Фамилия Имя ↔ Имя Фамилия).
                 if (answeredCount > answeredBefore) return false;
-                // Последняя страховка: если не ответил НИКТО, повторяем ровно
-                // тот составной путь, который работал раньше (сервер → публичные
-                // прокси ∥ JSONP внутри fetchViaProxy). Это защита от того, что
-                // новый параллельный набор каналов на чьей-то сети блокируется
-                // целиком. Страница/тесты со своим транспортом сюда не попадают.
-                if (overriddenProxy || wanted === 'direct') return null;
-                return Promise.resolve()
-                    .then(function () { return baseTransport(variant, 1, tOpts); })
-                    .then(function (last) {
-                        var m = matchesOf(last && last.rows);
-                        if (m.length) {
-                            found = found.concat(m);
-                            usedTransport = usedTransport || 'proxy';
-                            return last;
-                        }
-                        return null;
-                    }, function (error) {
-                        recordFailure(variant, 'proxy', error);
-                        return null;
-                    });
+                // Полного повторного прохода здесь НЕТ: fetchViaProxy внутри и
+                // так поднимает те же каналы, и второй круг лишь удваивал время
+                // (в консоли это видно как ERR_FAILED по два раза на каждый
+                // прокси). Перебираем написания ФИО, пока не кончится бюджет.
+                return null;
             });
         }
 
@@ -560,11 +556,18 @@
         if (custom && custom.indexOf('{url}') !== -1) {
             proxies.push({ name: 'custom', build: function (target) { return custom.replace('{url}', encodeURIComponent(target)); } });
         }
+        // Порядок — по реальной вероятности ответа из браузера.
+        //
+        // corsproxy.org и everyorigin убраны: в консоли они стабильно падают с
+        // «No 'Access-Control-Allow-Origin' header» — они не отдают CORS вообще,
+        // то есть как transport их нельзя использовать в принципе, только зря
+        // занимали бюджет.
         proxies.push({ name: 'r.jina.ai', build: function (target) { return 'https://r.jina.ai/' + target; } });
-        proxies.push({ name: 'allorigins-raw', build: function (target) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(target); } });
         proxies.push({ name: 'codetabs', build: function (target) { return 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(target); } });
-        proxies.push({ name: 'corsproxy.org', build: function (target) { return 'https://corsproxy.org/?url=' + encodeURIComponent(target); } });
-        proxies.push({ name: 'everyorigin-raw', build: function (target) { return 'https://everyorigin.jwvbremen.nl/api/raw?url=' + encodeURIComponent(target); } });
+        proxies.push({ name: 'allorigins-raw', build: function (target) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(target); } });
+        proxies.push({ name: 'cors.isomorphic-git', build: function (target) { return 'https://cors.isomorphic-git.org/' + target; } });
+        proxies.push({ name: 'thingproxy', build: function (target) { return 'https://thingproxy.freeboard.io/fetch/' + target; } });
+        proxies.push({ name: 'whateverorigin', build: function (target) { return 'https://cors-anywhere.herokuapp.com/' + target; } });
         return proxies;
     }
 
@@ -599,9 +602,13 @@
                 (root.document.head || root.document.body || root.document.documentElement).appendChild(script);
             });
         }
+        // JSONP грузится тегом <script>: CORS не нужен вовсе. Поэтому здесь и
+        // allorigins /get с callback, и codetabs (он умеет отдавать JSON с
+        // callback). Именно этот канал спасает, когда fetch-прокси блокируются.
         var endpoints = [
             { name: 'allorigins-jsonp', url: function (cb) { return 'https://api.allorigins.win/get?url=' + encodeURIComponent(target) + '&callback=' + encodeURIComponent(cb); } },
-            { name: 'allorigins-jsonp2', url: function (cb) { return 'https://api.allorigins.win/get?url=' + encodeURIComponent(target) + '&callback=' + encodeURIComponent(cb) + '&disableCache=true'; } }
+            { name: 'allorigins-jsonp2', url: function (cb) { return 'https://api.allorigins.win/get?url=' + encodeURIComponent(target) + '&callback=' + encodeURIComponent(cb) + '&disableCache=true'; } },
+            { name: 'codetabs-jsonp', url: function (cb) { return 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(target) + '&callback=' + encodeURIComponent(cb); } }
         ];
         return new Promise(function (resolve, reject) {
             var failed = 0;

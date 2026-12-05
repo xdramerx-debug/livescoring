@@ -898,11 +898,15 @@ function refreshSetupPlayerHandicap(idx) {
     } catch (e) { console.warn('[silent]', e); }
 
     var lookup = setupInitAgrMode().then(function (mode) {
+        // Фамилию передаём отдельно: АГР ищет по фамилии, и запрос «Сергей
+        // Петров» там пустой — поиск должен начинать с «Петров».
+        var lastEl = document.getElementById('pl-last-' + idx);
         return rusgolf.searchByName(query, {
             timeoutMs: 8000,
             budgetMs: SETUP_HCP_SEARCH_BUDGET_MS,
             gender: expectedGender,
             number: ownNumber,
+            lastName: lastEl ? String(lastEl.value || '').trim() : '',
             mode: mode === 'direct' ? 'direct' : mode
         });
     });

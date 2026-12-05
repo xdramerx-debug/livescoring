@@ -278,6 +278,11 @@ ok(/script-src[^;]*https:\/\/api\.vk\.com/.test(csp),
 // (в локальной разработке заголовков нет, поэтому баг и не воспроизводился).
 ok(/script-src[^;]*https:\/\/api\.allorigins\.win/.test(csp),
     'CSP script-src содержит https://api.allorigins.win (иначе JSONP-канал АГР блокируется)');
+// Новые fetch-прокси поиска АГР: если хоста нет в script-src/connect-src,
+// канал молча блокируется именно в проде.
+['https://cors.isomorphic-git.org', 'https://thingproxy.freeboard.io'].forEach(function (host) {
+    ok(csp.indexOf(host) !== -1, 'CSP разрешает прокси АГР ' + host);
+});
 ok(/connect-src[^;]*https:/.test(csp),
     'CSP connect-src разрешает https: (fetch к api.telegram.org)');
 // 'unsafe-inline' в style-src легален и был там до доставки — проверяем

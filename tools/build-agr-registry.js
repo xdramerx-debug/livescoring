@@ -70,28 +70,44 @@ function lastPage(text) {
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-/** Одна страница: сначала напрямую, потом через r.jina.ai (отдаёт markdown). */
+/**
+ * Транспорты для сборки. Сайт АГР не отдаёт CORS (это важно только для
+ * браузера), но из CI он может резать по TLS/антиботу, поэтому путей
+ * несколько и они пробуются по очереди.
+ */
+function transports(url) {
+    const enc = encodeURIComponent(url);
+    return [
+        { name: 'direct', url },
+        { name: 'r.jina.ai', url: 'https://r.jina.ai/' + url },
+        { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + enc },
+        { name: 'codetabs', url: 'https://api.codetabs.com/v1/proxy?quest=' + enc }
+    ];
+}
+
+/** Одна страница: перебирает транспорты, при неудаче всех — повтор с паузой. */
 async function fetchPage(url, attempt) {
     attempt = attempt || 0;
-    const targets = [url, 'https://r.jina.ai/' + url];
-    let lastError;
-    for (const target of targets) {
+    const errors = [];
+    for (const t of transports(url)) {
         try {
-            const res = await fetch(target, {
-                headers: { 'User-Agent': UA, Accept: 'text/html,text/plain' },
-                signal: AbortSignal.timeout(45000)
+            const res = await fetch(t.url, {
+                headers: { 'User-Agent': UA, Accept: 'text/html,text/plain', 'Accept-Language': 'ru' },
+                signal: AbortSignal.timeout(30000)
             });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const text = await res.text();
             if (parseRows(text).length) return text;
-            lastError = new Error('пустая таблица: ' + target);
-        } catch (e) { lastError = e; }
+            errors.push(t.name + ': таблица пустая (' + text.length + ' байт)');
+        } catch (e) {
+            errors.push(t.name + ': ' + (e && e.message));
+        }
     }
     if (attempt < 2) {
-        await sleep(1500 * (attempt + 1));
+        await sleep(2000 * (attempt + 1));
         return fetchPage(url, attempt + 1);
     }
-    throw lastError;
+    throw new Error('ни один транспорт не отдал таблицу — ' + errors.join('; '));
 }
 
 function render(rows, label) {

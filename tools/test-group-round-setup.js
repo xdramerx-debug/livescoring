@@ -165,6 +165,28 @@ setTimeout(() => {
                 ok(sp.length === 1, 'в соло-раунде 1 игрок');
             }
 
+            // Черновик (открытие АГР во внешней вкладке / PWA-переход) переживает повторный рендер после async usersPublic.
+            win.sessionStorage.setItem('pestovo_setup_draft', JSON.stringify({
+                savedAt: Date.now(),
+                settings: { range: '10-18', hole: '12', format: 'Stableford', time: '14:30' },
+                players: [
+                    { idx: 1, uid: 'u2', name: 'Анна', last: 'Смирнова', mid: '', gender: 'women', tee: 'rd', hcp: '18.5', open: false },
+                    { idx: 2, uid: '', name: 'Борис', last: 'Гостев', mid: '', gender: 'men', tee: 'wh', hcp: '', open: true }
+                ]
+            }));
+            win.eval('setupDraftLoaded = false; setupPendingDraft = null; renderSetupPlayers(false);');
+            ok(doc.getElementById('grp-range').value === '10-18' && doc.getElementById('grp-hole').value === '12',
+                'черновик восстанавливает число лунок и стартовую лунку');
+            ok(doc.getElementById('grp-format').value === 'Stableford' && doc.getElementById('grp-time').value === '14:30',
+                'черновик восстанавливает формат и время старта');
+            ok(cards().length === 2 && doc.getElementById('pl-name-2').value === 'Борис' && doc.getElementById('pl-last-2').value === 'Гостев',
+                'черновик восстанавливает состав гостей после renderSetupPlayers');
+            ok(doc.getElementById('pl-hcp-1').value === '18.5' && doc.getElementById('pl-tee-1').value === 'rd' && doc.getElementById('pl-uid-1').value === 'u2',
+                'черновик восстанавливает выбранного игрока, ти и точный гандикап');
+            ok(!cards()[0].classList.contains('open') && cards()[1].classList.contains('open'),
+                'черновик восстанавливает раскрытие карточек');
+            ok(win.sessionStorage.getItem('pestovo_setup_draft') === null, 'черновик потребляется однократно');
+
             console.log(failures ? '\nПРОВАЛЕНО: ' + failures + ' из ' + checks : '\nВсе ' + checks + ' проверок пройдены');
             process.exit(failures ? 1 : 0);
         }, 400);

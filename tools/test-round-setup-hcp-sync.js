@@ -14,13 +14,15 @@ const html = '<!doctype html><html><body><div id="player-slots">' +
     '<select id="pl-gender-1"><option value="men" selected>Men</option><option value="women">Women</option></select>' +
     '<select id="pl-tee-1"><option value="bl" selected>Blue</option></select>' +
     '<input id="pl-hcp-1" value="15.0"><input id="pl-field-1" value="16">' +
-    '<span class="spc-hcp-slot spc-hcp-slot-head"></span><div class="spc-hcp-slot spc-hcp-slot-body"><button type="button" id="pl-hcp-refresh-1" class="setup-hcp-refresh">Refresh</button></div></div>' +
+    '<span class="spc-hcp-slot spc-hcp-slot-head"></span><div class="spc-hcp-slot spc-hcp-slot-body"><button type="button" id="pl-hcp-refresh-1" class="setup-hcp-refresh"><span class="setup-hcp-refresh-text">Refresh</span></button></div>' +
+    '<div class="spc-hcp-status hidden" id="pl-hcp-status-1"></div></div>' +
     '<div class="setup-player-card" data-pidx="2"><span id="spc-avatar-2"></span><span id="spc-meta-2"></span>' +
     '<input id="pl-name-2" value="Пётр"><input id="pl-last-2" value="Петров"><input type="hidden" id="pl-mid-2" value=""><input id="pl-uid-2" value="">' +
     '<select id="pl-gender-2"><option value="men" selected>Men</option><option value="women">Women</option></select>' +
     '<select id="pl-tee-2"><option value="bl" selected>Blue</option></select>' +
     '<input id="pl-hcp-2" value=""><input id="pl-field-2" value="">' +
-    '<span class="spc-hcp-slot spc-hcp-slot-head"></span><div class="spc-hcp-slot spc-hcp-slot-body"><button type="button" id="pl-hcp-refresh-2" class="setup-hcp-refresh hidden">Refresh</button></div></div>' +
+    '<span class="spc-hcp-slot spc-hcp-slot-head"></span><div class="spc-hcp-slot spc-hcp-slot-body"><button type="button" id="pl-hcp-refresh-2" class="setup-hcp-refresh hidden"><span class="setup-hcp-refresh-text">Refresh</span></button></div>' +
+    '<div class="spc-hcp-status hidden" id="pl-hcp-status-2"></div></div>' +
     '</div></body></html>';
 const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://test.local/setup-round.html' });
 const win = dom.window;
@@ -185,6 +187,76 @@ function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     win.eval('refreshSetupPlayerHandicap(2)');
     await wait(5);
     check(win.__queries.length === beforeQueries, 'поиск не запускается без имени и фамилии');
+
+    // ── Мобильный фолбэк при недоступности АГР (без window.confirm / window.open из Promise) ──
+    win.document.getElementById('pl-name-2').value = 'Пётр';
+    win.document.getElementById('pl-last-2').value = 'Петров';
+    win.eval('markSetupPlayerMeta(2)');
+    let confirmCalls = 0;
+    win.confirm = () => { confirmCalls++; return true; };
+    win.PestovoRusgolf.fetchViaProxy = () => Promise.reject(new Error('RUSGOLF недоступен. Попробуйте позже.'));
+    win.eval('refreshSetupPlayerHandicap(2)');
+    await wait(25);
+    const sheet = win.document.getElementById('setup-agr-sheet');
+    check(!!sheet, 'при недоступности транспорта открывается своё окно ручного поиска АГР');
+    check(confirmCalls === 0, 'нативный window.confirm из async catch больше не используется');
+    const sheetLink = sheet && sheet.querySelector('a.setup-agr-sheet__open');
+    check(!!sheetLink && sheetLink.getAttribute('target') === '_blank' &&
+        sheetLink.getAttribute('href') === 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent('Пётр Петров'),
+        'кнопка «Открыть поиск в АГР» — настоящая ссылка <a target="_blank"> с ФИО (открывается самим тапом)');
+    check(!win.document.getElementById('pl-hcp-refresh-2').disabled, 'после ошибки кнопка АГР разблокирована');
+    const status2 = win.document.getElementById('pl-hcp-status-2');
+    check(status2 && status2.classList.contains('is-error') && !!status2.querySelector('a.spc-hcp-agr-link[target="_blank"]'),
+        'ошибка и ссылка на АГР видны прямо в карточке игрока, а не только в тосте');
+    const draftRaw = win.sessionStorage.getItem('pestovo_setup_draft');
+    check(!!draftRaw && JSON.parse(draftRaw).players.some(p => String(p.idx) === '2' && p.name === 'Пётр'),
+        'перед переходом в АГР состав формы сохраняется в черновик');
+    win.eval('closeSetupAgrFallback()');
+    check(!win.document.getElementById('setup-agr-sheet'), 'окно ручного поиска закрывается по «Отмена»/фону');
+
+    // Таймаут по дедлайну тоже предлагает ручной поиск (раньше русский текст «не ответил вовремя» не матчился).
+    win.PestovoRusgolf.fetchViaProxy = () => new Promise(() => {});
+    win.eval('SETUP_HCP_LOOKUP_DEADLINE_MS = 40;');
+    win.eval('refreshSetupPlayerHandicap(2)');
+    await wait(80);
+    check(!!win.document.getElementById('setup-agr-sheet'), 'таймаут ответа АГР тоже открывает окно ручного поиска');
+    check(!win.document.getElementById('pl-hcp-refresh-2').disabled, 'после таймаута кнопка снова активна');
+    win.eval('closeSetupAgrFallback()');
+    win.eval('SETUP_HCP_LOOKUP_DEADLINE_MS = 20000;');
+
+    // Синхронное исключение клиента не оставляет кнопку навсегда в «Поиск…».
+    const realSearch = win.PestovoRusgolf.searchByName;
+    win.PestovoRusgolf.searchByName = () => { throw new Error('sync failure'); };
+    win.eval('refreshSetupPlayerHandicap(2)');
+    await wait(20);
+    check(!win.document.getElementById('pl-hcp-refresh-2').disabled, 'синхронный сбой клиента разблокирует кнопку');
+    check(!!win.document.getElementById('setup-agr-sheet'), 'синхронный сбой клиента показывает ручной фолбэк');
+    win.eval('closeSetupAgrFallback()');
+    win.PestovoRusgolf.searchByName = realSearch;
+
+    // Гость без сессии: перед поиском запрашивается анонимный вход (нужен Cloud Function rusgolfSearch).
+    win.currentUser = null;
+    win.currentUserData = null;
+    let anonCalls = 0;
+    win.auth = {
+        currentUser: null,
+        signInAnonymously: () => { anonCalls++; win.auth.currentUser = { uid: 'anon-1', isAnonymous: true }; return Promise.resolve(); }
+    };
+    win.PestovoRusgolf.fetchViaProxy = () => Promise.resolve({ rows: [{ fio: 'Петров Пётр', number: 'RG-777', hcp: 11.2, gender: 'men' }] });
+    win.eval('refreshSetupPlayerHandicap(2)');
+    await wait(25);
+    check(anonCalls === 1, 'для гостя перед запросом к серверной функции выполняется анонимный вход');
+    check(win.document.getElementById('pl-hcp-2').value === '11.2', 'после анонимного входа гандикап гостевой карточки заполняется');
+
+    // openAgrInNewTab: один вызов window.open, без дублирующего a.click().
+    let openCalls = 0;
+    const fakeOpened = { opener: {} };
+    win.open = () => { openCalls++; return fakeOpened; };
+    check(win.eval('openAgrInNewTab("https://hcp.rusgolf.ru/public/player/ru/?search=test")') === true && openCalls === 1 && fakeOpened.opener === null,
+        'openAgrInNewTab открывает одну вкладку и обнуляет opener');
+    win.open = () => { openCalls++; return null; };
+    check(win.eval('openAgrInNewTab("https://hcp.rusgolf.ru/public/player/ru/?search=test")') === false,
+        'при блокировке попапа openAgrInNewTab честно возвращает false (нет молчаливого a.click)');
 
     console.log('\n' + (failures ? 'FAILED ' + failures + ' / ' + checks : 'Passed ' + checks + ' checks'));
     process.exit(failures ? 1 : 0);

@@ -49,7 +49,7 @@ if (block) {
 
 // 3. CACHE_NAME = pestovo-v<версия>-<hash8>
 const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const verM = /class="version-number">([\d.]+)</.exec(idx);
+const verM = /class="version-number"(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>\s*([\d.]+)\s*</.exec(idx);
 const cacheM = /^const CACHE_NAME = '([^']+)';$/m.exec(sw);
 ok(!!verM && !!cacheM, 'index.html и sw.js: читаются версия и CACHE_NAME');
 if (verM && cacheM) {

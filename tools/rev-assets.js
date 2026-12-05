@@ -55,7 +55,10 @@ function exists(p) { return fs.existsSync(path.join(ROOT, p)); }
 const htmlFiles = fs.readdirSync(ROOT).filter(function (f) { return f.endsWith('.html'); }).sort();
 
 // Локальные ассеты: js/, css/ и собираемый ESM-бандл dist/ (см. docs/MODULES-MIGRATION.md).
-const REF_RE = /(?:src|href|data-admin-src)=("|')((?:js|css|dist)\/[^"'?#]+)(?:\?v=[0-9a-zA-Z]+)?\1/g;
+// ?v= может остаться от ручной правки в старом формате (?v=1.164.0) — с точками:
+// такие ссылки тоже обязаны переписываться в ?v=<hash8>, иначе файл не попадает
+// ни в cache-bust, ни в precache sw.js.
+const REF_RE = /(?:src|href|data-admin-src)=("|')((?:js|css|dist)\/[^"'?#]+)(?:\?v=[0-9a-zA-Z._-]+)?\1/g;
 
 const refs = new Map(); // 'js/utils.js' -> Set<page>
 let brokenRefs = 0;
@@ -82,7 +85,7 @@ const versions = new Map(); // 'js/utils.js' -> 'hash8'
 for (const file of refs.keys()) versions.set(file, sha8(fs.readFileSync(path.join(ROOT, file))));
 
 // ── 3. Переписывание ?v= в HTML ───────────────────────────────────────────
-const ATTR_RE = /((?:src|href|data-admin-src)=("|'))((?:js|css|dist)\/[^"'?#]+)(\?v=[0-9a-zA-Z]+)?(\2)/g;
+const ATTR_RE = /((?:src|href|data-admin-src)=("|'))((?:js|css|dist)\/[^"'?#]+)(\?v=[0-9a-zA-Z._-]+)?(\2)/g;
 const changedHtml = [];
 for (const page of htmlFiles) {
     const html = readUtf8(page);
@@ -142,7 +145,9 @@ for (const url of [].concat(pages, assets, extras)) {
 const manifest = [].concat(pages, assets, extras);
 
 // ── 5. CACHE_NAME = версия сайта + хеш манифеста ─────────────────────────
-const verMatch = /class="version-number">([\d.]+)</.exec(readUtf8('index.html'));
+// Внутри onclick может встречаться `=>` (стрелочная функция), поэтому [^>]* не подходит:
+// пропускаем атрибуты с учётом кавычек.
+const verMatch = /class="version-number"(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?>\s*([\d.]+)\s*</.exec(readUtf8('index.html'));
 if (!verMatch) fail('index.html: не найден <span class="version-number">…</span>');
 const siteVersion = verMatch[1];
 const cacheName = 'pestovo-v' + siteVersion + '-' + sha8(Buffer.from(manifest.join('\n'), 'utf8'));

@@ -146,7 +146,7 @@ function pinImportExcelProcessExcel(file) {
         }
         // Если Sheet1 не найден — берём лист не "Диаграмма*" и не пустой
         if (!sheetName) {
-            for (var i = 0; i < workbook.SheetNames.length; i++) {
+            for (i = 0; i < workbook.SheetNames.length; i++) {
                 if (workbook.SheetNames[i].toLowerCase().indexOf('диаграмма') === -1 &&
                     workbook.SheetNames[i].toLowerCase().indexOf('chart') === -1) {
                     sheetName = workbook.SheetNames[i];
@@ -193,7 +193,7 @@ function pinImportExcelProcessExcel(file) {
         console.log('[pin-import-excel] Reading cells by coordinates...');
 
         // Лунки 1-9: B13-B21 (hole), C13-C21 (on), D13-D21 (side), E13-E21 (depth)
-        for (var i = 0; i < 9; i++) {
+        for (i = 0; i < 9; i++) {
             var rowNum = 13 + i;
             var holeNum = i + 1;
             
@@ -218,19 +218,19 @@ function pinImportExcelProcessExcel(file) {
         }
 
         // Лунки 10-18: F13-F21 (hole), G13-G21 (on), H13-H21 (side), I13-I21 (depth)
-        for (var i = 0; i < 9; i++) {
-            var rowNum = 13 + i;
-            var holeNum = i + 10;
+        for (i = 0; i < 9; i++) {
+            rowNum = 13 + i;
+            holeNum = i + 10;
             
-            var hole = getCell('F' + rowNum);
-            var on = getCell('G' + rowNum);
-            var side = getCell('H' + rowNum);
-            var depth = getCell('I' + rowNum);
+            hole = getCell('F' + rowNum);
+            on = getCell('G' + rowNum);
+            side = getCell('H' + rowNum);
+            depth = getCell('I' + rowNum);
 
             console.log('[pin-import-excel] Hole', holeNum, ':', hole, on, side, depth);
 
             if (hole || on || side || depth) {
-                var sideData = pinImportExcelParseSide(String(side));
+                sideData = pinImportExcelParseSide(String(side));
                 if (sideData && depth !== '') {
                     holes[holeNum] = {
                         side: sideData.side,
@@ -369,15 +369,15 @@ function pinImportExcelNormalizeData(jsonData) {
 
     var result = [];
 
-    for (var i = 0; i < jsonData.length; i++) {
-        var row = jsonData[i];
+    for (i = 0; i < jsonData.length; i++) {
+        row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
         // Ищем склеенную ячейку
         var mergedCell = null;
         var extraCell = null;
 
-        for (var j = 0; j < row.length; j++) {
+        for (j = 0; j < row.length; j++) {
             if (typeof row[j] === 'string' && row[j].indexOf('\n') !== -1) {
                 mergedCell = row[j];
                 if (j + 1 < row.length && row[j + 1] !== null && row[j + 1] !== undefined && row[j + 1] !== '') {
@@ -450,16 +450,16 @@ function pinImportExcelParseData(jsonData) {
     }
 
     // Отладка: выводим структуру данных в консоль
-    for (var i = 0; i < Math.min(25, jsonData.length); i++) {
+    for (i = 0; i < Math.min(25, jsonData.length); i++) {
         console.log('[pin-import-excel] Row', i, ':', JSON.stringify(jsonData[i]));
     }
 
     // ШАГ 1: Ищем дату в первых строках (до таблицы)
-    for (var i = 0; i < Math.min(20, jsonData.length); i++) {
-        var row = jsonData[i];
+    for (i = 0; i < Math.min(20, jsonData.length); i++) {
+        row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
         var rowText = row.join(' ');
-        var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
+        var dateMatch = rowText.match(/(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{4})/);
         if (dateMatch) {
             dateFound = dateMatch[1];
             console.log('[pin-import-excel] Found date:', dateFound);
@@ -469,8 +469,8 @@ function pinImportExcelParseData(jsonData) {
 
     // ШАГ 2: Находим ПЕРВУЮ строку заголовка таблицы (содержит "HOLE")
     var headerRowIdx = -1;
-    for (var i = 0; i < jsonData.length; i++) {
-        var row = jsonData[i];
+    for (i = 0; i < jsonData.length; i++) {
+        row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
         for (var j = 0; j < row.length; j++) {
@@ -512,7 +512,7 @@ function pinImportExcelParseData(jsonData) {
 
         // Проверяем что все ячейки не пустые (настоящая строка данных)
         var hasData = false;
-        for (var j = 0; j < dataRow.length; j++) {
+        for (j = 0; j < dataRow.length; j++) {
             if (dataRow[j] !== null && dataRow[j] !== undefined && dataRow[j] !== '') {
                 hasData = true;
                 break;
@@ -526,8 +526,8 @@ function pinImportExcelParseData(jsonData) {
 
         // Проверяем что это не второй заголовок (начало следующей таблицы)
         var isFirstCellHole = false;
-        for (var j = 0; j < dataRow.length; j++) {
-            var cell = String(dataRow[j] || '').toUpperCase().trim();
+        for (j = 0; j < dataRow.length; j++) {
+            cell = String(dataRow[j] || '').toUpperCase().trim();
             if (cell === 'HOLE' || cell === 'ЛУНКА') {
                 isFirstCellHole = true;
                 break;
@@ -599,7 +599,7 @@ function pinImportExcelParseMergedFormat(jsonData) {
         var row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
         var rowText = row.join(' ');
-        var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
+        var dateMatch = rowText.match(/(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{4})/);
         if (dateMatch) {
             dateFound = dateMatch[1];
             console.log('[pin-import-excel] Found date:', dateFound);
@@ -608,8 +608,8 @@ function pinImportExcelParseMergedFormat(jsonData) {
     }
 
     // Обрабатываем каждую строку
-    for (var i = 0; i < jsonData.length; i++) {
-        var row = jsonData[i];
+    for (i = 0; i < jsonData.length; i++) {
+        row = jsonData[i];
         if (!row || !Array.isArray(row)) continue;
 
         console.log('[pin-import-excel] Processing row', i, ':', row);
@@ -630,7 +630,7 @@ function pinImportExcelParseMergedFormat(jsonData) {
                         }
                     }
                 } else {
-                    var val = cell.trim();
+                    val = cell.trim();
                     if (val !== '') {
                         rowValues.push(val);
                     }
@@ -828,7 +828,7 @@ function pinImportExcelParsePDFItems(items) {
     for (var i = 0; i < Math.min(10, sortedYs.length); i++) {
         var rowItems = rows[sortedYs[i]];
         var rowText = rowItems.map(function (item) { return item.text; }).join(' ');
-        var dateMatch = rowText.match(/(\d{1,2}[\-–]\d{1,2}\.\d{2}\.\d{4})/);
+        var dateMatch = rowText.match(/(\d{1,2}[-–]\d{1,2}\.\d{2}\.\d{4})/);
         if (dateMatch) {
             dateFound = dateMatch[1];
             break;
@@ -837,9 +837,9 @@ function pinImportExcelParsePDFItems(items) {
 
     // Ищем таблицу
     var foundTable = false;
-    for (var i = 0; i < sortedYs.length; i++) {
-        var rowItems = rows[sortedYs[i]];
-        var rowText = rowItems.map(function (item) { return item.text; }).join(' ').toUpperCase();
+    for (i = 0; i < sortedYs.length; i++) {
+        rowItems = rows[sortedYs[i]];
+        rowText = rowItems.map(function (item) { return item.text; }).join(' ').toUpperCase();
 
         // Проверяем что это заголовок таблицы
         if (rowText.indexOf('HOLE') !== -1 || rowText.indexOf('ЛУНКА') !== -1) {
@@ -948,8 +948,8 @@ function pinImportExcelParseSide(sideVal) {
     // Формат: буква + число (L7, R12)
     match = sideStr.match(/^([LR])\s*([\d]+)$/);
     if (match) {
-        var num = parseInt(match[2], 10);
-        var letter = match[1];
+        num = parseInt(match[2], 10);
+        letter = match[1];
         if (num >= 0 && num <= 30) {
             return { side: letter === 'L' ? -num : num, letter: letter };
         }
@@ -958,25 +958,25 @@ function pinImportExcelParseSide(sideVal) {
     // Формат: число со знаком (+7, -3, 7+, 1-)
     // В пин-позишн знак "+" или "-" после числа обычно означает "больше" или "меньше"
     // Но дляSIDE это может быть просто число без буквы стороны
-    match = sideStr.match(/^([\d]+)[+\-]$/);
+    match = sideStr.match(/^([\d]+)[+-]$/);
     if (match) {
-        var num = parseInt(match[1], 10);
+        num = parseInt(match[1], 10);
         if (num >= 0 && num <= 30) {
             // Без буквы стороны — просто число
             return { side: num, letter: '' };
         }
     }
 
-    match = sideStr.match(/^[+\-]([\d]+)$/);
+    match = sideStr.match(/^[+-]([\d]+)$/);
     if (match) {
-        var num = parseInt(match[1], 10);
+        num = parseInt(match[1], 10);
         if (num >= 0 && num <= 30) {
             return { side: sideStr.charAt(0) === '-' ? -num : num, letter: '' };
         }
     }
 
     // Просто число
-    var num = parseInt(sideStr, 10);
+    num = parseInt(sideStr, 10);
     if (!isNaN(num) && num >= 0 && num <= 30) {
         return { side: num, letter: '' };
     }
@@ -1067,7 +1067,7 @@ function pinImportExcelDetermineZone(side, depth) {
 // Парсинг даты
 function pinImportExcelParseDate(dateStr) {
     if (!dateStr) return null;
-    var cleanDate = dateStr.replace(/^(\d{1,2})[\-–]\d{1,2}\./, '$1.');
+    var cleanDate = dateStr.replace(/^(\d{1,2})[-–]\d{1,2}\./, '$1.');
     var match = cleanDate.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})$/);
     if (!match) return null;
 
@@ -1106,14 +1106,14 @@ function pinImportExcelShowDebugData(jsonData) {
         var isHeader = /HOLE|ЛУНКА|Depth|SIDE/i.test(rowText);
         html += '<tr' + (isHeader ? ' class="is-header"' : '') + '>';
         html += '<td>' + (i + 1) + '</td>';
-        html += '<td>' + escapeHtml(rowText) + '</td>';
+        html += '<td>' + pinImportExcelEscapeHtml(rowText) + '</td>';
         html += '</tr>';
     }
 
     html += '</table></div>';
-    html += '<button type="button" class="btn btn-ol btn-sm" onclick="pinImportExcelCopyData()" style="margin-top:12px;">';
+    html += '<button type="button" class="btn btn-ol btn-sm" data-act="pinImportExcelCopyData" style="margin-top:12px;">';
     html += '<i class="fas fa-copy"></i> Скопировать данные</button>';
-    html += '<textarea id="pin-import-excel-raw-data" style="display:none;">' + escapeHtml(JSON.stringify(jsonData)) + '</textarea>';
+    html += '<textarea id="pin-import-excel-raw-data" style="display:none;">' + pinImportExcelEscapeHtml(JSON.stringify(jsonData)) + '</textarea>';
 
     preview.innerHTML = html;
     preview.hidden = false;
@@ -1127,11 +1127,11 @@ function pinImportExcelShowCopyButton(jsonData) {
     var html = '<h4>⚠️ Не удалось распознать данные</h4>';
     html += '<p style="font-size:13px;color:var(--muted);margin:12px 0;">';
     html += 'Парсер не нашёл данные по лункам в файле. Пожалуйста, скопируйте содержимое файла ниже и отправьте разработчику для исправления парсера.</p>';
-    html += '<button type="button" class="btn btn-ol" onclick="pinImportExcelCopyData()">';
+    html += '<button type="button" class="btn btn-ol" data-act="pinImportExcelCopyData">';
     html += '<i class="fas fa-copy"></i> Скопировать содержимое файла</button>';
-    html += '<textarea id="pin-import-excel-raw-data" style="display:none;">' + escapeHtml(JSON.stringify(jsonData)) + '</textarea>';
+    html += '<textarea id="pin-import-excel-raw-data" style="display:none;">' + pinImportExcelEscapeHtml(JSON.stringify(jsonData)) + '</textarea>';
     html += '<div style="margin-top:12px;">';
-    html += '<button type="button" class="btn btn-g" onclick="if(typeof pinImportV2Toggle===\'function\')pinImportV2Toggle();">';
+    html += '<button type="button" class="btn btn-g" data-act="pinImportV2Toggle">';
     html += '<i class="fas fa-bolt"></i> Использовать быстрый ввод</button>';
     html += '</div>';
 
@@ -1197,7 +1197,7 @@ function pinImportExcelShowPreview(parsed) {
 }
 
 // Экранирование HTML
-function escapeHtml(text) {
+function pinImportExcelEscapeHtml(text) {
     if (!text) return '';
     return String(text)
         .replace(/&/g, '&amp;')
@@ -1214,7 +1214,7 @@ function pinImportExcelShowManualInput() {
     var html = '<h4>✏️ Не удалось распознать данные</h4>';
     html += '<p style="font-size:13px;color:var(--muted);margin:12px 0;">';
     html += 'Попробуйте использовать функцию "⚡ Быстрый ввод" для ручного ввода данных.</p>';
-    html += '<button type="button" class="btn btn-g" onclick="if(typeof pinImportV2Toggle===\'function\')pinImportV2Toggle();">';
+    html += '<button type="button" class="btn btn-g" data-act="pinImportV2Toggle">';
     html += '<i class="fas fa-bolt"></i> Открыть быстрый ввод</button>';
 
     preview.innerHTML = html;

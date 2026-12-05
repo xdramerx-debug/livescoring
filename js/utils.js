@@ -812,6 +812,22 @@ function _copyText(text) {
     });
 }
 
+// Клик/Enter по номеру версии на главной: сброс local/sessionStorage и Cache
+// Storage с перезагрузкой. Вынесено из inline onclick (CSP без 'unsafe-inline');
+// ждём удаления кэшей до reload — раньше reload(true) обгонял caches.delete().
+function resetSiteCacheAndReload() {
+    var en = typeof currentLang !== 'undefined' && currentLang === 'en';
+    var question = en ? 'Clear cache and reload the page?' : 'Очистить кеш и обновить страницу?';
+    if (typeof confirm === 'function' && !confirm(question)) return;
+    try { localStorage.clear(); } catch (e) { console.warn('[silent]', e); }
+    try { sessionStorage.clear(); } catch (e) { console.warn('[silent]', e); }
+    var cleared = (typeof caches !== 'undefined' && caches && typeof caches.keys === 'function')
+        ? caches.keys().then(function (names) { return Promise.all(names.map(function (n) { return caches.delete(n); })); })
+        : Promise.resolve();
+    var reload = function () { window.location.reload(); };
+    cleared.then(reload, reload);
+}
+
 // Стилизованное подтверждение (bottom-sheet на телефоне / центр на десктопе).
 // Возвращает Promise<boolean>. В окружениях без DOM (jsdom/SSR) падает на
 // нативный confirm, чтобы существующие тесты продолжали работать.
@@ -8512,6 +8528,13 @@ function initPlayerSearchAutofill(opts) {
 
     var activeMatches = [];
     var highlightedIdx = -1;
+    var touchingDropdown = false;
+
+    var hideDropdown = function() {
+        dropdown.style.display = 'none';
+        dropdown.classList.add('hidden');
+        highlightedIdx = -1;
+    };
 
     var updateHighlight = function() {
         var items = dropdown.querySelectorAll('.autocomplete-item');
@@ -8727,19 +8750,30 @@ function initPlayerSearchAutofill(opts) {
     inputEl.addEventListener('input', handleInput);
     inputEl.addEventListener('focus', handleInput);
 
+    // На телефоне переход клавишей «Далее» экранной клавиатуры из «Имени» в
+    // «Фамилию» не даёт ни touchstart, ни click вне поля: без blur-обработчика
+    // список подсказок оставался висеть поверх кнопки «Обновить гандикап из АГР»
+    // и перехватывал её первый тап (setup-round.html).
+    dropdown.addEventListener('touchstart', function() { touchingDropdown = true; }, { passive: true });
+    dropdown.addEventListener('touchend', function() { setTimeout(function() { touchingDropdown = false; }, 0); }, { passive: true });
+    dropdown.addEventListener('touchcancel', function() { touchingDropdown = false; }, { passive: true });
+    inputEl.addEventListener('blur', function(e) {
+        if (e && e.relatedTarget && dropdown.contains(e.relatedTarget)) return;
+        // Тап по пункту списка может сначала снять фокус с input: ждём один
+        // такт, чтобы touchend/mousedown пункта успели выбрать игрока.
+        setTimeout(function() {
+            if (touchingDropdown) return;
+            if (document.activeElement === inputEl) return;
+            if (document.activeElement && dropdown.contains(document.activeElement)) return;
+            hideDropdown();
+        }, 150);
+    });
+
     document.addEventListener('touchstart', function(e) {
-        if (e.target !== inputEl && !dropdown.contains(e.target)) {
-            dropdown.style.display = 'none';
-            dropdown.classList.add('hidden');
-            highlightedIdx = -1;
-        }
+        if (e.target !== inputEl && !dropdown.contains(e.target)) hideDropdown();
     });
     document.addEventListener('click', function(e) {
-        if (e.target !== inputEl && !dropdown.contains(e.target)) {
-            dropdown.style.display = 'none';
-            dropdown.classList.add('hidden');
-            highlightedIdx = -1;
-        }
+        if (e.target !== inputEl && !dropdown.contains(e.target)) hideDropdown();
     });
 }
 

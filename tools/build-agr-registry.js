@@ -197,7 +197,7 @@ function render(rows, label) {
  * одного номера карты, которого ещё не видели. Так сборка не зависит ни от
  * разметки пагинации, ни от того, какой транспорт ответил.
  */
-async function scrape(base, maxPages) {
+async function scrape(base, maxPages, onProgress) {
     const seen = new Map();
     let emptyStreak = 0;
     let page = 1;
@@ -222,6 +222,9 @@ async function scrape(base, maxPages) {
         let added = 0;
         rows.forEach(r => { if (!seen.has(r[0])) { seen.set(r[0], r); added++; } });
         console.log('  стр. ' + page + ': строк ' + rows.length + ', новых ' + added + ', всего ' + seen.size);
+        // Отдаём накопленное наружу: если сборку прервёт лимит времени или
+        // сеть, уже скачанное не должно пропасть.
+        if (added && onProgress) onProgress([...seen.values()]);
         if (!rows.length || !added) {
             if (++emptyStreak >= 2) break;
         } else {
@@ -255,11 +258,26 @@ async function main() {
     const from = arg('--from', '');
     let rows;
 
+    // Запись результата: вызывается и по ходу обхода, и в конце.
+    const existing = from ? [] : readExisting(out);
+    const writeMerged = fresh => {
+        const uniq = new Map();
+        existing.forEach(r => uniq.set(r[0], r));
+        const before = uniq.size;
+        let added = 0;
+        fresh.forEach(r => { if (!uniq.has(r[0])) added++; uniq.set(r[0], r); });
+        const list = [...uniq.values()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+        if (list.length < (existing.length || 1)) return list;
+        fs.writeFileSync(out, render(list, club), 'utf8');
+        console.log('сохранено: было ' + before + ', новых ' + added + ', итого ' + list.length);
+        return list;
+    };
+
     if (from) {
         rows = parseRows(fs.readFileSync(from, 'utf8'));
     } else {
         const base = club ? SITE + '?search=' + encodeURIComponent(club) : SITE;
-        rows = await scrape(base, MAX_PAGES);
+        rows = await scrape(base, MAX_PAGES, partial => writeMerged(partial));
         console.log('ИТОГО строк после обхода: ' + rows.length);
         if (!club && rows.length < MIN_ROWS) {
             // Мало: пробуем ещё раз, начав с r.jina.ai (другой лимит и разметка).
@@ -275,32 +293,20 @@ async function main() {
 
     // База только растёт. Полный обход — 102 страницы через чужие прокси, и
     // часть страниц регулярно не отвечает; если каждая сборка начинала бы с
-    // нуля, один плохой день обнулял бы всё. Поэтому собираем поверх уже
-    // собранного: свежие данные важнее (перезаписывают запись), но пропавшие
-    // из-за сбоя страницы не удаляются.
-    const existing = from ? [] : readExisting(out);
-    const uniq = new Map();
-    existing.forEach(r => uniq.set(r[0], r));
-    const before = uniq.size;
-    let fresh = 0;
-    rows.forEach(r => { if (!uniq.has(r[0])) fresh++; uniq.set(r[0], r); });
-    const list = [...uniq.values()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
-    console.log('в файле было ' + before + ', новых ' + fresh + ', итого ' + list.length);
-
-    // Минимум — не меньше, чем уже есть, и не меньше 500 для первой сборки.
-    const min = from ? 1 : Math.min(Math.max(MIN_ROWS, before), before || MIN_ROWS);
-    if (list.length < min) {
-        console.error('Получено ' + list.length + ' игроков (ожидалось минимум ' + min + ') — файл не перезаписываю.');
+    // нуля, один плохой день обнулял бы всё. writeMerged() уже сохранял
+    // накопленное по ходу дела, здесь — финальная дозапись.
+    const list = writeMerged(rows);
+    console.log('agr-registry: ' + list.length + ' игроков → ' + path.relative(process.cwd(), out));
+    if (!from && !club && list.length < MIN_ROWS) {
+        console.error('мало данных (' + list.length + ' < ' + MIN_ROWS + '), но накопленное сохранено');
         process.exit(1);
     }
-    fs.writeFileSync(out, render(list, club), 'utf8');
-    console.log('agr-registry: ' + list.length + ' игроков → ' + path.relative(process.cwd(), out));
 }
 
 if (require.main === module) {
     // Общий предохранитель: сборка не должна висеть. Останавливаемся и
     // сообщаем, сколько успели, вместо бесконечного ожидания.
-    const LIMIT_MS = Number(process.env.AGR_LIMIT_MS || 20 * 60 * 1000);
+    const LIMIT_MS = Number(process.env.AGR_LIMIT_MS || 45 * 60 * 1000);
     const guard = setTimeout(() => {
         console.error('agr-registry: превышен лимит ' + Math.round(LIMIT_MS / 1000) + ' с — останавливаюсь');
         process.exit(1);

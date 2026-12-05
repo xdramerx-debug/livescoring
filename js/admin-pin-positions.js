@@ -97,7 +97,9 @@ function pinAdminDraftFrom(value) {
             fromCenter: !!(measure && measure.fromCenter),
             sideLetter: pin && pin.sideLetter ? normalizeSideLetter(pin.sideLetter) : '',
             image: pin && pin.image ? pin.image : '',
-            explicit: !!pin
+            explicit: !!pin,
+            // Оригинальное ON значение со знаком (например "+1", "-2", "6+")
+            on: (pin && pin.on) || undefined
         };
     });
     draft.holes = holes;

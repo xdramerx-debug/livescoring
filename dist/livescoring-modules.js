@@ -59,7 +59,7 @@ typeof window < "u" && Object.assign(window, {
   fmtDate: ce,
   fmtTime: pe,
   tnDateTs: fe,
-  normalizeTimestampMs: k,
+  normalizeTimestampMs: P,
   isTodayTimestamp: he
 });
 function ce(e) {
@@ -79,7 +79,7 @@ function pe(e) {
     var r = parseInt(a[1], 10), n = parseInt(a[2], 10);
     if (r >= 0 && r < 24 && n >= 0 && n < 60) return (r < 10 ? "0" : "") + r + ":" + (n < 10 ? "0" : "") + n;
   }
-  var i = typeof k == "function" ? k(e) : Number(e);
+  var i = typeof P == "function" ? P(e) : Number(e);
   if (!i || !isFinite(i)) return "—";
   try {
     var o = new Date(i), s = o.getHours(), f = o.getMinutes();
@@ -100,15 +100,15 @@ function fe(e) {
   var i = Date.parse(a);
   return isNaN(i) ? NaN : i;
 }
-function k(e) {
+function P(e) {
   if (e instanceof Date) return e.getTime() || 0;
   var a = Number(e);
   return (!isFinite(a) || a <= 0) && (a = typeof e == "string" ? Date.parse(e) : 0), a > 0 && a < 1e11 && (a *= 1e3), isFinite(a) && a > 0 ? a : 0;
 }
 function he(e, a) {
-  var r = k(e);
+  var r = P(e);
   if (!r) return !1;
-  var n = new Date(k(a || Date.now())), i = new Date(r);
+  var n = new Date(P(a || Date.now())), i = new Date(r);
   return !isNaN(i.getTime()) && !isNaN(n.getTime()) && i.getFullYear() === n.getFullYear() && i.getMonth() === n.getMonth() && i.getDate() === n.getDate();
 }
 var R = ["today", "7d", "30d", "month", "year", "all"];
@@ -164,7 +164,7 @@ function q(e, a, r, n, i) {
     i && i.windowed && i.limit && (s += ' <span class="rs-dim">' + escapeHtml(o ? "· latest " + i.limit + " loaded" : "· загружены последние " + i.limit) + "</span>"), e.innerHTML = s;
   }
 }
-var P = /* @__PURE__ */ Object.create(null);
+var k = /* @__PURE__ */ Object.create(null);
 function me(e) {
   if (!e) return null;
   var a = document.getElementById(e.fromId), r = document.getElementById(e.toId);
@@ -239,18 +239,18 @@ function me(e) {
     }
   }), i && i.addEventListener("click", function() {
     a.value = "", r.value = "", _(), f(), u(), m();
-  }), _(), u(), l(), P[d.key] = d, d;
+  }), _(), u(), l(), k[d.key] = d, d;
 }
 function ye(e) {
-  return P[e] || null;
+  return k[e] || null;
 }
 function ge() {
-  Object.keys(P).forEach(function(e) {
-    var a = P[e];
+  Object.keys(k).forEach(function(e) {
+    var a = k[e];
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: be, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: be, renderRoundsPeriodSummary: q, dateRangeFilters: k, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
 function j(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
@@ -351,7 +351,7 @@ function W(e) {
     return !1;
   }
 }
-function ke(e) {
+function Pe(e) {
   if (navigator.vibrate) {
     var a = e ?? 50;
     W("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, n) {
@@ -368,7 +368,7 @@ function Q(e) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: H, ensureToastRoot: z, toastIconFor: K, toast: L, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: H, ensureToastRoot: z, toastIconFor: K, toast: L, toastSequence: Se, isPlayerModeEnabled: W, vib: Pe, escapeHtml: Q });
 var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
@@ -1015,6 +1015,11 @@ var h = function() {
     exact_hcp: "Точный гандикап",
     refresh_hcp_from_rusgolf: "Обновить гандикап из RUSGOLF",
     field_hcp: "Полевой гандикап",
+    rg_mode_label: "Откуда идёт запрос к АГР",
+    rg_mode_direct: "Браузер игрока (его IP) — по умолчанию",
+    rg_mode_fallback: "Сначала браузер игрока, затем прокси",
+    rg_mode_proxy: "Только сервер и прокси (как раньше)",
+    rg_mode_hint: "«Браузер игрока» — кнопка «Обновить гандикап из АГР» запрашивает hcp.rusgolf.ru прямо из браузера того, кто её нажал: запрос уходит с его IP, прокси не используются. Если из сети клуба АГР так не отвечает, выберите «затем прокси».",
     field_auto: "Полевой (авто)",
     start_round_btn: "Начать раунд",
     back_btn: "Назад",
@@ -2125,6 +2130,11 @@ Catalina = Natalia`,
     exact_hcp: "Exact Handicap",
     refresh_hcp_from_rusgolf: "Refresh handicap from RUSGOLF",
     field_hcp: "Course Handicap",
+    rg_mode_label: "Where the AGR request comes from",
+    rg_mode_direct: "Player's browser (their IP) — default",
+    rg_mode_fallback: "Player's browser first, then proxy",
+    rg_mode_proxy: "Server and proxies only (as before)",
+    rg_mode_hint: "“Player's browser” — the “Refresh handicap from AGR” button queries hcp.rusgolf.ru straight from the browser of whoever pressed it: the request leaves from their IP, no proxies are used. If AGR does not answer that way from the club network, pick “then proxy”.",
     field_auto: "Course HCP (auto)",
     start_round_btn: "Start Round",
     back_btn: "Back",
@@ -2632,7 +2642,7 @@ function Y(e) {
   }
   return e;
 }
-function Pe() {
+function ke() {
   h = h === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = h);
   try {
     localStorage.setItem("pestovo_lang", h);
@@ -2704,7 +2714,7 @@ function N() {
   }
 }
 N();
-typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
+typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: Y, toggleLang: ke, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
 function D(e, a, r, n, i) {
   var o = !!i, s = o ? escapeHtml : function(d) {
     return String(d);
@@ -2927,7 +2937,7 @@ export {
   V as dateInputToEndTs,
   B as dateInputToStartTs,
   I as datePresetRange,
-  P as dateRangeFilters,
+  k as dateRangeFilters,
   z as ensureToastRoot,
   j as esc,
   Q as escapeHtml,
@@ -2947,7 +2957,7 @@ export {
   me as initDateRangeFilter,
   W as isPlayerModeEnabled,
   he as isTodayTimestamp,
-  k as normalizeTimestampMs,
+  P as normalizeTimestampMs,
   T as pestovoDeliverOfficialCall,
   A as pestovoOfficialChannels,
   X as pestovoRecordClientDelivery,
@@ -2967,11 +2977,11 @@ export {
   L as toast,
   K as toastIconFor,
   Se as toastSequence,
-  Pe as toggleLang,
+  ke as toggleLang,
   E as tsToDateInputValue,
   N as updateFooterYear,
   J as updateLangButtons,
-  ke as vib,
+  Pe as vib,
   O as vkBuildAlertText,
   F as vkSendMessageJsonp
 };

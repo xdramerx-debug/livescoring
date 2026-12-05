@@ -1058,6 +1058,17 @@
                         <span data-i18n="ui_f8649416b7">Пример:</span> <code style="color:var(--gold);">https://my-proxy.example.com/?target={url}</code>
                     </p>
                     <div class="form-group">
+                        <label for="rg-mode-select" data-i18n="rg_mode_label">Откуда идёт запрос к АГР</label>
+                        <select id="rg-mode-select" class="form-input" data-act="saveRusgolfMode">
+                            <option value="direct" data-i18n="rg_mode_direct">Браузер игрока (его IP) — по умолчанию</option>
+                            <option value="fallback" data-i18n="rg_mode_fallback">Сначала браузер игрока, затем прокси</option>
+                            <option value="proxy" data-i18n="rg_mode_proxy">Только сервер и прокси (как раньше)</option>
+                        </select>
+                        <p style="color:var(--muted);font-size:12px;margin:8px 0 0;" data-i18n="rg_mode_hint">
+                            «Браузер игрока» — кнопка «Обновить гандикап из АГР» запрашивает hcp.rusgolf.ru прямо из браузера того, кто её нажал: запрос уходит с его IP, прокси не используются. Если из сети клуба АГР так не отвечает, выберите «затем прокси».
+                        </p>
+                    </div>
+                    <div class="form-group">
                         <label for="rg-proxy-input" data-i18n="ui_fe3869f69d">Свой прокси (необязательно)</label>
                         <input type="text" id="rg-proxy-input" class="form-input" placeholder="https://my-proxy.example.com/?target={url}">
                     </div>
@@ -1322,23 +1333,23 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.175.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.176.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=39dc3f90"></script>
+<script type="module" src="dist/livescoring-modules.js?v=ca209e34"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=61b14756"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
 <script defer src="js/admin-lazy.js?v=b458e9da"></script>
-<script defer src="js/admin.js?v=70e11a1f"></script>
+<script defer src="js/admin.js?v=a1cb118d"></script>
 <script defer src="js/admin-channels.js?v=e1c74f92"></script>
 <script defer src="js/admin-alerts.js?v=47469903"></script>
 <script defer src="js/score-write.js?v=568de45f"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script type="text/plain" data-admin-lazy="xlsx" data-admin-src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/rusgolf-client.js?v=f571bade"></script>
+<script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/rusgolf-client.js?v=d8bf1ba5"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-1.4.4.js?v=4c79be16"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/qr-code.js?v=2a26e819"></script>
@@ -1359,7 +1370,7 @@
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-name-forms.js?v=c8aa11f8"></script>
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=089f4c04"></script>
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=b1441d0a"></script>
-<script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=9a96fde3"></script>
+<script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=4ce8e28c"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=63d36323"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=11e8152b"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-paste.js?v=4611c81f"></script>

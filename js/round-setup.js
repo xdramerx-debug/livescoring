@@ -538,14 +538,11 @@ function syncSetupHcpRefreshButton(idx) {
     if (label) label.textContent = running ? (setupIsEn() ? 'Searching…' : 'Поиск…') : (setupIsEn() ? 'Update handicap from RGA' : 'Обновить гандикап из АГР');
 }
 
-function setupAgrSearchUrl(query) {
-    return 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent(String(query || '').trim());
-}
-
 // Статус поиска прямо в карточке игрока: на телефоне короткий тост вверху
-// страницы легко пропустить (карточки 2–4 ниже экрана), а здесь сообщение и
-// рабочая ссылка на АГР остаются на месте, пока игрок не изменил ФИО.
-function setSetupHcpStatus(idx, kind, message, query) {
+// страницы легко пропустить (карточки 2–4 ниже экрана), а здесь сообщение
+// остаётся на месте, пока игрок не изменил ФИО. Ссылок на сайт АГР нет:
+// переход на hcp.rusgolf.ru — это то поведение, которое просили убрать.
+function setSetupHcpStatus(idx, kind, message) {
     var el = document.getElementById('pl-hcp-status-' + idx);
     if (!el) return;
     if (!kind) {
@@ -558,11 +555,6 @@ function setSetupHcpStatus(idx, kind, message, query) {
         : kind === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-info';
     var html = '<i class="fas ' + icon + '" aria-hidden="true"></i>' +
         '<span class="spc-hcp-status-msg">' + setupEsc(message || '') + '</span>';
-    if ((kind === 'error' || kind === 'warn') && query) {
-        html += '<a class="spc-hcp-agr-link" href="' + setupEsc(setupAgrSearchUrl(query)) + '" target="_blank" rel="noopener noreferrer" data-act="setupAgrLinkTap" data-stop="1">' +
-            '<i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> ' +
-            (setupIsEn() ? 'Open AGR search' : 'Открыть поиск в АГР') + '</a>';
-    }
     el.className = 'spc-hcp-status is-' + kind;
     el.innerHTML = html;
 }
@@ -777,9 +769,50 @@ function pickSetupHcpCandidate(idx, index) {
     }).catch(function (error) {
         console.warn('[setup hcp rusgolf]', error);
         var msg = (setupIsEn() ? 'Could not save the RUSGOLF handicap: ' : 'Не удалось сохранить гандикап RUSGOLF: ') + (error && error.message || error);
-        setSetupHcpStatus(idx, 'error', msg, setupGetFullName(idx));
+        setSetupHcpStatus(idx, 'error', msg);
         if (typeof toast === 'function') toast(msg, 'error');
     });
+}
+
+// ── Режим запроса к АГР на странице раунда: «IP игрока» ─────────────────
+// Главное требование: поиск в базе АГР делает браузер самого игрока, а не
+// наш сервер и не сторонние CORS-прокси. Поэтому на setup-round по умолчанию
+// включён режим direct (см. js/rusgolf-client.js) — запрос уходит на
+// hcp.rusgolf.ru с IP нажавшего кнопку.
+// Администратор может изменить режим в админке (вкладка RUSGOLF):
+//   settings/rusgolf/mode = 'direct' | 'proxy' | 'fallback'
+// 'proxy' возвращает прежнюю схему (серверная функция + публичные прокси),
+// 'fallback' — сначала браузер игрока, затем прокси, если из сети клуба АГР
+// напрямую не отвечает.
+var SETUP_AGR_MODE = 'direct';
+var setupAgrModePromise = null;
+// Режим, выбранный администратором (settings/rusgolf/mode/localStorage),
+// имеет приоритет. Если он ничего не выбирал — «IP игрока».
+function setupAgrMode() {
+    var client = typeof window !== 'undefined' ? window.PestovoRusgolf : null;
+    if (!client) return SETUP_AGR_MODE;
+    if (typeof client.hasStoredMode === 'function' && !client.hasStoredMode()) return SETUP_AGR_MODE;
+    if (typeof client.getMode === 'function') return client.getMode();
+    return SETUP_AGR_MODE;
+}
+function setupInitAgrMode() {
+    var client = typeof window !== 'undefined' ? window.PestovoRusgolf : null;
+    if (!client || typeof client.setMode !== 'function') return Promise.resolve(SETUP_AGR_MODE);
+    if (setupAgrModePromise) return setupAgrModePromise;
+    try { if (typeof client.loadStoredMode === 'function') client.loadStoredMode(window); } catch (e) { console.warn('[silent]', e); }
+    setupAgrModePromise = Promise.resolve()
+        .then(function () { return client.loadServerMode ? client.loadServerMode(window) : client.getMode(); })
+        .then(function () { return setupAgrMode(); })
+        .catch(function () { return setupAgrMode(); });
+    return setupAgrModePromise;
+}
+
+// Тесты и консоль могут переопределить режим на странице раунда.
+function setupSetAgrMode(mode) {
+    var client = typeof window !== 'undefined' ? window.PestovoRusgolf : null;
+    if (client && typeof client.setMode === 'function') return client.setMode(mode, 'stored');
+    SETUP_AGR_MODE = mode;
+    return mode;
 }
 
 function refreshSetupPlayerHandicap(idx) {
@@ -795,10 +828,11 @@ function refreshSetupPlayerHandicap(idx) {
     }
     var rusgolf = window.PestovoRusgolf;
     if (!rusgolf || typeof rusgolf.searchByName !== 'function') {
-        var noClient = setupIsEn() ? 'RUSGOLF sync is unavailable on this page.' : 'Автопоиск RUSGOLF недоступен на этой странице.';
-        setSetupHcpStatus(idx, 'error', noClient, query);
-        if (typeof toast === 'function') toast(noClient, 'error');
-        openSetupAgrFallback(idx, query, noClient);
+        var noClient = setupIsEn()
+            ? 'Automatic handicap lookup is unavailable. Enter the handicap manually.'
+            : 'Автопоиск гандикапа недоступен. Введите гандикап вручную.';
+        setSetupHcpStatus(idx, 'warn', noClient);
+        if (typeof toast === 'function') toast(noClient, 'warn');
         return;
     }
 
@@ -814,7 +848,7 @@ function refreshSetupPlayerHandicap(idx) {
     // поиска игнорируется, а игрок сразу видит отклик в самой карточке.
     setupHcpRefreshRunning[idx] = true;
     syncSetupHcpRefreshButton(idx);
-    setSetupHcpStatus(idx, 'loading', setupIsEn() ? 'Searching RUSGOLF (hcp.rusgolf.ru)…' : 'Идёт поиск в базе АГР (hcp.rusgolf.ru)…');
+    setSetupHcpStatus(idx, 'loading', setupIsEn() ? 'Searching the handicap database…' : 'Идёт поиск в базе АГР…');
 
     var timer = null;
     var deadline = new Promise(function (resolve, reject) {
@@ -828,8 +862,16 @@ function refreshSetupPlayerHandicap(idx) {
     });
     // Promise.resolve().then(...) страхует от синхронного исключения в клиенте:
     // без него кнопка оставалась заблокированной («Поиск…») до перезагрузки.
-    var lookup = setupEnsureLookupAuth().then(function () {
-        return rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber });
+    // Режим «IP игрока»: ищем напрямую из браузера, анонимная сессия и
+    // серверная функция для этого не нужны. В режимах proxy/fallback —
+    // прежний путь с анонимным входом для Cloud Function.
+    var lookup = setupInitAgrMode().then(function (mode) {
+        if (mode === 'direct') {
+            return rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber, mode: 'direct' });
+        }
+        return setupEnsureLookupAuth().then(function () {
+            return rusgolf.searchByName(query, { timeoutMs: 8000, gender: expectedGender, number: ownNumber, mode: mode });
+        });
     });
 
     var finish = function () {
@@ -840,15 +882,14 @@ function refreshSetupPlayerHandicap(idx) {
 
     Promise.race([lookup, deadline]).then(function (result) {
         if (!result || result.status === 'none' || !result.matches.length) {
+            // Никаких ссылок «поищите на сайте АГР»: игрок вводит ФИО так,
+            // как оно записано в базе АГР, или гандикап вручную.
             var notFound = setupIsEn()
-                ? 'No RUSGOLF match was found. Check the name or search on the AGR site.'
-                : 'Совпадение в АГР не найдено. Проверьте ФИО или поищите на сайте АГР.';
-            setSetupHcpStatus(idx, 'warn', notFound, query);
-            saveSetupFormState();
+                ? 'Handicap was not found automatically. Check the name spelling or enter it manually.'
+                : 'Гандикап не удалось найти автоматически. Проверьте написание ФИО или введите его вручную.';
+            setSetupHcpStatus(idx, 'warn', notFound);
             if (typeof toast === 'function') {
-                toast(setupIsEn()
-                    ? 'No RUSGOLF match was found. Check the name and try again.'
-                    : 'Совпадение в RUSGOLF не найдено. Проверьте ФИО и попробуйте ещё раз.', 'warn', { duration: 6000 });
+                toast(notFound, 'warn', { duration: 6000 });
             }
             return null;
         }
@@ -861,17 +902,11 @@ function refreshSetupPlayerHandicap(idx) {
     }).then(function (result) {
         setupNotifyHcpApplied(idx, result);
     }).catch(function (error) {
+        // Сбой скрытый: игрок видит только короткое сообщение в карточке и
+        // может повторить поиск или ввести гандикап руками. Окно «откройте
+        // сайт АГР» больше не показывается — переходов на чужой сайт нет.
         console.warn('[setup hcp rusgolf]', error);
-        var msg = (error && error.message) || String(error || '');
-        var fullMsg = (setupIsEn() ? 'Could not sync RUSGOLF: ' : 'Не удалось синхронизировать RUSGOLF: ') + msg;
-        setSetupHcpStatus(idx, 'error', fullMsg, query);
-        if (typeof toast === 'function') toast(fullMsg, 'error', { duration: 6000 });
-        // Раньше здесь были window.confirm + window.open из асинхронного catch:
-        // мобильные браузеры и PWA блокировали вкладку без жеста пользователя,
-        // и после «Открыть поиск в АГР в новой вкладке?» не происходило ничего.
-        // Теперь — своё окно с настоящей ссылкой <a target="_blank">: вкладку
-        // открывает сам тап по ссылке, поэтому блокировщик попапов не мешает.
-        openSetupAgrFallback(idx, query, msg);
+        openSetupAgrFallback(idx, query, error);
     }).then(finish, finish);
 }
 
@@ -909,116 +944,37 @@ function saveSetupFormState() {
     } catch (e) { console.warn('[setup] save draft failed', e); }
 }
 
-// ── Ручной поиск на сайте АГР, если автосинхронизация недоступна ──────────
-// Ключевой момент для мобильных/PWA: переход делает НАСТОЯЩАЯ ссылка
-// <a href target="_blank"> по тапу пользователя, а не window.open из Promise.
-var setupAgrFallbackState = { idx: null, query: '', url: '' };
-var setupAgrFallbackEscBound = false;
-
+// ── Поиск АГР полностью в фоне: игрок никуда не уходит ───────────────────
+// Раньше при сбое синхронизации открывалось окно «Поиск на сайте АГР» со
+// ссылкой на hcp.rusgolf.ru: игрок уходил на чужой сайт, искал себя руками и
+// сам вписывал гандикап. Теперь всё делает кнопка «Обновить гандикап из АГР»:
+// запрос к АГР идёт из браузера самого игрока (его IP), ответ разбирается в
+// фоне, в карточку подставляется только найденный гандикап. Никаких ссылок,
+// вкладок и всплывающих окон «зайдите на сайт АГР» на странице раунда нет.
+//
+// Функция оставлена ради обратной совместимости (тесты/консоль/старая
+// разметка): вместо окна — короткое сообщение в карточке игрока, без ссылки.
 function openSetupAgrFallback(idx, query, reason) {
-    if (typeof document === 'undefined' || !document.body) return;
-    var url = setupAgrSearchUrl(query);
-    setupAgrFallbackState = { idx: idx, query: String(query || ''), url: url };
-    saveSetupFormState();
-    closeSetupHcpPicker();
-    closeSetupAgrFallback();
     var isEn = setupIsEn();
-    var host = document.createElement('div');
-    host.innerHTML =
-        '<div class="setup-hcp-picker setup-agr-sheet" id="setup-agr-sheet" role="dialog" aria-modal="true" data-act="pestovoBackdrop" data-ev="1" data-arg="closeSetupAgrFallback" aria-label="' + (isEn ? 'Open AGR search' : 'Поиск на сайте АГР') + '">' +
-        '<div class="setup-hcp-picker__card">' +
-        '<h3>' + (isEn ? 'Search AGR manually' : 'Поиск на сайте АГР') + '</h3>' +
-        '<p>' + (isEn
-            ? 'Automatic sync failed. Open the AGR search for <b>' + setupEsc(query) + '</b>, check the handicap and enter it in the form — your players are saved.'
-            : 'Автоматическая синхронизация не сработала. Откройте поиск «<b>' + setupEsc(query) + '</b>» на сайте АГР и введите гандикап в форму — состав игроков сохранён.') + '</p>' +
-        (reason ? '<p class="setup-agr-sheet__reason">' + setupEsc(reason) + '</p>' : '') +
-        '<a class="btn btn-g btn-block setup-agr-sheet__open" href="' + setupEsc(url) + '" target="_blank" rel="noopener noreferrer" data-act="setupAgrOpenFromSheet">' +
-            '<i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> <span>' + (isEn ? 'Open AGR search in new tab' : 'Открыть поиск в АГР в новой вкладке') + '</span></a>' +
-        '<div class="setup-agr-sheet__row">' +
-            '<button type="button" class="btn btn-ol" data-act="copySetupAgrLink"><i class="fas fa-clone" aria-hidden="true"></i> <span>' + (isEn ? 'Copy link' : 'Скопировать ссылку') + '</span></button>' +
-            '<button type="button" class="btn btn-ol" data-act="setupAgrSameTab"><i class="fas fa-arrow-right" aria-hidden="true"></i> <span>' + (isEn ? 'Open in this tab' : 'В этой вкладке') + '</span></button>' +
-        '</div>' +
-        '<button type="button" class="btn btn-ol btn-block" data-act="closeSetupAgrFallback">' + (isEn ? 'Cancel' : 'Отмена') + '</button>' +
-        '</div></div>';
-    document.body.appendChild(host.firstChild);
-    if (!setupAgrFallbackEscBound) {
-        setupAgrFallbackEscBound = true;
-        document.addEventListener('keydown', function (event) {
-            if (event && event.key === 'Escape') closeSetupAgrFallback();
-        });
-    }
-    var link = document.querySelector('#setup-agr-sheet .setup-agr-sheet__open');
-    if (link && typeof link.focus === 'function') {
-        try { link.focus({ preventScroll: true }); } catch (e) { try { link.focus(); } catch (e2) { /* noop */ } }
-    }
+    var msg = reason
+        ? (isEn ? 'AGR is unavailable right now. Enter the handicap manually or try again.'
+            : 'АГР сейчас недоступен. Введите гандикап вручную или попробуйте ещё раз.')
+        : (isEn ? 'Handicap not found automatically. Enter it manually or try again.'
+            : 'Гандикап не удалось найти автоматически. Введите его вручную или попробуйте ещё раз.');
+    console.warn('[setup hcp] AGR lookup failed silently', reason || '');
+    setSetupHcpStatus(idx, 'warn', msg /* без query: ссылки на АГР больше нет */);
+    // Тост — на случай, если карточки статуса на странице нет (старая разметка
+    // из кэша PWA): игрок всё равно узнает, что делать дальше.
+    if (!document.getElementById('pl-hcp-status-' + idx) && typeof toast === 'function') toast(msg, 'warn', { duration: 6000 });
 }
 
+// Заглушка для старых обработчиков (окно ручного поиска удалено): если из
+// кэша PWA пришла разметка старого окна, убираем её при открытии выбора.
 function closeSetupAgrFallback() {
     var el = document.getElementById('setup-agr-sheet');
     if (el && el.parentNode) el.parentNode.removeChild(el);
 }
 
-// Тап по любой ссылке АГР внутри формы: сохраняем черновик и не трогаем
-// preventDefault — браузер сам открывает вкладку в рамках жеста пользователя.
-function setupAgrLinkTap() {
-    saveSetupFormState();
-}
-
-function setupAgrOpenFromSheet() {
-    saveSetupFormState();
-    if (typeof vib === 'function') vib(10);
-    // Не удаляем <a> синхронно в его же click: Safari отменяет переход, если
-    // ссылка отсоединена от DOM до default action. Закрываем после кадра.
-    setTimeout(closeSetupAgrFallback, 250);
-}
-
-// Фолбэк для PWA/оболочек, где новая вкладка недоступна: уходим в этой же
-// вкладке, а при возврате «Назад» renderSetupPlayers восстановит черновик.
-function setupAgrSameTab() {
-    saveSetupFormState();
-    var url = setupAgrFallbackState.url;
-    closeSetupAgrFallback();
-    if (url && typeof window !== 'undefined' && window.location) window.location.href = url;
-}
-
-function copySetupAgrLink() {
-    var url = setupAgrFallbackState.url;
-    if (!url) return;
-    var okMsg = setupIsEn() ? 'AGR link copied' : 'Ссылка на поиск в АГР скопирована';
-    var done = function () { if (typeof toast === 'function') toast(okMsg, 'success'); };
-    if (typeof copyOrShare === 'function') {
-        copyOrShare(url, okMsg);
-        return;
-    }
-    var copyPromise = (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText)
-        ? navigator.clipboard.writeText(url)
-        : Promise.reject(new Error('clipboard unavailable'));
-    copyPromise.then(done, function () {
-        if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
-            window.prompt(setupIsEn() ? 'Copy this link:' : 'Скопируйте ссылку:', url);
-        }
-    });
-}
-
-// Программное открытие (только из синхронного обработчика жеста!). Раньше
-// window.open(..., 'noopener,noreferrer') всегда возвращал null по спецификации,
-// поэтому следом срабатывал ещё и a.click() — на десктопе открывалось ДВЕ
-// вкладки, а на мобильном без жеста молча не открывалась ни одна.
-function openAgrInNewTab(url) {
-    saveSetupFormState();
-    try {
-        var opened = window.open(url, '_blank');
-        if (opened) {
-            try { opened.opener = null; } catch (e) { /* cross-origin */ }
-            return true;
-        }
-    } catch (e) {
-        console.warn('[AGR] window.open failed', e);
-    }
-    // Вкладку заблокировал браузер/PWA: честно возвращаем false, чтобы
-    // вызывающий код показал ссылку, а не делал вид, что переход состоялся.
-    return false;
-}
 
 // Режим сопоставления форм имён задаётся в админке (settings/nameMatching);
 // подтягиваем его, чтобы поиск в форме раунда совпадал с поиском в админке.
@@ -1028,6 +984,9 @@ function openAgrInNewTab(url) {
             NameVariants.loadStored(window);
         }
     } catch (e) { console.warn('[silent]', e); }
+    // Режим «IP игрока» включаем сразу при загрузке страницы: клиент АГР
+    // лежит отдельным скриптом и к моменту первого тапа уже готов.
+    try { setupInitAgrMode(); } catch (e) { console.warn('[silent]', e); }
 })();
 
 // Одиночный делегированный обработчик: ввод имени/ТИ обновляет аватар и цвет.

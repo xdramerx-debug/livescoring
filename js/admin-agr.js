@@ -2074,7 +2074,48 @@ function rgBatchAddSelected() {
 
 
 
-// -------- НАСТРОЙКИ ПРОКСИ ---------
+// -------- НАСТРОЙКИ ПОДКЛЮЧЕНИЯ К АГР ---------
+// Режим запроса (settings/rusgolf/mode), js/rusgolf-client.js:
+//   direct   — кнопка «Обновить гандикап из АГР» запрашивает hcp.rusgolf.ru
+//              прямо из браузера игрока (запрос уходит с его IP, без прокси);
+//   fallback — сначала браузер игрока, при сбое — сервер/прокси;
+//   proxy    — только серверная функция и CORS-прокси (как было раньше).
+var RG_MODES = ['direct', 'fallback', 'proxy'];
+
+function rgGetMode() {
+    var saved = '';
+    try { saved = localStorage.getItem('pestovo_rg_mode') || ''; } catch (e) { console.warn('[silent]', e); }
+    return RG_MODES.indexOf(saved) !== -1 ? saved : 'direct';
+}
+
+function saveRusgolfMode() {
+    var sel = document.getElementById('rg-mode-select');
+    var v = sel && RG_MODES.indexOf(sel.value) !== -1 ? sel.value : 'direct';
+    try { localStorage.setItem('pestovo_rg_mode', v); } catch (e) { console.warn('[silent]', e); }
+    if (typeof PestovoRusgolf !== 'undefined' && PestovoRusgolf && PestovoRusgolf.setMode) PestovoRusgolf.setMode(v);
+    if (typeof db !== 'undefined') {
+        db.ref('settings/rusgolf').update({ mode: v, updatedAt: Date.now() }).catch(function() {});
+    }
+    var note = document.getElementById('rg-mode-status');
+    if (note) note.textContent = '✓';
+    if (typeof toast === 'function') {
+        toast(currentLang === 'en' ? '✅ AGR connection mode saved' : '✅ Режим подключения к АГР сохранён', 'success');
+    }
+}
+
+function loadRusgolfModeSettings() {
+    var sel = document.getElementById('rg-mode-select');
+    if (!sel) return;
+    sel.value = rgGetMode();
+    if (typeof db === 'undefined') return;
+    db.ref('settings/rusgolf/mode').once('value').then(function(sn) {
+        var v = sn && typeof sn.val === 'function' ? String(sn.val() || '') : '';
+        if (RG_MODES.indexOf(v) === -1) return;
+        sel.value = v;
+        try { localStorage.setItem('pestovo_rg_mode', v); } catch (e) { console.warn('[silent]', e); }
+        if (typeof PestovoRusgolf !== 'undefined' && PestovoRusgolf && PestovoRusgolf.setMode) PestovoRusgolf.setMode(v);
+    }).catch(function() {});
+}
 
 function loadRusgolfProxySettings() {
     var input = document.getElementById('rg-proxy-input');

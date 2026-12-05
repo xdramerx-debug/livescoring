@@ -165,6 +165,26 @@
         return parseMarkdownTable(value);
     }
 
+    // ── Локальный реестр своего клуба ────────────────────────────────────
+    // js/agr-registry.js держит список гольфистов «Пестово» из реестра АГР.
+    // Для своих игроков он отвечает мгновенно и без сети, поэтому стоит
+    // первым каналом: кнопка «Обновить гандикап из АГР» перестаёт зависеть от
+    // публичных прокси, которые то живы, то нет («работает через раз»).
+    function registryRows() {
+        var reg = root.PestovoAgrRegistry;
+        if (!reg || !reg.people || !reg.people.length) return [];
+        if (reg._rows) return reg._rows;
+        reg._rows = reg.people.map(function (person) {
+            return makeResult(person.number, person.fio,
+                person.gender === 'women' ? 'Жен.' : 'Муж.',
+                person.hcpRaw, person.hcpDate);
+        });
+        return reg._rows;
+    }
+
+    /** Сколько игроков в локальном реестре (0 — файл не подключён). */
+    function registrySize() { return registryRows().length; }
+
     // ── Сопоставление ФИО ────────────────────────────────────────────────
     // Одни и те же правила используют админка (js/admin-agr.js) и форма
     // создания раунда: сравнение по частям ФИО в любом порядке («Иван Иванов»
@@ -330,6 +350,16 @@
         // Полный список транспортов. Каждый — независимый канал: запускаются
         // одновременно, выигрывает первый, у которого есть совпадение по ФИО.
         var ALL = {
+            // Локальный реестр клуба: без сети, мгновенно. Ищется по всем
+            // написаниям сразу (подстрока по ФИО и номеру карты), поэтому
+            // дальше идти не нужно, если игрок найден здесь.
+            local: function (variant, tIdx, tOpts) {
+                var rows = registryRows();
+                if (!rows.length) return Promise.reject(new Error('no local registry'));
+                void variant; void tIdx; void tOpts;
+                usedTransport = usedTransport || 'local';
+                return Promise.resolve({ rows: rows, proxy: 'local-registry', local: true });
+            },
             server: function (variant, tIdx, tOpts) {
                 return fetchViaServer(variant, tOpts).then(function (r) { usedTransport = usedTransport || 'server'; return r; });
             },
@@ -382,9 +412,11 @@
             // В режиме 'proxy' браузер игрока намеренно не участвует: так этот
             // режим и задумывался (админка, сеть клуба без прямого доступа),
             // но публичные прокси — часть этого режима.
+            // Локальный реестр — первым и в любом режиме: он не зависит ни от
+            // CORS, ни от деплоя функций, ни от публичных прокси.
             return (wanted === 'proxy')
-                ? ['server', 'custom', 'public', 'jsonp', 'proxy']
-                : ['server', 'direct', 'custom', 'public', 'jsonp'];
+                ? ['local', 'server', 'custom', 'public', 'jsonp', 'proxy']
+                : ['local', 'server', 'direct', 'custom', 'public', 'jsonp'];
         }
 
         function matchesOf(rows) {
@@ -1036,6 +1068,8 @@
         nameTokens: nameTokens,
         namesMatch: namesMatch,
         queryVariants: queryVariants,
+        registryRows: registryRows,
+        registrySize: registrySize,
         searchByName: searchByName,
         buildProxyList: buildProxyList,
         fetchViaServer: fetchViaServer,

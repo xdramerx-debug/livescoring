@@ -233,6 +233,22 @@ async function scrape(base, maxPages) {
     return [...seen.values()];
 }
 
+/** Строки из уже собранного файла: сборка никогда не должна уменьшать базу. */
+function readExisting(file) {
+    try {
+        const src = fs.readFileSync(file, 'utf8');
+        // Новый формат: строка на игрока.
+        const compact = src.match(/var DATA = ("(?:[^"\\]|\\.)*")/);
+        if (compact) {
+            return JSON.parse(compact[1]).split('\n').filter(Boolean).map(line => line.split('|'));
+        }
+        // Старый формат (массив массивов) — на случай первого прогона.
+        const json = src.match(/var ROWS = (\[[\s\S]*?\]);\s*\n/);
+        if (json) return JSON.parse(json[1]);
+    } catch (e) { /* файла нет или он битый — начинаем с чистого */ }
+    return [];
+}
+
 async function main() {
     const out = arg('--out', OUT_DEFAULT);
     const club = arg('--club', '');
@@ -257,11 +273,22 @@ async function main() {
         }
     }
 
+    // База только растёт. Полный обход — 102 страницы через чужие прокси, и
+    // часть страниц регулярно не отвечает; если каждая сборка начинала бы с
+    // нуля, один плохой день обнулял бы всё. Поэтому собираем поверх уже
+    // собранного: свежие данные важнее (перезаписывают запись), но пропавшие
+    // из-за сбоя страницы не удаляются.
+    const existing = from ? [] : readExisting(out);
     const uniq = new Map();
-    rows.forEach(r => { if (!uniq.has(r[0])) uniq.set(r[0], r); });
+    existing.forEach(r => uniq.set(r[0], r));
+    const before = uniq.size;
+    let fresh = 0;
+    rows.forEach(r => { if (!uniq.has(r[0])) fresh++; uniq.set(r[0], r); });
     const list = [...uniq.values()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+    console.log('в файле было ' + before + ', новых ' + fresh + ', итого ' + list.length);
 
-    const min = from ? 1 : MIN_ROWS;
+    // Минимум — не меньше, чем уже есть, и не меньше 500 для первой сборки.
+    const min = from ? 1 : Math.min(Math.max(MIN_ROWS, before), before || MIN_ROWS);
     if (list.length < min) {
         console.error('Получено ' + list.length + ' игроков (ожидалось минимум ' + min + ') — файл не перезаписываю.');
         process.exit(1);

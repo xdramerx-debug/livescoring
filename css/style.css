@@ -7604,7 +7604,7 @@ body.sun-mode #active-scoring-view .pace-assistant-grid span { color:#000; }
     overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;
     padding:12px 14px 14px;
-    padding-bottom:20px;
+    padding-bottom:80px;
     box-sizing:border-box;
     color:var(--white,#f3f8f4);
     background:linear-gradient(180deg,rgba(15,32,21,.985),rgba(9,20,13,.985));
@@ -8161,11 +8161,12 @@ body.sun-mode .pin-green__front{color:#111;background:rgba(255,255,255,.8);}
 .pin-sheet__collapse{margin-top:12px;min-height:44px;font-size:12.5px;}
 
 @media (max-width: 480px){
-    .pin-panel{width:min(310px,90vw);top:calc(var(--nav-h,64px) + 25%);}
+    .pin-panel{width:min(310px,90vw);top:calc(var(--nav-h,64px) + 15%);}
     .pin-tab{width:40px;min-height:88px;}
     .pin-sheet{padding:11px 12px 12px;}
     .pin-green{max-height:150px;}
     .pin-sheet__zone{font-size:13px;}
+    .pin-sheet{padding-bottom:100px;}
 }
 @media (max-height: 700px){
     .pin-green{max-height:132px;}

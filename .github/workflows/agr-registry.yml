@@ -37,8 +37,9 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    # Жёсткий потолок: раньше прогон висел 39 минут, никто его не снимал.
-    timeout-minutes: 30
+    # Полный реестр — 102 страницы через чужие прокси, ~40 минут. Потолок
+    # нужен, но не должен обрывать нормальную сборку.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:

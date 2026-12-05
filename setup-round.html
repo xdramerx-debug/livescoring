@@ -129,35 +129,11 @@
         #player-slots .spc-hcp-status.is-warn > i { color: #f3b23c; }
         #player-slots .spc-hcp-status.is-error { border-color: rgba(224, 90, 74, 0.45); background: rgba(224, 90, 74, 0.09); }
         #player-slots .spc-hcp-status.is-error > i { color: var(--red); }
-        #player-slots .spc-hcp-agr-link {
-            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-            min-height: 40px; padding: 6px 12px; border-radius: 9px;
-            border: 1px solid rgba(201, 168, 76, 0.5); background: rgba(201, 168, 76, 0.12);
-            color: var(--gold); font-weight: 700; font-size: 12px; text-decoration: none;
-            white-space: nowrap; cursor: pointer; touch-action: manipulation;
-        }
-        @media (pointer: coarse) {
-            #player-slots .spc-hcp-agr-link { min-height: 44px; }
-        }
-
-        /* Окна выбора игрока АГР и ручного перехода на сайт АГР должны быть
-           выше подсказок автозаполнения (.autocomplete-suggestions: 9999999). */
+        /* Окно выбора игрока (несколько совпадений в базе АГР) должно быть
+           выше подсказок автозаполнения (.autocomplete-suggestions: 9999999).
+           Окна «открыть сайт АГР» больше нет: поиск идёт в фоне, переходов на
+           чужой сайт со страницы раунда нет. */
         .setup-hcp-picker { z-index: 10000000; }
-        .setup-agr-sheet__reason {
-            padding: 8px 10px; border-radius: 8px; font-size: 12px !important;
-            background: rgba(224, 90, 74, 0.1); border: 1px solid rgba(224, 90, 74, 0.3);
-            color: var(--text) !important; overflow-wrap: anywhere;
-        }
-        .setup-agr-sheet .setup-agr-sheet__open {
-            display: flex; align-items: center; justify-content: center; gap: 8px;
-            width: 100%; min-height: 50px; margin: 4px 0 10px; padding: 12px 14px;
-            text-decoration: none; text-align: center; touch-action: manipulation;
-        }
-        .setup-agr-sheet__row { display: flex; gap: 8px; margin-bottom: 10px; }
-        .setup-agr-sheet__row > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 10px 8px; font-size: 12.5px; }
-        @media (max-width: 380px) {
-            .setup-agr-sheet__row { flex-direction: column; }
-        }
         body.sun-mode .setup-hcp-picker__card { background: #fff; border-color: #1b5e20; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22); }
         body.sun-mode .setup-hcp-picker__card h3 { color: #142017; }
         body.sun-mode .setup-hcp-picker__card p { color: #33463a; }
@@ -170,7 +146,6 @@
         body.sun-mode #player-slots .spc-hcp-status.is-success { background: #e8f5e9; border-color: #7cb987; }
         body.sun-mode #player-slots .spc-hcp-status.is-warn { background: #fff6df; border-color: #d9a441; }
         body.sun-mode #player-slots .spc-hcp-status.is-error { background: #fff0ee; border-color: #d98a80; }
-        body.sun-mode #player-slots .spc-hcp-agr-link { background: #fff; border-color: #1b5e20; color: #1b5e20; }
 
         /* «План прохождения» — свёрнутая строка-карточка с понятным индикатором
            вместо треугольника по умолчанию. Подпись summary переписывает
@@ -635,7 +610,7 @@
     <div class="container">
         <div class="footer-bottom">
             <p data-i18n="footer_club">&copy; 2024 Пестово</p>
-            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.175.0</span></p>
+            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.176.0</span></p>
         </div>
     </div>
 </footer>
@@ -644,11 +619,11 @@
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=39dc3f90"></script>
+<script type="module" src="dist/livescoring-modules.js?v=ca209e34"></script>
     <script defer src="js/vendor/qrcode-generator-1.4.4.js?v=4c79be16"></script>
 <script defer src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
 <script defer src="js/qr-code.js?v=2a26e819"></script>
-<script defer src="js/rusgolf-client.js?v=f571bade"></script>
+<script defer src="js/rusgolf-client.js?v=d8bf1ba5"></script>
 <script defer src="js/name-variants.js?v=2b58f796"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=61b14756"></script>
@@ -661,7 +636,7 @@
 <script defer src="js/score-display.js?v=8c8f213a"></script>
 <script defer src="js/live.js?v=b69d9a37"></script>
 <script defer src="js/solo.js?v=8ebc1f83"></script>
-<script defer src="js/round-setup.js?v=51fe2eee"></script>
+<script defer src="js/round-setup.js?v=cb810180"></script>
 <script defer src="js/score-write.js?v=568de45f"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script defer src="js/product-ux.js?v=7e3a34bc"></script>

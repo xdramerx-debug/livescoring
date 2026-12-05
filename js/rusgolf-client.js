@@ -1,10 +1,90 @@
 // Shared Rusgolf AГР transport/parser used by the admin and round setup.
 // Keep the network/proxy behaviour in one place so both flows interpret the
 // official directory's HTML and r.jina.ai markdown responses identically.
+//
+// Два режима загрузки (см. «Режим «IP игрока»» ниже):
+//   • прокси/сервер  — как раньше: Cloud Function rusgolfSearch + публичные
+//     CORS-прокси. Запрос к АГР делает чужой сервер.
+//   • прямой (direct) — браузер САМ обращается к hcp.rusgolf.ru: запрос уходит
+//     с IP игрока, который нажал «Обновить гандикап из АГР». Ни прокси, ни
+//     Cloud Function не участвуют. Включается настройкой админа
+//     settings/rusgolf/mode = 'direct' (или localStorage pestovo_rg_mode),
+//     а на странице раунда — по умолчанию (см. js/round-setup.js).
 (function (root) {
     'use strict';
 
     var SEARCH_BASE = 'https://hcp.rusgolf.ru/public/player/ru/?search=';
+
+    // ── Режим подключения к АГР ─────────────────────────────────────────
+    // 'direct'   — прямой запрос из браузера игрока (его собственный IP).
+    // 'proxy'    — серверная функция + публичные CORS-прокси (по умолчанию,
+    //              обратная совместимость для админки).
+    // 'fallback' — сначала прямой запрос, затем прокси (админ может включить,
+    //              если из сети клуба АГР не отвечает напрямую).
+    var MODES = ['direct', 'proxy', 'fallback'];
+    var MODE_KEY = 'pestovo_rg_mode';
+    var mode = 'proxy';
+    // Откуда взят текущий режим: 'default' | 'stored' | 'server'.
+    // Нужно, чтобы страница раунда включала «IP игрока» только когда
+    // администратор ничего не выбрал сам.
+    var modeOrigin = 'default';
+
+    function normalizeMode(value) {
+        var v = String(value || '').trim().toLowerCase();
+        return MODES.indexOf(v) !== -1 ? v : '';
+    }
+
+    function getMode() { return mode; }
+
+    function setMode(value, origin) {
+        var v = normalizeMode(value);
+        if (v) {
+            mode = v;
+            modeOrigin = origin || 'stored';
+        }
+        return mode;
+    }
+
+    /** Режим задан явно (настройкой админа), а не взят по умолчанию. */
+    function hasStoredMode() { return modeOrigin !== 'default'; }
+
+    function getModeOrigin() { return modeOrigin; }
+
+    /** Режим из localStorage (админка дублирует настройку локально). */
+    function loadStoredMode(scope) {
+        scope = scope || root;
+        try {
+            if (scope && scope.localStorage) {
+                var stored = normalizeMode(scope.localStorage.getItem(MODE_KEY));
+                if (stored) { mode = stored; modeOrigin = 'stored'; }
+            }
+        } catch (e) { /* хранилище недоступно */ }
+        return mode;
+    }
+
+    /**
+     * Общая настройка settings/rusgolf/mode (её задаёт администратор).
+     * Узел settings читается без авторизации, поэтому режим знает и гость.
+     */
+    function loadServerMode(scope) {
+        scope = scope || root;
+        var db = scope && scope.db;
+        if (!db || typeof db.ref !== 'function') return Promise.resolve(mode);
+        return Promise.resolve()
+            .then(function () { return db.ref('settings/rusgolf/mode').once('value'); })
+            .then(function (snapshot) {
+                var val = snapshot && typeof snapshot.val === 'function' ? snapshot.val() : null;
+                var v = normalizeMode(val);
+                if (!v) return mode;
+                mode = v;
+                modeOrigin = 'server';
+                try {
+                    if (scope.localStorage) scope.localStorage.setItem(MODE_KEY, v);
+                } catch (e) { /* приватный режим */ }
+                return mode;
+            })
+            .catch(function () { return mode; });
+    }
 
     function parseHcpValue(value) {
         var cleaned = String(value || '').replace(/\u00a0/g, '').replace(/\s+/g, '');
@@ -187,40 +267,92 @@
         return out;
     }
 
-    // opts: { timeoutMs, gender, number }
-    // → { rows, matches, unique, status: 'ok'|'none'|'ambiguous', queries }
+    // opts: { timeoutMs, gender, number, mode }
+    // mode: 'direct' | 'proxy' | 'fallback' (по умолчанию — текущий режим
+    // клиента, см. setMode/loadStoredMode/loadServerMode)
+    // → { rows, matches, unique, status: 'ok'|'none'|'ambiguous', queries, transport }
     function searchByName(query, opts) {
         opts = opts || {};
         var variants = queryVariants(query);
-        if (!variants.length) return Promise.resolve({ rows: [], matches: [], unique: null, status: 'none', queries: [] });
+        if (!variants.length) return Promise.resolve({ rows: [], matches: [], unique: null, status: 'none', queries: [], transport: 'none' });
         var found = [];
         var attempted = [];
         var index = 0;
+        var usedTransport = '';
         // Транспорт берём из публичного API: страницы и тесты могут подменить
         // PestovoRusgolf.fetchViaProxy, поиск по ФИО продолжит работать.
-        var transport = (root.PestovoRusgolf && root.PestovoRusgolf.fetchViaProxy) || fetchViaProxy;
+        var baseTransport = (root.PestovoRusgolf && root.PestovoRusgolf.fetchViaProxy) || fetchViaProxy;
+        var wanted = normalizeMode(opts.mode) || mode;
+
+        // Порядок транспортов по режиму:
+        //   direct   — только браузер игрока (его IP), прокси не участвуют;
+        //   fallback — сначала браузер игрока, затем сервер/прокси;
+        //   proxy    — сервер/прокси (как было);
+        //   прочее (тесты подменяют fetchViaProxy) — прежнее поведение.
+        function transportsFor() {
+            var list = [];
+            if (wanted === 'direct' || wanted === 'fallback') {
+                list.push(function (variant, attemptIndex, tOpts) {
+                    return fetchDirect(variant, tOpts).then(function (r) {
+                        usedTransport = (r && r.proxy === 'server') ? 'server' : 'direct';
+                        return r;
+                    });
+                });
+            }
+            if (wanted !== 'direct') {
+                list.push(function (variant, attemptIndex, tOpts) {
+                    return baseTransport(variant, attemptIndex, tOpts).then(function (r) {
+                        usedTransport = 'proxy';
+                        return r;
+                    });
+                });
+            }
+            return list;
+        }
+        var transports = transportsFor();
+        var transportIndex = 0;
+
+        // Следующий вариант написания ФИО: ошибка транспорта не должна
+        // обрывать поиск, пока остались непроверенные варианты запроса.
+        function nextVariantAfterFailure() {
+            if (index >= variants.length) throw new Error(root.currentLang === 'en'
+                ? 'RUSGOLF is unavailable. Try again later.'
+                : 'RUSGOLF недоступен. Попробуйте позже.');
+            return attempt();
+        }
+
+        function runTransport(variant, tIdx) {
+            var transport = transports[tIdx];
+            return Promise.resolve()
+                .then(function () { return transport(variant, 0, { timeoutMs: opts.timeoutMs }); })
+                .then(function (result) {
+                    var rows = (result && result.rows) || [];
+                    var matches = rows.filter(function (row) { return row && row.hcp != null && matchKind(query, row); });
+                    if (matches.length) {
+                        found = found.concat(matches);
+                        return;
+                    }
+                    // Совпадений нет — пробуем следующий вариант написания.
+                    return attempt();
+                })
+                .catch(function (error) {
+                    // В режиме fallback запрос из браузера игрока не прошёл —
+                    // тихо переходим к серверу/прокси по тому же варианту и
+                    // игроку ничего не показываем.
+                    if (wanted === 'fallback' && tIdx < transports.length - 1) {
+                        return runTransport(variant, tIdx + 1);
+                    }
+                    return nextVariantAfterFailure();
+                });
+        }
+
         function attempt() {
             if (index >= variants.length) return Promise.resolve();
             var variant = variants[index++];
             attempted.push(variant);
-            return transport(variant, 0, { timeoutMs: opts.timeoutMs }).then(function (result) {
-                var rows = (result && result.rows) || [];
-                var matches = rows.filter(function (row) { return row && row.hcp != null && matchKind(query, row); });
-                if (matches.length) {
-                    found = found.concat(matches);
-                    return;
-                }
-                // Совпадений нет — пробуем следующий вариант написания.
-                return attempt();
-            }).catch(function () {
-                // Прокси/сеть не ответили по первому варианту — пробуем дальше,
-                // ошибку отдаём только если не ответил ни один.
-                if (index >= variants.length) throw new Error(root.currentLang === 'en'
-                    ? 'RUSGOLF is unavailable. Try again later.'
-                    : 'RUSGOLF недоступен. Попробуйте позже.');
-                return attempt();
-            });
+            return runTransport(variant, 0);
         }
+
         return attempt().then(function () {
             var matches = dedupeRows(found);
             if (opts.gender) {
@@ -249,7 +381,10 @@
                 exact: exact,
                 unique: unique,
                 status: !matches.length ? 'none' : (unique ? 'ok' : 'ambiguous'),
-                queries: attempted
+                queries: attempted,
+                // Через что реально получен ответ: 'direct' (браузер игрока,
+                // его IP), 'proxy' (серверная функция/публичные прокси).
+                transport: usedTransport || 'none'
             };
         });
     }
@@ -316,6 +451,136 @@
         });
     }
 
+    // ── Прямой запрос к АГР из браузера игрока ───────────────────────────
+    // Главный смысл: запрос к hcp.rusgolf.ru уходит с IP того, кто нажал
+    // кнопку, — ни наш сервер, ни публичные прокси его не пересылают.
+    // Сайт АГР обычно не отдаёт CORS-заголовки, поэтому:
+    //   1) пробуем обычный fetch (если АГР/сеть разрешают CORS — ответ сразу);
+    //   2) если нет — грузим адрес как <script> (JSONP/script-тег): так
+    //      cross-origin ресурс тянет сам браузер игрока, а не сервер;
+    //   3) если в HTML-таблицу не пускают и скрипт useless — остаётся
+    //      серверная функция, но её вызывает только явный fallback.
+    var directCache = {};
+
+    function directTimeout(opts) {
+        return (opts && opts.timeoutMs > 0) ? opts.timeoutMs : 12000;
+    }
+
+    function fetchDirectOnce(target, timeoutMs) {
+        var fetchFn = root.fetch;
+        if (typeof fetchFn !== 'function') return Promise.reject(new Error('fetch unavailable'));
+        var controller = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+        var timer = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs);
+        var init = controller ? { signal: controller.signal, credentials: 'omit', mode: 'cors' } : { credentials: 'omit', mode: 'cors' };
+        return Promise.resolve()
+            .then(function () { return fetchFn(target, init); })
+            .then(function (response) {
+                if (!response || !response.ok) throw new Error('HTTP ' + (response && response.status));
+                return response.text();
+            })
+            .then(function (text) {
+                var parsed = parseResults(text);
+                if (!parsed.valid) throw new Error('unparseable direct response');
+                return { rows: parsed.rows, proxy: 'direct' };
+            })
+            .finally(function () { clearTimeout(timer); });
+    }
+
+    /**
+     * Только НАША серверная функция (Cloud Function rusgolfSearch). Никаких
+     * сторонних прокси: данные идёт наш сервер → сайт АГР. Нужна как тихий
+     * запасной путь, если сайт АГР не разрешил прямой запрос из браузера.
+     * -> { rows, proxy: 'server' }
+     */
+    function fetchViaServer(query) {
+        var fnFactory = typeof root.pestovoFunctions === 'function' ? root.pestovoFunctions : null;
+        var q = String(query || '').trim();
+        if (!q) return Promise.reject(new Error('empty query'));
+        if (!fnFactory) return Promise.reject(new Error('functions unavailable'));
+        return Promise.resolve()
+            .then(function () { return fnFactory(); })
+            .then(function (fns) { return fns.httpsCallable('rusgolfSearch')({ query: q }); })
+            .then(function (res) {
+                var parsed = parseResults(res && res.data && res.data.html);
+                if (!parsed.valid) throw new Error('unparseable server response');
+                return { rows: parsed.rows, proxy: 'server' };
+            });
+    }
+
+    /**
+     * Запрос к АГР напрямую из браузера пользователя (его IP).
+     * opts: { timeoutMs, cacheMs, allowServerFallback }
+     * Порядок в режиме direct:
+     *   1) fetch из браузера игрока (его IP) — основной путь;
+     *   2) если сайт АГР не отдал CORS-заголовки — тот же адрес грузит
+     *      браузер игрока тегом <script> (запрос всё равно с его IP);
+     *   3) и только если браузер не смог вовсе — тихо спросим нашу
+     *      серверную функцию, чтобы игрок всё равно увидел гандикап.
+     * Игроку ни на одном шаге ничего не показывается и никуда не предлагается
+     * переходить — никаких прокси и ссылок «зайдите на сайт АГР».
+     * -> { rows, proxy: 'direct' | 'direct-cache' | 'direct-script' | 'server' }
+     */
+    function fetchDirect(query, opts) {
+        var q = String(query || '').trim();
+        if (!q) return Promise.reject(new Error('empty query'));
+        var cacheMs = (opts && opts.cacheMs >= 0) ? opts.cacheMs : 60 * 1000;
+        var cached = directCache[q];
+        if (cached && cacheMs && Date.now() - cached.at < cacheMs) {
+            return Promise.resolve({ rows: cached.rows, proxy: 'direct-cache' });
+        }
+        var allowServer = !(opts && opts.allowServerFallback === false);
+        var target = SEARCH_BASE + encodeURIComponent(q);
+        var remember = function (result) {
+            directCache[q] = { rows: result.rows, at: Date.now() };
+            return result;
+        };
+        return fetchDirectOnce(target, directTimeout(opts)).then(remember, function () {
+            // Первый путь не прошёл (CORS/сеть) — пробуем script-тег: браузер
+            // игрока сам обращается к АГР, просто без чтения HTML-ответа.
+            return fetchDirectViaScript(target).then(function (result) {
+                if (result && result.rows && result.rows.length) return remember(result);
+                // Ответа-таблицы нет: тихо идём на нашу серверную функцию,
+                // чтобы кнопка всё-таки дала гандикап.
+                if (!allowServer) return result;
+                return fetchViaServer(q).then(remember);
+            }, function (err) {
+                if (!allowServer) throw err;
+                return fetchViaServer(q).then(remember);
+            });
+        });
+    }
+
+    /**
+     * Загрузка страницы АГР тегом <script>. Если АГР отдаёт JSON/JSONP —
+     * разберём его; если HTML — ответ не читается (это не ошибка: запрос
+     * уже был сделан с IP игрока), сообщаем наверх пустым результатом,
+     * чтобы вызывающий код не показывал игроку никаких «зайдите на сайт».
+     */
+    function fetchDirectViaScript(target) {
+        return new Promise(function (resolve, reject) {
+            if (!root.document || typeof root.document.createElement !== 'function') {
+                reject(new Error('no document')); return;
+            }
+            var done = false;
+            var script = root.document.createElement('script');
+            var timer = setTimeout(function () { finish(new Error('direct script timeout')); }, 12000);
+            function finish(err, value) {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                if (script.parentNode) script.parentNode.removeChild(script);
+                if (err) reject(err); else resolve(value);
+            }
+            script.async = true;
+            script.src = target;
+            script.onload = function () { finish(null, { rows: [], proxy: 'direct-script' }); };
+            script.onerror = function () { finish(new Error('direct script error')); };
+            try {
+                (root.document.head || root.document.body || root.document.documentElement).appendChild(script);
+            } catch (e) { finish(e); }
+        });
+    }
+
     // Сначала пробуем серверную функцию rusgolfSearch (без CORS). При успехе
     // прокси не трогаем. При сбое/отсутствии — fetch-прокси и JSONP параллельно.
     function fetchViaProxy(query, attempt, opts) {
@@ -324,6 +589,9 @@
         var target = SEARCH_BASE + encodeURIComponent(q);
         var perProxyMs = (opts && opts.timeoutMs > 0) ? opts.timeoutMs : 25000;
         if (!q) return Promise.reject(new Error('empty query'));
+
+        // opts.direct === true — явный запрос «с IP игрока», без прокси.
+        if (opts && opts.direct) return fetchDirect(q, opts);
 
         function fallback() {
             return new Promise(function (resolve, reject) {
@@ -413,6 +681,13 @@
 
     root.PestovoRusgolf = {
         SEARCH_BASE: SEARCH_BASE,
+        MODES: MODES,
+        getMode: getMode,
+        setMode: setMode,
+        hasStoredMode: hasStoredMode,
+        getModeOrigin: getModeOrigin,
+        loadStoredMode: loadStoredMode,
+        loadServerMode: loadServerMode,
         parseHcpValue: parseHcpValue,
         makeResult: makeResult,
         parseResults: parseResults,
@@ -422,6 +697,8 @@
         queryVariants: queryVariants,
         searchByName: searchByName,
         buildProxyList: buildProxyList,
+        fetchViaServer: fetchViaServer,
+        fetchDirect: fetchDirect,
         fetchViaProxy: fetchViaProxy
     };
 })(typeof window !== 'undefined' ? window : globalThis);

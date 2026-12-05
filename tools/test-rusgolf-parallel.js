@@ -78,6 +78,55 @@ function fakeFetch(behaviour) {
     const r5 = await client.fetchViaProxy('Иванов Иван', 0, { timeoutMs: 8000 });
     check(r5.rows.length === 1 && r5.proxy !== 'server', 'при сбое функции работает резерв через прокси');
 
+    // 6) Режим «IP игрока»: запрос уходит напрямую из браузера, прокси не участвуют.
+    win.pestovoFunctions = undefined;
+    const directSeen = [];
+    win.fetch = function (url) {
+        directSeen.push(url);
+        return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(TABLE) });
+    };
+    client.setMode('direct');
+    const r6 = await client.fetchDirect('Иванов Иван', { timeoutMs: 8000, cacheMs: 0 });
+    check(r6.rows.length === 1 && r6.proxy === 'direct', 'режим direct: ответ получен прямым запросом из браузера');
+    check(directSeen.length === 1 && directSeen[0] === 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent('Иванов Иван'),
+        'режим direct: запрос обращается прямо к hcp.rusgolf.ru');
+    check(directSeen.every(u => !/allorigins|codetabs|jina|corsproxy|everyorigin/.test(u)),
+        'режим direct: публичные CORS-прокси не используются');
+
+    // 7) Режим «IP игрока» в searchByName: транспорт помечен как direct.
+    const r7 = await client.searchByName('Иванов Иван', { mode: 'direct', timeoutMs: 8000 });
+    check(r7.status === 'ok' && r7.transport === 'direct', 'searchByName в режиме direct сообщает транспорт direct');
+
+    // 8) Прямой fetch упёрся в CORS — запрос всё равно делает браузер игрока
+    //    (script-тег), а не наш сервер; ошибка не «валит» страницу.
+    client.setMode('direct');
+    let scriptLoads = 0;
+    const origAppend = win.document.head.appendChild.bind(win.document.head);
+    win.document.head.appendChild = node => { scriptLoads++; node.parentNode = win.document.head; setTimeout(() => node.onload && node.onload(), 0); return node; };
+    win.fetch = () => Promise.reject(new Error('CORS blocked'));
+    win.pestovoFunctions = undefined;
+    const r8 = await client.fetchDirect('Иванов Иван2', { timeoutMs: 300, cacheMs: 0 }).catch(e => ({ error: e }));
+    check(scriptLoads >= 1, 'режим direct: при запрете CORS адрес АГР грузит браузер игрока (script-тег)');
+    check(!!r8 && !/allorigins|codetabs|jina|corsproxy|everyorigin/.test(JSON.stringify(r8)),
+        'режим direct: даже без ответа публичные прокси не привлекаются');
+
+    // 8б) Браузер вообще не смог достучаться (script-тег тоже упал) —
+    //     тихо спрашиваем НАШУ серверную функцию, без публичных прокси.
+    win.document.head.appendChild = node => { scriptLoads++; node.parentNode = win.document.head; setTimeout(() => node.onerror && node.onerror(), 0); return node; };
+    let serverAsk = 0;
+    win.pestovoFunctions = () => Promise.resolve({
+        httpsCallable: () => () => { serverAsk++; return Promise.resolve({ data: { html: TABLE } }); }
+    });
+    const r8b = await client.fetchDirect('Петров Пётр', { timeoutMs: 300, cacheMs: 0 });
+    win.document.head.appendChild = origAppend;
+    check(serverAsk === 1 && r8b.proxy === 'server' && r8b.rows.length === 1,
+        'режим direct: если браузер не смог — тихий резерв через нашу серверную функцию');
+
+    // 9) Настройка режима: сохранённый выбор админа не перебивается умолчанием.
+    client.setMode('fallback');
+    check(client.getMode() === 'fallback' && client.hasStoredMode() === true,
+        'выбор режима запоминается как явная настройка');
+
     if (failures) { console.error('FAILED ' + failures); process.exit(1); }
     console.log('Passed all checks');
     process.exit(0);

@@ -102,6 +102,9 @@ function makeWindow(extraHtml) {
     };
     win.eval(extractHcpLogBlock());
     win.eval(fs.readFileSync(path.join(ROOT, 'js/round-setup.js'), 'utf8'));
+    // Ходим через подменённый транспорт (серверный режим): проверяем журнал
+    // гандикапа, а не маршрут запроса — он покрыт test-rusgolf-parallel.js.
+    win.eval("setupSetAgrMode('proxy')");
 
     win.eval('syncSetupHcpRefreshButton(1)');
     check(!win.document.getElementById('pl-hcp-refresh-1').classList.contains('hidden'), 'refresh button is shown for the own card with first and last name');
@@ -142,7 +145,9 @@ function makeWindow(extraHtml) {
     check(win.document.getElementById('pl-hcp-refresh-1').disabled === true, 'button is disabled while the lookup runs');
     await wait(150);
     check(win.document.getElementById('pl-hcp-refresh-1').disabled === false, 'button is re-enabled after the lookup deadline');
-    check(win.__toasts.some(item => item.kind === 'error' && /не ответил/.test(item.message)), 'a timeout explains what happened');
+    check(!!win.document.getElementById('setup-agr-sheet') === false, 'no manual AGR sheet is opened on a lookup timeout');
+    check(win.__toasts.some(item => item.kind === 'warn' && /вручную/.test(item.message)),
+        'a timeout is explained to the player (enter the handicap manually), without AGR links');
 
     // ── 3. Вкладка админки: рендер «последнее обновление» и истории ──────────
     win = makeWindow('<div id="hcp-log-search-wrap"><input id="hcp-log-search" value=""></div><div id="hcp-log-results"></div>');

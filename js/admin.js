@@ -468,6 +468,7 @@ function switchTabApply(t, b) {
         renderPestovoDisplayAdmin('tournaments', true);
     }
     if (t === 'rusgolf') {
+        if (typeof loadRusgolfModeSettings === 'function') loadRusgolfModeSettings(); // js/admin-agr.js
         if (typeof loadRusgolfProxySettings === 'function') loadRusgolfProxySettings(); // js/admin-agr.js
         if (typeof nmLoadSettings === 'function') nmLoadSettings(); // js/admin-name-forms.js
         try { if (typeof rgRefreshSyncScopeHint === 'function') rgRefreshSyncScopeHint(); } catch (eRg) { console.warn("[silent]", eRg); }

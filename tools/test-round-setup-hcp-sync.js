@@ -56,6 +56,10 @@ win.PestovoRusgolf.fetchViaProxy = query => {
 };
 win.__queries = [];
 win.eval(fs.readFileSync(path.join(ROOT, 'js/round-setup.js'), 'utf8'));
+// Основная часть теста проверяет серверный транспорт (proxy): так работает
+// админка и аварийный режим страницы раунда. Режим «IP игрока» — отдельным
+// блоком ниже, потому что он ходит напрямую в АГР, а не через fetchViaProxy.
+win.eval("setupSetAgrMode('proxy')");
 
 let failures = 0, checks = 0;
 function check(condition, message) {
@@ -159,7 +163,8 @@ function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     win.eval('refreshSetupPlayerHandicap(2)');
     await wait(20);
     check(win.document.getElementById('pl-hcp-2').value === '', 'при отсутствии совпадений гандикап не меняется');
-    check(win.__toasts.some(item => item.kind === 'warn' && item.message.indexOf('не найдено') !== -1), 'сообщение «совпадение не найдено»');
+    check(win.__toasts.some(item => item.kind === 'warn' && item.message.indexOf('не удалось найти') !== -1),
+        'сообщение «гандикап не удалось найти» — без ссылки на сайт АГР');
 
     // «Формы имён» включены в админке: Наташа ≠ Наталия при выключенном
     // автоприменении → игрок предлагается на выбор (как блок «выберите
@@ -188,40 +193,34 @@ function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     await wait(5);
     check(win.__queries.length === beforeQueries, 'поиск не запускается без имени и фамилии');
 
-    // ── Мобильный фолбэк при недоступности АГР (без window.confirm / window.open из Promise) ──
+    // ── Сбой АГР: игрок ничего не открывает, окна «поиск на сайте АГР» нет ──
     win.document.getElementById('pl-name-2').value = 'Пётр';
     win.document.getElementById('pl-last-2').value = 'Петров';
     win.eval('markSetupPlayerMeta(2)');
     let confirmCalls = 0;
     win.confirm = () => { confirmCalls++; return true; };
+    let openedTabs = 0;
+    win.open = () => { openedTabs++; return null; };
     win.PestovoRusgolf.fetchViaProxy = () => Promise.reject(new Error('RUSGOLF недоступен. Попробуйте позже.'));
     win.eval('refreshSetupPlayerHandicap(2)');
-    await wait(25);
-    const sheet = win.document.getElementById('setup-agr-sheet');
-    check(!!sheet, 'при недоступности транспорта открывается своё окно ручного поиска АГР');
-    check(confirmCalls === 0, 'нативный window.confirm из async catch больше не используется');
-    const sheetLink = sheet && sheet.querySelector('a.setup-agr-sheet__open');
-    check(!!sheetLink && sheetLink.getAttribute('target') === '_blank' &&
-        sheetLink.getAttribute('href') === 'https://hcp.rusgolf.ru/public/player/ru/?search=' + encodeURIComponent('Пётр Петров'),
-        'кнопка «Открыть поиск в АГР» — настоящая ссылка <a target="_blank"> с ФИО (открывается самим тапом)');
+    await wait(30);
+    check(!win.document.getElementById('setup-agr-sheet'), 'окно ручного поиска на сайте АГР больше не открывается');
+    check(confirmCalls === 0 && openedTabs === 0, 'никаких window.confirm/window.open: игрок не уводится на сайт АГР');
     check(!win.document.getElementById('pl-hcp-refresh-2').disabled, 'после ошибки кнопка АГР разблокирована');
     const status2 = win.document.getElementById('pl-hcp-status-2');
-    check(status2 && status2.classList.contains('is-error') && !!status2.querySelector('a.spc-hcp-agr-link[target="_blank"]'),
-        'ошибка и ссылка на АГР видны прямо в карточке игрока, а не только в тосте');
-    const draftRaw = win.sessionStorage.getItem('pestovo_setup_draft');
-    check(!!draftRaw && JSON.parse(draftRaw).players.some(p => String(p.idx) === '2' && p.name === 'Пётр'),
-        'перед переходом в АГР состав формы сохраняется в черновик');
-    win.eval('closeSetupAgrFallback()');
-    check(!win.document.getElementById('setup-agr-sheet'), 'окно ручного поиска закрывается по «Отмена»/фону');
+    check(status2 && status2.classList.contains('is-warn') &&
+        status2.textContent.indexOf('вручную') !== -1 && !status2.querySelector('a'),
+        'в карточке — короткое сообщение без ссылки на АГР');
+    check(win.__toasts.some(item => item.kind === 'warn' && item.message.indexOf('вручную') !== -1),
+        'игроку предлагают ввести гандикап вручную');
 
-    // Таймаут по дедлайну тоже предлагает ручной поиск (раньше русский текст «не ответил вовремя» не матчился).
+    // Таймаут по дедлайну — тоже тихо: сообщение в карточке, кнопка активна.
     win.PestovoRusgolf.fetchViaProxy = () => new Promise(() => {});
     win.eval('SETUP_HCP_LOOKUP_DEADLINE_MS = 40;');
     win.eval('refreshSetupPlayerHandicap(2)');
-    await wait(80);
-    check(!!win.document.getElementById('setup-agr-sheet'), 'таймаут ответа АГР тоже открывает окно ручного поиска');
+    await wait(90);
+    check(!win.document.getElementById('setup-agr-sheet'), 'таймаут ответа АГР не открывает окно ручного поиска');
     check(!win.document.getElementById('pl-hcp-refresh-2').disabled, 'после таймаута кнопка снова активна');
-    win.eval('closeSetupAgrFallback()');
     win.eval('SETUP_HCP_LOOKUP_DEADLINE_MS = 20000;');
 
     // Синхронное исключение клиента не оставляет кнопку навсегда в «Поиск…».
@@ -230,33 +229,47 @@ function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
     win.eval('refreshSetupPlayerHandicap(2)');
     await wait(20);
     check(!win.document.getElementById('pl-hcp-refresh-2').disabled, 'синхронный сбой клиента разблокирует кнопку');
-    check(!!win.document.getElementById('setup-agr-sheet'), 'синхронный сбой клиента показывает ручной фолбэк');
-    win.eval('closeSetupAgrFallback()');
+    check(!win.document.getElementById('setup-agr-sheet'), 'синхронный сбой клиента не показывает ссылку на АГР');
     win.PestovoRusgolf.searchByName = realSearch;
 
-    // Гость без сессии: перед поиском запрашивается анонимный вход (нужен Cloud Function rusgolfSearch).
-    win.currentUser = null;
-    win.currentUserData = null;
-    let anonCalls = 0;
-    win.auth = {
-        currentUser: null,
-        signInAnonymously: () => { anonCalls++; win.auth.currentUser = { uid: 'anon-1', isAnonymous: true }; return Promise.resolve(); }
+    // ── Режим «IP игрока»: на setup-round запрос идёт напрямую из браузера ──
+    win.eval(fs.readFileSync(path.join(ROOT, 'js/rusgolf-client.js'), 'utf8'));
+    win.eval(fs.readFileSync(path.join(ROOT, 'js/round-setup.js'), 'utf8'));
+    const directUrls = [];
+    win.fetch = url => {
+        directUrls.push(url);
+        return Promise.resolve({
+            ok: true,
+            status: 200,
+            text: () => Promise.resolve('<table><tr><th>Номер</th><th>Фамилия, Имя, Отчество</th><th>Пол</th><th>HI</th><th>Дата</th></tr>' +
+                '<tr><td>RG 555001</td><td>Петров Пётр Петрович</td><td>Мужской</td><td>9.4</td><td>2026-11-01</td></tr></table>')
+        });
     };
-    win.PestovoRusgolf.fetchViaProxy = () => Promise.resolve({ rows: [{ fio: 'Петров Пётр', number: 'RG-777', hcp: 11.2, gender: 'men' }] });
+    let serverCalls = 0;
+    win.pestovoFunctions = () => { serverCalls++; return Promise.reject(new Error('functions must not be used in direct mode')); };
+    win.PestovoRusgolf.setMode('direct');
+    win.document.getElementById('pl-name-2').value = 'Пётр';
+    win.document.getElementById('pl-last-2').value = 'Петров';
+    win.document.getElementById('pl-hcp-2').value = '';
+    win.eval('markSetupPlayerMeta(2)');
     win.eval('refreshSetupPlayerHandicap(2)');
-    await wait(25);
-    check(anonCalls === 1, 'для гостя перед запросом к серверной функции выполняется анонимный вход');
-    check(win.document.getElementById('pl-hcp-2').value === '11.2', 'после анонимного входа гандикап гостевой карточки заполняется');
+    await wait(60);
+    check(directUrls.some(u => u.startsWith('https://hcp.rusgolf.ru/public/player/ru/?search=')),
+        'запрос к АГР уходит напрямую из браузера игрока (его IP)');
+    check(directUrls.every(u => u.indexOf('allorigins') === -1 && u.indexOf('r.jina.ai') === -1 && u.indexOf('codetabs') === -1),
+        'публичные CORS-прокси в режиме direct не используются');
+    check(serverCalls === 0, 'серверная функция rusgolfSearch в режиме direct не вызывается');
+    check(win.document.getElementById('pl-hcp-2').value === '9.4', 'гандикап из прямого ответа АГР подставлен в карточку');
 
-    // openAgrInNewTab: один вызов window.open, без дублирующего a.click().
-    let openCalls = 0;
-    const fakeOpened = { opener: {} };
-    win.open = () => { openCalls++; return fakeOpened; };
-    check(win.eval('openAgrInNewTab("https://hcp.rusgolf.ru/public/player/ru/?search=test")') === true && openCalls === 1 && fakeOpened.opener === null,
-        'openAgrInNewTab открывает одну вкладку и обнуляет opener');
-    win.open = () => { openCalls++; return null; };
-    check(win.eval('openAgrInNewTab("https://hcp.rusgolf.ru/public/player/ru/?search=test")') === false,
-        'при блокировке попапа openAgrInNewTab честно возвращает false (нет молчаливого a.click)');
+    // Режим proxy доступен админу как аварийный (например, из сети клуба).
+    win.PestovoRusgolf.setMode('proxy');
+    check(win.PestovoRusgolf.getMode() === 'proxy', 'режим подключения к АГР переключается настройкой');
+
+    // Переходов на сайт АГР больше нет: ни функции открытия вкладки, ни окна.
+    check(typeof win.openAgrInNewTab === 'undefined', 'перехода на сайт АГР из формы раунда больше нет');
+    check(typeof win.setupAgrSameTab === 'undefined' && typeof win.copySetupAgrLink === 'undefined',
+        'обработчиков «скопировать/открыть ссылку АГР» в форме раунда больше нет');
+    check(!win.document.getElementById('setup-agr-sheet'), 'окно ручного поиска АГР не создаётся');
 
     console.log('\n' + (failures ? 'FAILED ' + failures + ' / ' + checks : 'Passed ' + checks + ' checks'));
     process.exit(failures ? 1 : 0);

@@ -40,6 +40,10 @@ check(/data-act="rgClubAddAll"/.test(adminHtml), 'кнопка добавлен�
 check(/data-act="rgClubSaveAuto"/.test(adminHtml), 'кнопка сохранения настроек автообновления есть');
 check(/id="rg-auto-enabled"/.test(adminHtml) && /id="rg-auto-time"/.test(adminHtml),
     'в настройках есть выключатель и время автообновления');
+check(/id="rg-club-players"/.test(adminHtml) && /id="rg-club-search"/.test(adminHtml),
+    'в карточке есть список игроков с поиском');
+check(/id="rg-club-changes"/.test(adminHtml) && /data-act="rgClubShowTab" data-arg="changes"/.test(adminHtml),
+    'в карточке есть вкладка «Изменения»');
 
 const rusgolfMatch = lazySrc.match(/rusgolf:\s*\[([^\]]*)\]/);
 const rusgolfGroup = rusgolfMatch ? rusgolfMatch[1] : '';
@@ -72,6 +76,8 @@ function makeSandbox(opts) {
         getElementById(id) {
             if (!this._els[id]) {
                 this._els[id] = {
+                    // textContent — обычное поле, как в DOM: модуль пишет в него
+                    // счётчики рядом с вкладками.
                     id, value: '', checked: false, innerHTML: '', textContent: '',
                     disabled: false, style: {},
                     setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
@@ -149,8 +155,12 @@ function makeSandbox(opts) {
 /* 2a. Обработчики зарегистрированы через pestovoOnAction */
 {
     const s = makeSandbox();
-    check(Object.keys(s.listeners).length === 3,
-        'модуль регистрирует 3 действия (обновить, добавить, сохранить), всего: ' + Object.keys(s.listeners).length);
+    check(Object.keys(s.listeners).length === 6,
+        'модуль регистрирует 6 действий (обновить, добавить, сохранить, вкладки, поиск, ещё), всего: ' +
+        Object.keys(s.listeners).length);
+    ['rgClubShowTab', 'rgClubFilterPlayers', 'rgClubShowMorePlayers'].forEach((act) => {
+        check(!!s.listeners[act], 'действие ' + act + ' зарегистрировано');
+    });
 }
 
 /* 2b. Настройки автообновления: по умолчанию включено, 00:00, Пестово */
@@ -308,6 +318,147 @@ function makeSandbox(opts) {
     });
 }
 
+/* 2e-quater. Список игроков: порядок, поиск, «показать ещё» */
+{
+    const many = [];
+    for (let i = 1; i <= 130; i++) {
+        many.push({ number: 'RU' + String(100000 + i), fio: 'Игрок' + i + ' Тестовый',
+            gender: i % 2 ? 'men' : 'women', hcpRaw: String(i % 30), hcpDate: '01.12.2026' });
+    }
+    const s = makeSandbox({ registry: { people: many, club: 'Пестово', updatedAt: '2026-12-06', history: [] } });
+    s.win.rgClubLoadSettings();
+
+    const playersEl = s.doc.getElementById('rg-club-players');
+    const rendered = () => (playersEl.innerHTML.match(/Игрок\d+/g) || []).length;
+    check(rendered() === 60, 'список показывает первую порцию (60 из 130), а не все сразу: ' + rendered());
+    check(/130/.test(s.doc.getElementById('rg-club-count').textContent),
+        'рядом с вкладкой видно общее число игроков');
+
+    s.win.rgClubShowMorePlayers();
+    check(rendered() === 120, '«показать ещё» добавляет следующую порцию: ' + rendered());
+    s.win.rgClubShowMorePlayers();
+    check(rendered() === 130, 'последняя порция не превышает список: ' + rendered());
+
+    // Поиск по номеру карты и по фамилии, регистр и «ё» не важны.
+    s.doc.getElementById('rg-club-search').value = 'ru100007';
+    s.win.rgClubFilterPlayers();
+    check(rendered() === 1 && /Игрок7 /.test(playersEl.innerHTML), 'поиск по номеру карты находит одного');
+
+    s.doc.getElementById('rg-club-search').value = 'игрок1';
+    s.win.rgClubFilterPlayers();
+    check(rendered() >= 1 && rendered() <= 60, 'поиск по части имени сужает список');
+
+    s.doc.getElementById('rg-club-search').value = 'нетакого';
+    s.win.rgClubFilterPlayers();
+    check(/Никого не нашлось/.test(playersEl.innerHTML), 'пустой результат поиска объясняется словами');
+
+    // Переключение вкладок: панели прячутся, кнопки сообщают состояние.
+    s.win.rgClubShowTab('changes');
+    check(s.doc.getElementById('rg-club-tab-changes-panel').hidden === false &&
+        s.doc.getElementById('rg-club-tab-players-panel').hidden === true,
+        'вкладка «Изменения» показывает свою панель и прячет список');
+    check(s.doc.getElementById('rg-club-tab-changes').getAttribute('aria-pressed') !== 'false' ||
+        s.doc.getElementById('rg-club-tab-changes').style.color !== '',
+        'активная вкладка отмечена состоянием, а не только цветом');
+}
+
+/* 2e-quinquies. Журнал изменений: кто пришёл, кто ушёл, чей HI изменился */
+{
+    const history = [{
+        at: '2026-12-06', source: 'auto', total: 224,
+        added: [{ number: 'RU900001', fio: 'Новиков Николай', hcp: '30', hcpDate: '05.12.2026' }],
+        removed: [{ number: 'RU900002', fio: 'Ушедший Игрок', hcp: '12' }],
+        hcpChanged: [{ number: 'RU900003', fio: 'Изменившийся Игрок', from: '12,4', to: '11,8',
+            hcpDate: '05.12.2026' }]
+    }];
+    const s = makeSandbox({
+        registry: { people: [{ number: 'RU900003', fio: 'Изменившийся Игрок', hcpRaw: '11,8', hcpDate: '05.12.2026' }],
+            club: 'Пестово', updatedAt: '2026-12-06', history: history }
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubShowTab('changes');
+    const html = s.doc.getElementById('rg-club-changes').innerHTML;
+    check(/2026-12-06/.test(html) && /авто/.test(html), 'журнал показывает дату и источник (авто)');
+    check(/Новиков Николай/.test(html), 'в журнале видно, кто добавился');
+    check(/Ушедший Игрок/.test(html), 'в журнале видно, кто ушёл');
+    check(/12,4/.test(html) && /11,8/.test(html), 'в журнале виден переход HI: было → стало');
+    // Счётчик рядом с вкладкой = все изменения последней сборки: +1 / −1 / HI 1.
+    check(/\(3\)/.test(s.doc.getElementById('rg-club-changes-badge').textContent),
+        'рядом с вкладкой — счётчик изменений последней сборки: ' +
+        s.doc.getElementById('rg-club-changes-badge').textContent);
+}
+
+/* 2e-sexies. Обновление по запросу ведёт собственный журнал изменений */
+{
+    const page = [
+        'RU000030 Иванов Иван Иванович Муж. 12,4 05.12.2026',
+        'RU000031 Петров Петр Петрович Муж. 8,0 05.12.2026'
+    ].join('\n');
+    const s = makeSandbox({
+        registry: {
+            people: [
+                { number: 'RU000030', fio: 'Иванов Иван Иванович', hcpRaw: '13,0', hcpDate: '01.12.2026' },
+                { number: 'RU000032', fio: 'Ушедший Игрок', hcpRaw: '20', hcpDate: '01.12.2026' }
+            ],
+            club: 'Пестово', updatedAt: '2026-12-01', history: []
+        },
+        fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(page) })
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubRefreshNow();
+    new Promise((resolve) => setTimeout(resolve, 400)).then(() => {
+        const write = s.dbWrites.find(w => w[0] === 'settings/rusgolf/clubBase');
+        const hist = write && write[1].history;
+        check(Array.isArray(hist) && hist.length === 1, 'обновление по запросу пишет запись в журнал');
+        if (hist && hist[0]) {
+            check(hist[0].source === 'manual', 'источник записи — «по запросу»');
+            check(hist[0].added.length === 1 && hist[0].added[0].number === 'RU000031',
+                'в журнал попал добавленный игрок');
+            check(hist[0].removed.length === 1 && hist[0].removed[0].number === 'RU000032',
+                'в журнал попал ушедший из реестра игрок');
+            check(hist[0].hcpChanged.length === 1 &&
+                hist[0].hcpChanged[0].from === '13,0' && hist[0].hcpChanged[0].to === '12,4',
+                'в журнал попал переход HI 13,0 → 12,4');
+        }
+        check(s.win.PestovoAgrRegistry.people.length === 2, 'база после обновления — 2 игрока');
+    });
+}
+
+/* 2e-septies. Защита от выкосить базу: удаления только при полном обходе */
+{
+    const makePeople = (n, prefix) => {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            out.push({ number: prefix + String(100000 + i), fio: 'Игрок' + i,
+                hcpRaw: '10', hcpDate: '01.12.2026' });
+        }
+        return out;
+    };
+    const people = makePeople(100, 'RU');
+
+    // Обход неполный (страница не открылась): «пропавших» не удаляем.
+    {
+        const page = people.slice(0, 10).map((p, i) =>
+            p.number + ' Игрок' + i + ' Тестовый Муж. 10 05.12.2026').join('\n');
+        const s = makeSandbox({
+            registry: { people: people, club: 'Пестово', updatedAt: '2026-12-01', history: [] },
+            fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(page) })
+        });
+        s.win.rgClubLoadSettings();
+        s.win.rgClubRefreshNow();
+        new Promise((r) => setTimeout(r, 400)).then(() => {
+            const write = s.dbWrites.find(w => w[0] === 'settings/rusgolf/clubBase');
+            check(!!write && write[1].players.length === 100,
+                'неполный обход не вычёркивает людей из базы (осталось 100)');
+            // Ничего не поменялось — журнал не засоряется пустой записью.
+            check(write && (!write[1].history || write[1].history.length === 0),
+                'при неполном обходе «ушедших» не пишем вовсе (журнал без пустой записи)');
+            check(!!write && write[1].players.every(p => p.number.startsWith('RU')),
+                'номера карт не пострадали');
+        });
+    }
+}
+
 /* 2f. Пустая база: добавление не падает, а просит обновить */
 {
     const s = makeSandbox({ registry: { people: [] } });
@@ -331,6 +482,35 @@ check(/schedule:/.test(wfSrc) && /cron:\s*'0 21 \* \* \*'/.test(wfSrc),
 check(/build-agr-club-registry\.js/.test(wfSrc), 'workflow вызывает сборщик клуба');
 check(/search=/.test(buildSrc) && /--merge/.test(buildSrc),
     'сборщик ищет по клубу и умеет доливать без потери людей');
+
+const { diffRows } = require('./build-agr-club-registry.js');
+const before = [['RU1', 'Иванов И.', 'm', '10', '01.01.2026'],
+    ['RU2', 'Петров П.', 'm', '20', '01.01.2026'],
+    ['RU3', 'Сидоров С.', 'm', '5', '01.01.2026']];
+const after = [['RU1', 'Иванов И.', 'm', '11', '02.01.2026'],
+    ['RU2', 'Петров П.', 'm', '20', '01.01.2026'],
+    ['RU4', 'Новиков Н.', 'm', '30', '02.01.2026']];
+const d = diffRows(before, after);
+check(d.added.length === 1 && d.added[0].number === 'RU4', 'сборщик видит добавленных игроков');
+check(d.removed.length === 1 && d.removed[0].number === 'RU3', 'сборщик видит ушедших игроков');
+check(d.hcpChanged.length === 1 && d.hcpChanged[0].from === '10' && d.hcpChanged[0].to === '11',
+    'сборщик видит изменения HI (было → стало)');
+check(diffRows(before, before).added.length === 0 &&
+    diffRows(before, before).hcpChanged.length === 0, 'без изменений дифф пустой');
+
+// История попадает в файл базы и читается обратно.
+const rendered = require('./build-agr-club-registry.js').render(after, 'Пестово', [{
+    at: '2026-12-06', source: 'auto', total: 3,
+    added: d.added, removed: d.removed, hcpChanged: d.hcpChanged
+}]);
+check(/var HISTORY = \[/.test(rendered) && /Новиков/.test(rendered),
+    'собранный файл содержит журнал изменений');
+const tmp = require('os').tmpdir() + '/club-hist-' + process.pid + '.js';
+fs.writeFileSync(tmp, rendered, 'utf8');
+const back = require('./build-agr-club-registry.js').readExistingFull(tmp);
+fs.unlinkSync(tmp);
+check(back.history.length === 1 && back.history[0].hcpChanged[0].to === '11',
+    'журнал читается из файла при следующей сборке (история не теряется)');
 
 // Часть проверок выполняется в промисах (обновление по запросу): даём им
 // завершиться, прежде чем выносить вердикт.

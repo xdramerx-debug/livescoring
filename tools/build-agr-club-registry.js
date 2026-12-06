@@ -106,17 +106,55 @@ async function fetchPage(url) {
 
 /** Уже собранные строки из файла (сохранённое не теряем). */
 function readExisting(file) {
+    return readExistingFull(file).rows;
+}
+
+/** Строки базы и история изменений из уже собранного файла. */
+function readExistingFull(file) {
+    const out = { rows: [], history: [] };
     try {
         const src = fs.readFileSync(file, 'utf8');
         const json = src.match(/var ROWS = (\[[\s\S]*?\]);\s*\n/);
-        if (json) return JSON.parse(json[1]);
+        if (json) out.rows = JSON.parse(json[1]);
+        // Историю берём как JSON-литерал: так же её пишет render().
+        const hist = src.match(/var HISTORY = (\[[\s\S]*?\]);\s*\n/);
+        if (hist) out.history = JSON.parse(hist[1]);
     } catch (e) { /* файла нет */ }
-    return [];
+    return out;
 }
 
-function render(rows, club) {
+const HISTORY_LIMIT = 30;
+
+/**
+ * Что изменилось между старой и новой базой.
+ *
+ * Нужно, чтобы «обновилось» не оставалось пустым словом: администратор
+ * видит, кто пришёл в клуб, кто из него ушёл и у кого поправился гандикап.
+ * Сравнение по номеру карты (ФИО меняется от опечаток в реестре).
+ */
+function diffRows(before, after) {
+    const oldMap = new Map((before || []).map(r => [r[0], r]));
+    const newMap = new Map((after || []).map(r => [r[0], r]));
+    const added = [];
+    const removed = [];
+    const hcpChanged = [];
+    for (const [num, row] of newMap) {
+        const prev = oldMap.get(num);
+        if (!prev) { added.push({ number: num, fio: row[1], hcp: row[3], hcpDate: row[4] }); continue; }
+        if (String(prev[3]) !== String(row[3])) {
+            hcpChanged.push({ number: num, fio: row[1], from: prev[3], to: row[3], hcpDate: row[4] });
+        }
+    }
+    for (const [num, row] of oldMap) {
+        if (!newMap.has(num)) removed.push({ number: num, fio: row[1], hcp: row[3] });
+    }
+    return { added, removed, hcpChanged };
+}
+
+function render(rows, club, history) {
     const dates = rows.map(r => r[4]).filter(Boolean).sort();
     const newest = dates[dates.length - 1] || '';
+    const hist = (history || []).slice(0, HISTORY_LIMIT);
     return `// Реестр гольфистов клуба «${club}» из публичного реестра АГР
 // (hcp.rusgolf.ru, поиск по клубу «${club}»).
 //
@@ -126,18 +164,24 @@ function render(rows, club) {
 // ответ есть локально: поиск мгновенный, офлайн и без единого прокси.
 //
 // Формат строки: [номер карты, ФИО, пол (m|w), HI, дата обновления HCP].
+// HISTORY — журнал последних сборок: что прибавилось, кто ушёл и у кого
+// изменился HI. Админка (вкладка RUSGOLF → «База клуба») показывает его
+// в блоке «Изменения» — в том числе для ночных обновлений, которые иначе
+// выглядят как «ничего не произошло».
 // Файл ГЕНЕРИРУЕТСЯ: node tools/build-agr-club-registry.js
 // (workflow .github/workflows/agr-club-registry.yml — ежедневно в 00:00 МСК).
 // Руками не правим — при следующей сборке правки затрутся.
 (function (root) {
     'use strict';
     var ROWS = ${JSON.stringify(rows)};
+    var HISTORY = ${JSON.stringify(hist)};
     var PEOPLE = ROWS.map(function (r) {
         return { number: r[0], fio: r[1], gender: r[2] === 'w' ? 'women' : 'men',
             hcpRaw: r[3], hcpDate: r[4] };
     });
     root.PestovoAgrRegistry = { people: PEOPLE, club: ${JSON.stringify(club)},
-        updatedAt: ${JSON.stringify(new Date().toISOString().slice(0, 10))}, newestHcpDate: ${JSON.stringify(newest)} };
+        updatedAt: ${JSON.stringify(new Date().toISOString().slice(0, 10))}, newestHcpDate: ${JSON.stringify(newest)},
+        history: HISTORY };
 })(typeof window !== 'undefined' ? window : this);
 `;
 }
@@ -151,6 +195,7 @@ async function main() {
 
     let scraped = [];
     let pagesSeen = 0;
+    let failedPages = 0;
     if (from) {
         scraped = parseRows(fs.readFileSync(from, 'utf8'));
         console.log('из файла: ' + scraped.length + ' строк');
@@ -167,6 +212,7 @@ async function main() {
                 scraped = scraped.concat(rows);
                 console.log('  стр. ' + page + '/' + pages + ': ' + rows.length + ', всего ' + scraped.length);
             } catch (e) {
+                failedPages++;
                 console.log('  стр. ' + page + ': ошибка — ' + e.message);
             }
             await sleep(600);
@@ -175,18 +221,63 @@ async function main() {
 
     // Объединяем с тем, что уже лежит в файле: пропавшая из-за сбоя страница не
     // должна удалять людей из базы.
+    const existing = readExistingFull(out);
     const merged = new Map();
-    readExisting(out).forEach(r => merged.set(r[0], r));
+    existing.rows.forEach(r => merged.set(r[0], r));
     const before = merged.size;
     scraped.forEach(r => merged.set(r[0], r));
+
+    // Ушёл ли кто-то из клуба, решаем только когда обход был ПОЛНЫМ.
+    // Если хоть одна страница не открылась, её игроки просто не попали в
+    // выборку — удалять их за это нельзя (иначе один сбой сети выкосит клуб).
+    // Плюс страховка от массового удаления: если «пропало» больше пятой части
+    // состава, это почти наверняка поломка разбора, а не уход людей.
+    const allSeen = new Set(scraped.map(r => r[0]));
+    const missing = existing.rows.filter(r => !allSeen.has(r[0]));
+    const bulkLimit = Math.max(5, Math.round(before * 0.2));
+    const completeScan = !from && !failedPages;
+    const canRemove = completeScan && !mergeOnly && scraped.length >= MIN_ROWS &&
+        missing.length <= bulkLimit;
+    const removedRows = canRemove ? missing : [];
+    if (removedRows.length) {
+        removedRows.forEach(r => merged.delete(r[0]));
+    } else if (missing.length && !mergeOnly) {
+        console.log('не удаляю ' + missing.length + ' отсутствующих: обход неполный или пропало слишком много');
+    }
+
     const rows = [...merged.values()].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
-    console.log('было ' + before + ', получено ' + scraped.length + ', итого ' + rows.length);
+    console.log('было ' + before + ', получено ' + scraped.length + ', итого ' + rows.length +
+        (removedRows.length ? ', ушло ' + removedRows.length : ''));
 
     if (!rows.length || (!mergeOnly && rows.length < MIN_ROWS && !from)) {
         console.error('слишком мало данных (' + rows.length + ') — файл не перезаписываю');
         process.exit(1);
     }
-    fs.writeFileSync(out, render(rows, club), 'utf8');
+
+    // Журнал изменений: пишем только когда что-то реально поменялось, иначе
+    // за месяц накопится 30 записей «без изменений» и блок станет бесполезным.
+    const diff = diffRows(existing.rows, rows);
+    // Людей, которых не удалось подтвердить (неполный обход), в «ушли» не пишем.
+    if (!canRemove && diff.removed.length) diff.removed = [];
+    const history = existing.history.slice();
+    const changed = diff.added.length || diff.removed.length || diff.hcpChanged.length;
+    if (changed && !mergeOnly) {
+        history.unshift({
+            at: new Date().toISOString().slice(0, 10),
+            source: process.env.GITHUB_ACTIONS ? 'auto' : 'manual',
+            total: rows.length,
+            added: diff.added,
+            removed: diff.removed,
+            hcpChanged: diff.hcpChanged
+        });
+    }
+    fs.writeFileSync(out, render(rows, club, history), 'utf8');
+    if (changed) {
+        console.log('изменения: +' + diff.added.length + ' / −' + diff.removed.length +
+            ' / HI ' + diff.hcpChanged.length);
+    } else {
+        console.log('изменений нет — база совпадает с реестром АГР');
+    }
     // Сводку видно в CI даже когда файл не изменился и коммита не будет:
     // GitHub при ошибке показывает только последние строки, поэтому печатаем
     // её как аннотацию notice — иначе «не изменилось» не отличить от «сборка
@@ -201,4 +292,4 @@ async function main() {
 if (require.main === module) {
     main().catch(e => { console.error('agr-club-registry:', e && e.message); process.exit(1); });
 }
-module.exports = { parseRows, render, lastPage, readExisting };
+module.exports = { parseRows, render, lastPage, readExisting, readExistingFull, diffRows };

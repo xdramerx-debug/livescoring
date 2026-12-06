@@ -1041,6 +1041,30 @@
                 <div id="rg-club-state" style="font-size:13px;color:var(--muted);margin-bottom:14px;"></div>
                 <div id="rg-club-progress"></div>
 
+                <!-- СПИСОК ИГРОКОВ КЛУБА И ИЗМЕНЕНИЯ -->
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0;">
+                    <button type="button" class="btn btn-og btn-sm" id="rg-club-tab-players" data-act="rgClubShowTab" data-arg="players">
+                        <i class="fas fa-users"></i> <span data-i18n="rg_club_tab_players">Игроки клуба</span>
+                        <span id="rg-club-count" style="opacity:.75;"></span>
+                    </button>
+                    <button type="button" class="btn btn-og btn-sm" id="rg-club-tab-changes" data-act="rgClubShowTab" data-arg="changes">
+                        <i class="fas fa-history"></i> <span data-i18n="rg_club_tab_changes">Изменения</span>
+                        <span id="rg-club-changes-badge" style="opacity:.75;"></span>
+                    </button>
+                </div>
+
+                <div id="rg-club-tab-players-panel" style="margin-top:12px;">
+                    <input type="search" id="rg-club-search" class="form-input" data-ev="input" data-act="rgClubFilterPlayers"
+                        placeholder="Поиск по фамилии или номеру карты" data-i18n-placeholder="rg_club_search_ph"
+                        style="margin-bottom:10px;">
+                    <div id="rg-club-players" style="max-height:420px;overflow:auto;"></div>
+                    <div id="rg-club-players-more" style="margin-top:8px;"></div>
+                </div>
+
+                <div id="rg-club-tab-changes-panel" style="margin-top:12px;" hidden>
+                    <div id="rg-club-changes"></div>
+                </div>
+
                 <details style="margin-top:6px;">
                     <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:14px;padding:4px 0;">
                         <i class="fas fa-clock-rotate-left"></i> <span data-i18n="rg_auto_title">Настройки автообновления</span>
@@ -1398,7 +1422,7 @@
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=8596c705"></script>
+<script type="module" src="dist/livescoring-modules.js?v=cfd7f54a"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=61b14756"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
@@ -1432,7 +1456,7 @@
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=089f4c04"></script>
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=b1441d0a"></script>
 <script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=4ce8e28c"></script>
-<script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=a966f003"></script>
+<script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=34e35df5"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=63d36323"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=11e8152b"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-paste.js?v=4611c81f"></script>

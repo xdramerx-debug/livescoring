@@ -64,7 +64,8 @@
             count: reg.people.length,
             updatedAt: reg.updatedAt || '',
             newest: reg.newestHcpDate || '',
-            club: reg.club || ''
+            club: reg.club || '',
+            history: reg.history || []
         };
     }
 
@@ -120,6 +121,7 @@
         var all = [];
         var seen = {};
         var pages = 0;
+        var failedPages = 0;
 
         function collect(rows) {
             (rows || []).forEach(function (r) {
@@ -191,13 +193,26 @@
                         pages++;
                         onPage(pages, totalPages, all.length);
                         return step();
+                    })
+                    .catch(function (err) {
+                        // Страница не открылась: состав неполный, «ушедших»
+                        // считать нельзя. Обход всё равно заканчиваем — лучше
+                        // сохранить то, что есть, чем потерять всё.
+                        failedPages++;
+                        console.warn('[club] страница ' + (pages + 1) + ' не открылась:', err && err.message);
                     });
             }
-            return step().then(function () { return all; });
+            return step().then(function () {
+                // Дополнительно к ошибкам страниц: если последняя страница
+                // пагинации так и не была прочитана, обход тоже неполный.
+                var complete = failedPages === 0 && pages >= totalPages;
+                return { rows: all, complete: complete, pages: pages, totalPages: totalPages };
+            });
         });
     }
 
     var refreshing = false;
+    var lastDiff = null;
 
     /**
      * Прогресс обновления базы.
@@ -243,10 +258,38 @@
     }
 
     /** Сохранить полученный состав в базу сайта. */
-    function saveClubRows(rows, club) {
+    /** Изменения между старой и новой базой — по номеру карты, как в сборщике. */
+    function diffPeople(before, after) {
+        var oldMap = {};
+        var newMap = {};
+        (before || []).forEach(function (p) { oldMap[p.number] = p; });
+        (after || []).forEach(function (p) { newMap[p.number] = p; });
+        var added = [];
+        var removed = [];
+        var hcpChanged = [];
+        after.forEach(function (p) {
+            var prev = oldMap[p.number];
+            if (!prev) {
+                added.push({ number: p.number, fio: p.fio, hcp: p.hcpRaw, hcpDate: p.hcpDate });
+            } else if (String(prev.hcpRaw) !== String(p.hcpRaw)) {
+                hcpChanged.push({ number: p.number, fio: p.fio, from: prev.hcpRaw, to: p.hcpRaw,
+                    hcpDate: p.hcpDate });
+            }
+        });
+        before.forEach(function (p) {
+            if (!newMap[p.number]) removed.push({ number: p.number, fio: p.fio, hcp: p.hcpRaw });
+        });
+        return { added: added, removed: removed, hcpChanged: hcpChanged };
+    }
+
+    var HISTORY_LIMIT = 30;
+
+    function saveClubRows(rows, club, opts) {
+        var options = opts || {};
         // Приводим к формату файла базы: строка на игрока.
         var merged = {};
         var current = (root.PestovoAgrRegistry && root.PestovoAgrRegistry.people) || [];
+        var before = current.map(function (p) { return p; });
         current.forEach(function (p) {
             merged[p.number] = [p.number, p.fio, p.gender === 'women' ? 'w' : 'm', p.hcpRaw, p.hcpDate];
         });
@@ -256,28 +299,60 @@
             var hcpRaw = fmtHcp(r.hcp, r.display);
             merged[r.number] = [r.number, r.fio, r.gender === 'women' ? 'w' : 'm', hcpRaw, r.hcpDate || ''];
         });
+
+        // Кто реально ушёл из клуба, решаем только при полном обходе и не
+        // больше пятой части состава: неоткрывшаяся страница или сбой разбора
+        // иначе вычеркнули бы из базы живых людей. Членство в АГР не
+        // продлевается молча — такие игроки остаются, просто без свежего HI.
+        var seenNow = {};
+        rows.forEach(function (r) { seenNow[r.number] = true; });
+        var gone = current.filter(function (p) { return !seenNow[p.number]; });
+        var bulkLimit = Math.max(5, Math.round(current.length * 0.2));
+        var canRemove = options.complete === true && gone.length <= bulkLimit;
+        if (canRemove) gone.forEach(function (p) { delete merged[p.number]; });
+
         var list = Object.keys(merged).map(function (k) { return merged[k]; })
             .sort(function (a, b) { return a[1].localeCompare(b[1], 'ru'); });
+
+        var people = list.map(function (r) {
+            return { number: r[0], fio: r[1], gender: r[2] === 'w' ? 'women' : 'men',
+                hcpRaw: r[3], hcpDate: r[4] };
+        });
+        // Журнал: обновление по запросу тоже должно оставлять след, иначе
+        // «изменения» видны только у ночной сборки.
+        var diff = diffPeople(before, people);
+        if (!canRemove) diff.removed = [];
+        var changed = diff.added.length || diff.removed.length || diff.hcpChanged.length;
+        var history = ((root.PestovoAgrRegistry && root.PestovoAgrRegistry.history) || []).slice();
+        if (changed) {
+            history.unshift({
+                at: new Date().toISOString().slice(0, 10),
+                source: 'manual',
+                total: people.length,
+                added: diff.added,
+                removed: diff.removed,
+                hcpChanged: diff.hcpChanged
+            });
+            history = history.slice(0, HISTORY_LIMIT);
+        }
+        lastDiff = changed ? diff : null;
 
         // Публикуем в память сразу: остальные части сайта (поиск, добавление)
         // увидят обновлённую базу без перезагрузки страницы.
         root.PestovoAgrRegistry = {
-            people: list.map(function (r) {
-                return { number: r[0], fio: r[1], gender: r[2] === 'w' ? 'women' : 'men',
-                    hcpRaw: r[3], hcpDate: r[4] };
-            }),
+            people: people,
             club: club,
             updatedAt: new Date().toISOString().slice(0, 10),
-            newestHcpDate: list.map(function (r) { return r[4]; }).filter(Boolean).sort().pop() || ''
+            newestHcpDate: list.map(function (r) { return r[4]; }).filter(Boolean).sort().pop() || '',
+            history: history
         };
 
         var payload = {
             club: club,
             updatedAt: Date.now(),
             updatedBy: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || '',
-            players: list.map(function (r) {
-                return { number: r[0], fio: r[1], gender: r[2], hcpRaw: r[3], hcpDate: r[4] };
-            })
+            players: people,
+            history: history
         };
         if (typeof db === 'undefined') return Promise.resolve(payload);
         // База клуба на сервере: её читают другие устройства и админы.
@@ -336,24 +411,35 @@
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + page + '/' + total;
             }
         })
-            .then(function (rows) {
+            .then(function (result) {
+                var rows = result.rows || [];
                 if (!rows.length) throw new Error(t('в реестре АГР не нашлось игроков клуба', 'no club players found in AGR'));
                 progress({
                     percent: 90,
                     label: t('Сохраняю базу клуба…', 'Saving the club base…') +
                         ' · ' + t('игроков: ', 'players: ') + rows.length
                 });
-                return saveClubRows(rows, club);
+                return saveClubRows(rows, club, { complete: result.complete });
             })
             .then(function (payload) {
                 renderState();
+                renderPlayers();
+                renderChanges();
+                var d = lastDiff;
+                // Метка прогресса — обычный текст (внутри она экранируется),
+                // поэтому дифф пишем словами, без разметки.
+                var delta = d
+                    ? ' · +' + d.added.length + ' / −' + d.removed.length + ' / HI ' + d.hcpChanged.length
+                    : ' · ' + t('изменений нет', 'no changes');
                 progress({
                     percent: 100,
                     label: '✓ ' + t('База обновлена: ', 'Base updated: ') + payload.players.length +
-                        ' ' + t('игроков', 'players') + ' · ' + esc(club)
+                        ' ' + t('игроков', 'players') + ' · ' + esc(club) + delta
                 });
                 if (typeof toast === 'function') {
-                    toast('✅ ' + t('База клуба обновлена: ', 'Club base updated: ') + payload.players.length, 'success');
+                    toast('✅ ' + t('База клуба обновлена: ', 'Club base updated: ') + payload.players.length +
+                        (d ? ' (+' + d.added.length + ' / −' + d.removed.length +
+                            ' / HI ' + d.hcpChanged.length + ')' : ''), 'success');
                 }
                 if (typeof vib === 'function') vib([40, 30, 40]);
             })
@@ -376,6 +462,178 @@
                     if (btnHtml) btn.innerHTML = btnHtml;
                 }
             });
+    }
+
+    // ───────────────────────── игроки клуба и изменения ─────────────────────────
+
+    var PLAYERS_PAGE = 60;      // сколько строк показывать за раз
+    var playersShown = PLAYERS_PAGE;
+    var playersQuery = '';
+    var clubTab = 'players';
+
+    /** Открыть вкладку «Игроки клуба» или «Изменения». */
+    function rgClubShowTab(which) {
+        clubTab = which === 'changes' ? 'changes' : 'players';
+        var playersPanel = document.getElementById('rg-club-tab-players-panel');
+        var changesPanel = document.getElementById('rg-club-tab-changes-panel');
+        var playersBtn = document.getElementById('rg-club-tab-players');
+        var changesBtn = document.getElementById('rg-club-tab-changes');
+        if (playersPanel) playersPanel.hidden = clubTab !== 'players';
+        if (changesPanel) changesPanel.hidden = clubTab !== 'changes';
+        [ [playersBtn, 'players'], [changesBtn, 'changes'] ].forEach(function (pair) {
+            var btn = pair[0];
+            if (!btn) return;
+            var active = pair[1] === clubTab;
+            // Показываем выбор состоянием, а не только цветом: кнопки-вкладки.
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            btn.style.borderColor = active ? 'var(--gold)' : '';
+            btn.style.color = active ? 'var(--gold)' : '';
+        });
+        if (clubTab === 'players') renderPlayers();
+        else renderChanges();
+    }
+
+    function hcpClass(raw) {
+        if (raw === '-' || raw === '' || raw === undefined || raw === null) return 'var(--muted)';
+        if (/^\+/.test(String(raw))) return '#2ecc71';
+        return 'var(--gold)';
+    }
+
+    function renderPlayers() {
+        var wrap = document.getElementById('rg-club-players');
+        var more = document.getElementById('rg-club-players-more');
+        var countEl = document.getElementById('rg-club-count');
+        if (!wrap) return;
+        var reg = root.PestovoAgrRegistry || {};
+        var all = reg.people || [];
+        if (countEl) countEl.textContent = all.length ? '(' + all.length + ')' : '';
+
+        if (!all.length) {
+            wrap.innerHTML = '<p style="color:var(--red);font-size:13px;">' +
+                esc(t('База пуста — обновите её по запросу.', 'The base is empty — refresh it.')) + '</p>';
+            if (more) more.innerHTML = '';
+            return;
+        }
+
+        var q = playersQuery.trim().toLowerCase().replace(/ё/g, 'е');
+        var list = all.filter(function (p) {
+            if (!q) return true;
+            var hay = (String(p.fio || '') + ' ' + String(p.number || '')).toLowerCase().replace(/ё/g, 'е');
+            return hay.indexOf(q) !== -1;
+        });
+
+        if (!list.length) {
+            wrap.innerHTML = '<p style="color:var(--muted);font-size:13px;">' +
+                esc(t('Никого не нашлось по запросу «' + playersQuery + '».', 'Nobody matches “' + playersQuery + '”.')) + '</p>';
+            if (more) more.innerHTML = '';
+            return;
+        }
+
+        var slice = list.slice(0, playersShown);
+        var rows = slice.map(function (p) {
+            var hcp = (p.hcpRaw === undefined || p.hcpRaw === null || p.hcpRaw === '') ? '-' : p.hcpRaw;
+            var women = p.gender === 'women';
+            return '<div style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border);font-size:13px;">' +
+                '<span style="flex:0 0 40px;color:' + (women ? '#e8a0b4' : 'var(--muted)') + ';font-size:11px;font-weight:700;">' +
+                    (women ? 'Ж' : 'М') + '</span>' +
+                '<span style="flex:1 1 auto;color:var(--white);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+                    esc(p.fio) + '</span>' +
+                '<span style="flex:0 0 auto;color:var(--muted);font-size:11px;">' + esc(p.number) + '</span>' +
+                '<span style="flex:0 0 52px;text-align:right;font-weight:800;color:' + hcpClass(hcp) + ';">' + esc(hcp) + '</span>' +
+                '<span style="flex:0 0 74px;text-align:right;color:var(--muted);font-size:11px;">' + esc(p.hcpDate || '') + '</span>' +
+            '</div>';
+        }).join('');
+
+        wrap.innerHTML = rows;
+        if (more) {
+            more.innerHTML = list.length > slice.length
+                ? '<button type="button" class="btn btn-og btn-sm" data-act="rgClubShowMorePlayers">' +
+                    t('Показать ещё ', 'Show more ') + '(' + (list.length - slice.length) + ')</button>'
+                : '<span style="font-size:12px;color:var(--muted);">' +
+                    t('Показано ', 'Shown ') + slice.length + ' ' + t('из', 'of') + ' ' + list.length + '</span>';
+        }
+    }
+
+    function reRenderPlayers() {
+        playersQuery = (function () {
+            var el = document.getElementById('rg-club-search');
+            return el && el.value ? el.value : '';
+        })();
+        playersShown = PLAYERS_PAGE;
+        renderPlayers();
+    }
+
+    // data-ev="input" передаёт событие последним аргументом — на всякий случай
+    // читаем значение прямо из него. Поле поиска одно, поэтому текущее
+    // значение — всегда то, что в поле.
+    function rgClubShowMorePlayers() {
+        playersShown += PLAYERS_PAGE;
+        renderPlayers();
+    }
+
+    function fmtChangeList(items, line) {
+        if (!items || !items.length) return '';
+        return '<div style="margin-bottom:12px;">' + items.map(function (it) {
+            return '<div style="font-size:13px;padding:4px 0;color:var(--white);">' + line(it) + '</div>';
+        }).join('') + '</div>';
+    }
+
+    function renderChanges() {
+        var wrap = document.getElementById('rg-club-changes');
+        var badge = document.getElementById('rg-club-changes-badge');
+        if (!wrap) return;
+        var info = registryInfo();
+        var hist = info.history || [];
+        var last = hist.length ? hist[0] : null;
+        var lastCount = last
+            ? (last.added || []).length + (last.removed || []).length + (last.hcpChanged || []).length
+            : 0;
+        if (badge) badge.textContent = lastCount ? '(' + lastCount + ')' : '';
+
+        if (!hist.length) {
+            wrap.innerHTML = '<p style="color:var(--muted);font-size:13px;">' +
+                esc(t('Изменений пока не было: база совпадает с реестром АГР с момента последней сборки.',
+                    'No changes yet: the base matches the AGR registry since the last build.')) + '</p>';
+            return;
+        }
+
+        var html = '<p style="color:var(--muted);font-size:12px;margin:0 0 10px;">' +
+            esc(t('Журнал последних обновлений (и ночных, и по запросу). Сравнение идёт по номеру карты.',
+                'Log of recent updates (nightly and on demand). Compared by card number.')) + '</p>';
+
+        hist.slice(0, 10).forEach(function (entry) {
+            var when = esc(entry.at || '');
+            var src = entry.source === 'auto' ? t('авто', 'auto') : t('по запросу', 'on demand');
+            var n = (entry.added || []).length;
+            var r = (entry.removed || []).length;
+            var c = (entry.hcpChanged || []).length;
+            var head = n || r || c
+                ? ' <span style="color:#2ecc71;">+' + n + '</span>' +
+                  ' <span style="color:var(--red);">−' + r + '</span>' +
+                  ' <span style="color:var(--gold);">HI ' + c + '</span>'
+                : ' ' + t('без изменений', 'no changes');
+            html += '<details style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;">' +
+                '<summary style="cursor:pointer;font-size:13px;color:var(--white);font-weight:700;">' +
+                    when + ' · ' + src + head + '</summary>' +
+                '<div style="margin-top:10px;">' +
+                fmtChangeList(entry.hcpChanged, function (it) {
+                    return '🎯 <b>' + esc(it.fio) + '</b>: ' +
+                        '<span style="color:var(--muted);">' + esc(it.from) + '</span> → ' +
+                        '<span style="color:var(--gold);font-weight:700;">' + esc(it.to) + '</span>' +
+                        (it.hcpDate ? '<span style="color:var(--muted);font-size:11px;"> (' + esc(it.hcpDate) + ')</span>' : '');
+                }) +
+                fmtChangeList(entry.added, function (it) {
+                    return '<span style="color:#2ecc71;">＋</span> <b>' + esc(it.fio) + '</b>' +
+                        (it.hcp && it.hcp !== '-' ? ' · HI ' + esc(it.hcp) : '') +
+                        '<span style="color:var(--muted);font-size:11px;"> ' + esc(it.number) + '</span>';
+                }) +
+                fmtChangeList(entry.removed, function (it) {
+                    return '<span style="color:var(--red);">－</span> <b>' + esc(it.fio) + '</b>' +
+                        '<span style="color:var(--muted);font-size:11px;"> ' + esc(it.number) + '</span>';
+                }) +
+                '</div></details>';
+        });
+        wrap.innerHTML = html;
     }
 
     // ──────────────────────── настройки автообновления ────────────────────────
@@ -480,6 +738,9 @@
         if (clubEl) clubEl.value = cfg.club;
         if (clubInput) clubInput.value = cfg.club;
         renderState();
+        renderPlayers();
+        renderChanges();
+        rgClubShowTab(clubTab);
         if (typeof db === 'undefined') return;
         db.ref(SETTINGS_PATH).once('value').then(function (sn) {
             var v = sn && typeof sn.val === 'function' ? sn.val() : null;
@@ -562,12 +823,21 @@
         pestovoOnAction('rgClubRefreshNow', rgClubRefreshNow);
         pestovoOnAction('rgClubSaveAuto', rgClubSaveAuto);
         pestovoOnAction('rgClubAddAll', rgClubAddAll);
+        pestovoOnAction('rgClubShowTab', rgClubShowTab);
+        pestovoOnAction('rgClubShowMorePlayers', rgClubShowMorePlayers);
+        // Ввод в поиске: data-act="rgClubFilterPlayers" + data-ev="input".
+        pestovoOnAction('rgClubFilterPlayers', reRenderPlayers);
     }
 
     root.rgClubRefreshNow = rgClubRefreshNow;
     root.rgClubSaveAuto = rgClubSaveAuto;
     root.rgClubAddAll = rgClubAddAll;
     root.rgClubLoadSettings = loadAutoSettings;
+    root.rgClubShowTab = rgClubShowTab;
+    root.rgClubFilterPlayers = reRenderPlayers;
+    root.rgClubShowMorePlayers = rgClubShowMorePlayers;
+    root.rgClubRenderPlayers = renderPlayers;
+    root.rgClubRenderChanges = renderChanges;
     root.rgClubReloadRegistry = reloadRegistry;
     root.rgClubRegistryInfo = registryInfo;
 })(typeof window !== 'undefined' ? window : this);

@@ -155,10 +155,11 @@ function makeSandbox(opts) {
 /* 2a. Обработчики зарегистрированы через pestovoOnAction */
 {
     const s = makeSandbox();
-    check(Object.keys(s.listeners).length === 6,
-        'модуль регистрирует 6 действий (обновить, добавить, сохранить, вкладки, поиск, ещё), всего: ' +
+    check(Object.keys(s.listeners).length === 8,
+        'модуль регистрирует 8 действий (обновить, добавить, сохранить, вкладки, поиск, ещё, выбор клуба, создание), всего: ' +
         Object.keys(s.listeners).length);
-    ['rgClubShowTab', 'rgClubFilterPlayers', 'rgClubShowMorePlayers'].forEach((act) => {
+    ['rgClubShowTab', 'rgClubFilterPlayers', 'rgClubShowMorePlayers',
+        'rgClubSwitch', 'rgClubCreate'].forEach((act) => {
         check(!!s.listeners[act], 'действие ' + act + ' зарегистрировано');
     });
 }
@@ -172,8 +173,10 @@ function makeSandbox(opts) {
         'автообновление по умолчанию включено');
     check(s.doc.getElementById('rg-auto-time').value === '00:00',
         'время автообновления по умолчанию 00:00');
-    check(s.doc.getElementById('rg-club-name').value === 'Пестово',
-        'клуб по умолчанию — Пестово');
+    check(s.doc.getElementById('rg-club-select').value === 'pestovo',
+        'по умолчанию выбран клуб «Пестово»');
+    check(/Пестово/.test(s.doc.getElementById('rg-club-select').innerHTML),
+        'в списке клубов есть Пестово');
     void cfg;
 }
 
@@ -467,6 +470,126 @@ function makeSandbox(opts) {
         'пустая база: ничего не добавляется, показывается подсказка');
 }
 
+/* ─── 2g. Несколько клубов: своя база, свои настройки, свой журнал ─── */
+
+function makeMultiSandbox(opts) {
+    const s = makeSandbox(opts);
+    // Две базы сразу: основной клуб и второй.
+    s.win.PestovoAgrRegistries = {
+        pestovo: s.win.PestovoAgrRegistry,
+        'golf-x': {
+            people: [
+                { number: 'RU777001', fio: 'Второй Клубный', gender: 'men', hcpRaw: '9,1', hcpDate: '05.12.2026' },
+                { number: 'RU777002', fio: 'Вторая Игрокова', gender: 'women', hcpRaw: '-', hcpDate: '' }
+            ],
+            club: 'Гольф-клуб X', key: 'golf-x', file: 'js/clubs/golf-x.js',
+            updatedAt: '2026-12-05', newestHcpDate: '05.12.2026', history: []
+        }
+    };
+    // Клуб, у которого файла ещё нет, но он создан в админке.
+    s.storage.pestovo_rg_clubs = JSON.stringify({
+        'golf-x': { key: 'golf-x', club: 'Гольф-клуб X', file: 'js/clubs/golf-x.js' },
+        'newbie': { key: 'newbie', club: 'Новый Клуб', file: 'js/clubs/newbie.js' }
+    });
+    return s;
+}
+
+{
+    const s = makeMultiSandbox({ registry: { people: [{ number: 'RU1', fio: 'Пестовский Игрок', hcpRaw: '5', hcpDate: '01.12.2026' }],
+        club: 'Пестово', updatedAt: '2026-12-01', history: [] } });
+    s.win.rgClubLoadSettings();
+    const options = s.doc.getElementById('rg-club-select').innerHTML;
+    check(/pestovo/.test(options) && /golf-x/.test(options) && /newbie/.test(options),
+        'в списке клубов: Пестово, второй клуб и новый без базы');
+    check(/Новый Клуб/.test(options) && /нет базы|no base/.test(options),
+        'клуб без базы помечен в списке');
+
+    // Переключение: список игроков показывает состав выбранного клуба.
+    // Переключение асинхронное (подгружает файл базы клуба), поэтому проверки
+    // после него — в промисе.
+    s.win.rgClubSwitch({ value: 'golf-x' });
+    check(s.storage.pestovo_rg_active_club === 'golf-x', 'выбранный клуб запоминается');
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-club-players').innerHTML;
+        check(/Второй Клубный/.test(html) && !/Пестовский Игрок/.test(html),
+            'после переключения список показывает игроков другого клуба');
+    });
+
+    // Настройки автообновления у второго клуба отдельные.
+    s.win.rgClubLoadSettings();
+    s.doc.getElementById('rg-auto-enabled').checked = false;
+    s.doc.getElementById('rg-auto-time').value = '07:15';
+    s.win.rgClubSaveAuto();
+    check(s.storage['pestovo_rg_auto_golf-x_time'] === '07:15',
+        'время второго клуба хранится под его ключом, а не в настройках Пестово');
+    check(s.storage.pestovo_rg_auto_time === undefined ||
+        s.storage.pestovo_rg_auto_time !== '07:15',
+        'настройки Пестово не перезаписаны чужим клубом');
+    check(s.dbWrites.some(w => w[0] === 'settings/rusgolf/clubs/golf-x/auto' && w[1].time === '07:15'),
+        'настройки второго клуба уходят в его ветку settings/rusgolf/clubs/<key>/auto');
+
+    // Журнал изменений у каждого клуба свой.
+    s.win.rgClubShowTab('changes');
+    check(/Изменений пока не было/.test(s.doc.getElementById('rg-club-changes').innerHTML),
+        'у нового клуба свой (пока пустой) журнал изменений');
+}
+
+/* 2h. Обновление по запросу пишет базу в ветку своего клуба */
+{
+    const page = 'RU777003 Новый Второй Муж. 12,0 05.12.2026';
+    const s = makeMultiSandbox({
+        registry: { people: [], club: 'Пестово', updatedAt: '2026-12-01', history: [] },
+        fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(page) })
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubSwitch({ value: 'golf-x' });
+    s.win.rgClubRefreshNow();
+    new Promise((resolve) => setTimeout(resolve, 400)).then(() => {
+        const write = s.dbWrites.find(w => w[0] === 'settings/rusgolf/clubs/golf-x');
+        check(!!write, 'обновление второго клуба пишется в settings/rusgolf/clubs/golf-x');
+        check(write && write[1].key === 'golf-x' && write[1].club === 'Гольф-клуб X',
+            'в записи указан ключ и название своего клуба');
+        check(write && write[1].players.some(p => p.number === 'RU777003'),
+            'новый игрок попал именно в базу второго клуба');
+        const mainWrite = s.dbWrites.find(w => w[0] === 'settings/rusgolf/clubBase');
+        check(!mainWrite, 'база Пестово при этом не перезаписывается');
+        check(s.win.PestovoAgrRegistries.pestovo.people.length === 0,
+            'память Пестово не тронута');
+    });
+}
+
+/* 2i. Создание нового клуба из админки */
+{
+    const s = makeSandbox({ registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s.win.PestovoAgrRegistries = { pestovo: s.win.PestovoAgrRegistry };
+    s.win.rgClubLoadSettings();
+    s.doc.getElementById('rg-club-new-name').value = 'Гольф-клуб «Завидово»';
+    s.win.rgClubCreate({ value: 'Гольф-клуб «Завидово»' });
+    const local = JSON.parse(s.storage.pestovo_rg_clubs || '{}');
+    check(!!local['golf-klub-zavidovo'], 'клуб создан с ключом-транслитом: golf-klub-zavidovo');
+    check(local['golf-klub-zavidovo'] && local['golf-klub-zavidovo'].file === 'js/clubs/golf-klub-zavidovo.js',
+        'у нового клуба свой отдельный файл базы');
+    check(s.dbWrites.some(w => w[0] === 'settings/rusgolf/clubs/golf-klub-zavidovo'),
+        'клуб зарегистрирован на сервере (виден на других устройствах)');
+    check(s.storage.pestovo_rg_active_club === 'golf-klub-zavidovo',
+        'после создания клуб сразу становится активным');
+    check(/Показать ещё|Базы ещё нет|обновите её по запросу|refresh it/.test(
+        s.doc.getElementById('rg-club-progress').innerHTML),
+        'пользователю сказано, что базы пока нет и её надо собрать');
+}
+
+/* 2j. Страница клуба: свой адрес на клуб */
+{
+    const pageHtml = fs.readFileSync(path.join(ROOT, 'clubs.html'), 'utf8');
+    const pageJs = fs.readFileSync(path.join(ROOT, 'js/club-page.js'), 'utf8');
+    check(/id="club-page-list"/.test(pageHtml) && /js\/club-page\.js/.test(pageHtml),
+        'страница clubs.html существует и подключает свой модуль');
+    check(/\?club=/.test(pageJs) || /param\('club'\)/.test(pageJs),
+        'страница клуба выбирает клуб из адреса (?club=...)');
+    check(/js\/clubs\//.test(pageJs) && /js\/agr-registry\.js/.test(pageJs),
+        'страница умеет грузить и основную базу, и базу другого клуба');
+}
+
 /* ───── 3. Сборщик клуба и workflow ───── */
 
 const buildSrc = fs.readFileSync(path.join(ROOT, 'tools/build-agr-club-registry.js'), 'utf8');
@@ -482,6 +605,33 @@ check(/schedule:/.test(wfSrc) && /cron:\s*'0 21 \* \* \*'/.test(wfSrc),
 check(/build-agr-club-registry\.js/.test(wfSrc), 'workflow вызывает сборщик клуба');
 check(/search=/.test(buildSrc) && /--merge/.test(buildSrc),
     'сборщик ищет по клубу и умеет доливать без потери людей');
+
+const builder = require('./build-agr-club-registry.js');
+check(builder.clubKey('Гольф-клуб «Завидово»') === 'golf-klub-zavidovo',
+    'ключ клуба — транслит: golf-klub-zavidovo');
+check(builder.fileForClub('Пестово').endsWith('js/agr-registry.js'),
+    'Пестово остаётся в историческом файле js/agr-registry.js');
+check(builder.fileForClub('Другой Клуб').endsWith('js/clubs/drugoy-klub.js'),
+    'другой клуб получает свой файл js/clubs/<key>.js');
+
+// Очередь автосборки: основной клуб есть, настройка читается.
+const queue = builder.readQueue();
+check(queue.some(c => c.club === 'Пестово'), 'в очереди автосборки есть Пестово');
+
+// Собранный файл второго клуба кладёт себя в общий список реестров.
+const multi = builder.render([['RU777001', 'Второй Клубный', 'm', '9,1', '05.12.2026']],
+    'Гольф-клуб X', [], { key: 'golf-x', global: 'PestovoAgrRegistry_golf_x', rel: 'js/clubs/golf-x.js' });
+check(/PestovoAgrRegistries\[BASE\.key\] = BASE/.test(multi),
+    'файл клуба регистрируется в общем списке PestovoAgrRegistries');
+check(/key: "golf-x"/.test(multi) && /file: "js\/clubs\/golf-x\.js"/.test(multi),
+    'в базе записаны ключ и путь к файлу клуба');
+const multiCtx = { window: {} };
+multiCtx.window.window = multiCtx.window;
+vm.createContext(multiCtx);
+vm.runInContext(multi, multiCtx);
+check(multiCtx.window.PestovoAgrRegistries['golf-x'] &&
+    multiCtx.window.PestovoAgrRegistries['golf-x'].people.length === 1,
+    'второй клуб виден в PestovoAgrRegistries после загрузки файла');
 
 const { diffRows } = require('./build-agr-club-registry.js');
 const before = [['RU1', 'Иванов И.', 'm', '10', '01.01.2026'],

@@ -16,31 +16,288 @@
     'use strict';
 
     var SETTINGS_PATH = 'settings/rusgolf/auto';
+    var CLUBS_PATH = 'settings/rusgolf/clubs';
     var REGISTRY_PATH = 'js/agr-registry.js';
     var DEFAULTS = { enabled: true, time: '00:00', club: 'Пестово' };
     var MAX_PAGES = 40;
 
-    // Настройки живут и на сервере (settings/rusgolf/auto), и локально — чтобы
-    // карточка открывалась мгновенно и работала без сети.
+    // ── активный клуб ────────────────────────────────────────────────────
+    // Каждый клуб — отдельная база: свой файл (js/agr-registry.js у Пестово,
+    // js/clubs/<key>.js у остальных), своя запись в settings/rusgolf/clubs/<key>,
+    // свои настройки и своя страница (clubs.html?club=<key>).
+    // Пестово — основной клуб: на его ключ привязаны исторические ключи
+    // localStorage и поле club в карточке.
+    var MAIN_KEY = 'pestovo';
+
+    function storageGet(key) {
+        try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function storageSet(key, value) {
+        try { localStorage.setItem(key, value); } catch (e) { console.warn('[silent]', e); }
+    }
+
+    /** Ключ клуба для путей: то же правило, что в сборщике. */
+    function clubKey(club) {
+        var map = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z',
+            и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's',
+            т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y',
+            ь: '', э: 'e', ю: 'yu', я: 'ya' };
+        var slug = String(club || '').toLowerCase().split('').map(function (ch) {
+            if (/[a-z0-9]/.test(ch)) return ch;
+            return map[ch] !== undefined ? map[ch] : '-';
+        }).join('').replace(/-+/g, '-').replace(/^-|-$/g, '');
+        return slug || 'club';
+    }
+
+    function normClub(name) {
+        return String(name || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    }
+
+    /** Активный клуб: ?club=<key> в адресе, иначе последний выбранный, иначе Пестово. */
+    function activeKey() {
+        var fromUrl = '';
+        try {
+            fromUrl = new URLSearchParams(root.location.search).get('club') || '';
+        } catch (e) { fromUrl = ''; }
+        return fromUrl || storageGet('pestovo_rg_active_club') || MAIN_KEY;
+    }
+
+    function setActiveKey(key) {
+        if (!key) return;
+        storageSet('pestovo_rg_active_club', key);
+    }
+
+    /** Запись клуба в локальном списке (может быть не загружена файлом). */
+    function clubMeta(key) {
+        var map = root.PestovoAgrRegistries || {};
+        var fromFile = map[key];
+        var local = localClubs()[key];
+        if (fromFile) {
+            return {
+                key: key,
+                club: fromFile.club || (local && local.club) || key,
+                file: fromFile.file || (local && local.file) || '',
+                loaded: true
+            };
+        }
+        if (local) {
+            return { key: key, club: local.club || key, file: local.file || '', loaded: false };
+        }
+        return { key: key, club: key, file: '', loaded: false };
+    }
+
+    /** Список клубов: загруженные файлом + добавленные в админке. */
+    function localClubs() {
+        try {
+            return JSON.parse(storageGet('pestovo_rg_clubs') || '{}') || {};
+        } catch (e) { return {}; }
+    }
+
+    function saveLocalClubs(map) {
+        storageSet('pestovo_rg_clubs', JSON.stringify(map || {}));
+    }
+
+    /** Все клубы для выпадающего списка. */
+    function allClubs() {
+        var out = {};
+        out[MAIN_KEY] = { key: MAIN_KEY, club: DEFAULTS.club, file: 'js/agr-registry.js', main: true };
+        Object.keys(localClubs()).forEach(function (k) { out[k] = Object.assign({}, out[k], localClubs()[k]); });
+        var map = root.PestovoAgrRegistries || {};
+        Object.keys(map).forEach(function (k) {
+            out[k] = Object.assign({}, out[k], {
+                key: k, club: map[k].club || (out[k] && out[k].club) || k,
+                file: map[k].file || (out[k] && out[k].file) || '', loaded: true
+            });
+        });
+        return out;
+    }
+
+    /** Реестр активного клуба (или null, если файл не подключён). */
+    function currentRegistry() {
+        var map = root.PestovoAgrRegistries || {};
+        var key = currentKey;
+        if (map[key]) return map[key];
+        if (key === MAIN_KEY && root.PestovoAgrRegistry) return root.PestovoAgrRegistry;
+        return null;
+    }
+
+    function currentMeta() { return clubMeta(currentKey); }
+
+    var currentKey = activeKey();
+    var pendingFile = '';
+
+    // Настройки живут и на сервере (settings/rusgolf/clubs/<key>/auto), и
+    // локально — чтобы карточка открывалась мгновенно и работала без сети.
+    // У каждого клуба свои ключи: у Пестово — исторические pestovo_rg_auto_*,
+    // у остальных — pestovo_rg_auto_<key>_*, иначе переключение клуба меняло
+    // бы чужие настройки.
     function lsKey(name) { return 'pestovo_rg_auto_' + name; }
+    function clubLsKey(name) {
+        return currentKey === MAIN_KEY ? lsKey(name) : lsKey(currentKey + '_' + name);
+    }
+
+    function autoPath() {
+        return currentKey === MAIN_KEY ? SETTINGS_PATH : 'settings/rusgolf/clubs/' + currentKey + '/auto';
+    }
 
     function getSettings() {
-        var out = { enabled: DEFAULTS.enabled, time: DEFAULTS.time, club: DEFAULTS.club };
+        var out = { enabled: DEFAULTS.enabled, time: DEFAULTS.time, club: currentMeta().club || DEFAULTS.club };
         ['enabled', 'time', 'club'].forEach(function (key) {
             try {
-                var v = localStorage.getItem(lsKey(key));
+                var v = localStorage.getItem(clubLsKey(key));
                 if (v !== null && v !== '') out[key] = (key === 'enabled') ? v === '1' : v;
             } catch (e) { console.warn('[silent]', e); }
         });
+        // Новый клуб только что создан: имя всегда берём из карточки клуба,
+        // а не из старых настроек.
+        if (!out.club) out.club = currentMeta().club || DEFAULTS.club;
         return out;
     }
 
     function setSettingsLocal(cfg) {
         try {
-            localStorage.setItem(lsKey('enabled'), cfg.enabled ? '1' : '0');
-            localStorage.setItem(lsKey('time'), cfg.time);
-            localStorage.setItem(lsKey('club'), cfg.club);
+            localStorage.setItem(clubLsKey('enabled'), cfg.enabled ? '1' : '0');
+            localStorage.setItem(clubLsKey('time'), cfg.time);
+            localStorage.setItem(clubLsKey('club'), cfg.club);
         } catch (e) { console.warn('[silent]', e); }
+    }
+
+    // ── переключение и создание клубов ───────────────────────────────────
+
+    /**
+     * Сохранённые новые клубы (кроме Пестово) — из settings/rusgolf/clubs.
+     * Файл базы у них появляется только после первой сборки, поэтому список
+     * держим отдельно: иначе созданный клуб пропадал бы при перезагрузке.
+     */
+    function loadClubsFromServer() {
+        if (typeof db === 'undefined') return Promise.resolve(null);
+        return db.ref(CLUBS_PATH).once('value').then(function (sn) {
+            var v = sn && typeof sn.val === 'function' ? sn.val() : null;
+            if (!v) return null;
+            var local = localClubs();
+            Object.keys(v).forEach(function (key) {
+                if (key === MAIN_KEY) return;
+                var item = v[key] || {};
+                local[key] = {
+                    key: key,
+                    club: item.club || (item.auto && item.auto.club) || local[key] && local[key].club || key,
+                    file: item.file || (local[key] && local[key].file) || '',
+                    createdAt: item.createdAt || (local[key] && local[key].createdAt) || 0
+                };
+            });
+            saveLocalClubs(local);
+            return local;
+        }).catch(function () { return null; });
+    }
+
+    function renderClubSelect() {
+        var select = document.getElementById('rg-club-select');
+        if (!select) return;
+        var clubs = allClubs();
+        var keys = Object.keys(clubs).sort(function (a, b) {
+            if (a === MAIN_KEY) return -1;
+            if (b === MAIN_KEY) return 1;
+            return String(clubs[a].club).localeCompare(String(clubs[b].club), 'ru');
+        });
+        var html = keys.map(function (key) {
+            var c = clubs[key];
+            var mark = c.loaded ? '' : ' — ' + t('нет базы', 'no base');
+            return '<option value="' + esc(key) + '"' + (key === currentKey ? ' selected' : '') + '>' +
+                esc(c.club) + mark + '</option>';
+        }).join('');
+        select.innerHTML = html;
+        select.value = currentKey;
+    }
+
+    /** Сменить активный клуб: перерисовать карточку под него. */
+    function rgClubSwitch(which) {
+        var key = which && which.value !== undefined ? which.value : which;
+        if (!key || key === currentKey) return;
+        currentKey = String(key);
+        setActiveKey(currentKey);
+        lastDiff = null;
+        playersQuery = '';
+        playersShown = PLAYERS_PAGE;
+        var searchEl = document.getElementById('rg-club-search');
+        if (searchEl) searchEl.value = '';
+        var progressEl = document.getElementById('rg-club-progress');
+        if (progressEl) progressEl.innerHTML = '';
+        // Сначала подтягиваем файл базы (если он есть), потом показываем.
+        loadClubFile(currentMeta().file).then(function () {
+            renderClubSelect();
+            loadAutoSettings();
+        });
+    }
+
+    /** Создать клуб: имя → ключ → запись в settings/rusgolf/clubs. */
+    function rgClubCreate(title) {
+        var data = title && title.value !== undefined ? title : null;
+        var input = data || document.getElementById('rg-club-new-name');
+        var name = ((input && input.value) || '').trim();
+        if (!name) {
+            if (typeof toast === 'function') {
+                toast(t('Введите название клуба', 'Enter the club name'), 'warn');
+            }
+            return;
+        }
+        var key = clubKey(name);
+        var clubs = allClubs();
+        var local = localClubs();
+        var clash = Object.keys(clubs).filter(function (k) { return k === key; });
+        if (clash.length && normClub(clubs[clash[0]].club) !== normClub(name)) {
+            if (typeof toast === 'function') {
+                toast(t('Похожее название уже есть: ', 'A similar club already exists: ') + clubs[clash[0]].club, 'error');
+            }
+            return;
+        }
+        var file = 'js/clubs/' + key + '.js';
+        local[key] = { key: key, club: name, file: file, createdAt: Date.now() };
+        saveLocalClubs(local);
+        if (typeof db !== 'undefined') {
+            db.ref(CLUBS_PATH + '/' + key).update({
+                club: name, key: key, file: file, createdAt: Date.now(),
+                createdBy: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || ''
+            }).catch(function () { /* офлайн — локально уже создан */ });
+        }
+        if (input) input.value = '';
+        currentKey = key;
+        setActiveKey(key);
+        renderClubSelect();
+        loadAutoSettings();
+        if (typeof toast === 'function') {
+            toast('✅ ' + t('Клуб создан: ', 'Club created: ') + name +
+                '. ' + t('Нажмите «Обновить базу по запросу».', 'Press “Refresh the base now”.'), 'success');
+        }
+        var progressEl = document.getElementById('rg-club-progress');
+        if (progressEl) {
+            progressEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px 0;">' +
+                esc(t('Базы ещё нет — обновите её по запросу, и она появится отдельным файлом ' + file + '.',
+                    'No base yet — refresh it on demand and it will be written to ' + file + '.')) + '</div>';
+        }
+    }
+
+    /** Загрузить файл базы клуба (для клубов, добавленных в админке). */
+    function loadClubFile(file) {
+        if (!file || !root.document || !root.document.createElement) return Promise.resolve(false);
+        var map = root.PestovoAgrRegistries || {};
+        if (map[currentKey] && map[currentKey].people && map[currentKey].people.length) {
+            return Promise.resolve(true);
+        }
+        return new Promise(function (resolve) {
+            var script = root.document.createElement('script');
+            script.src = file + '?t=' + Date.now();
+            script.async = true;
+            script.onload = function () {
+                if (script.parentNode) script.parentNode.removeChild(script);
+                resolve(true);
+            };
+            script.onerror = function () {
+                // Файла ещё нет — это нормально для только что созданного клуба.
+                if (script.parentNode) script.parentNode.removeChild(script);
+                resolve(false);
+            };
+            (root.document.head || root.document.body).appendChild(script);
+        });
     }
 
     function isEn() {
@@ -58,8 +315,8 @@
 
     /** Что сейчас в файле базы (сколько игроков, когда обновлено). */
     function registryInfo() {
-        var reg = root.PestovoAgrRegistry;
-        if (!reg || !reg.people) return { count: 0, updatedAt: '', newest: '', club: '' };
+        var reg = currentRegistry();
+        if (!reg || !reg.people) return { count: 0, updatedAt: '', newest: '', club: '', history: [] };
         return {
             count: reg.people.length,
             updatedAt: reg.updatedAt || '',
@@ -288,7 +545,8 @@
         var options = opts || {};
         // Приводим к формату файла базы: строка на игрока.
         var merged = {};
-        var current = (root.PestovoAgrRegistry && root.PestovoAgrRegistry.people) || [];
+        var activeReg = currentRegistry();
+        var current = (activeReg && activeReg.people) || [];
         var before = current.map(function (p) { return p; });
         current.forEach(function (p) {
             merged[p.number] = [p.number, p.fio, p.gender === 'women' ? 'w' : 'm', p.hcpRaw, p.hcpDate];
@@ -323,7 +581,7 @@
         var diff = diffPeople(before, people);
         if (!canRemove) diff.removed = [];
         var changed = diff.added.length || diff.removed.length || diff.hcpChanged.length;
-        var history = ((root.PestovoAgrRegistry && root.PestovoAgrRegistry.history) || []).slice();
+        var history = ((activeReg && activeReg.history) || []).slice();
         if (changed) {
             history.unshift({
                 at: new Date().toISOString().slice(0, 10),
@@ -339,24 +597,43 @@
 
         // Публикуем в память сразу: остальные части сайта (поиск, добавление)
         // увидят обновлённую базу без перезагрузки страницы.
-        root.PestovoAgrRegistry = {
+        var key = options.key || currentKey;
+        var meta = clubMeta(key);
+        var entry = {
             people: people,
             club: club,
             updatedAt: new Date().toISOString().slice(0, 10),
             newestHcpDate: list.map(function (r) { return r[4]; }).filter(Boolean).sort().pop() || '',
-            history: history
+            history: history,
+            key: key,
+            file: meta.file || ''
         };
+        root.PestovoAgrRegistries = root.PestovoAgrRegistries || {};
+        root.PestovoAgrRegistries[key] = entry;
+        // Пестово дополнительно остаётся историческим глобалом: на него
+        // смотрят страницы setup-round/tournaments и клиент АГР.
+        if (key === MAIN_KEY) root.PestovoAgrRegistry = entry;
 
         var payload = {
             club: club,
+            key: key,
             updatedAt: Date.now(),
             updatedBy: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || '',
             players: people,
-            history: history
+            history: history,
+            file: meta.file || ''
         };
         if (typeof db === 'undefined') return Promise.resolve(payload);
         // База клуба на сервере: её читают другие устройства и админы.
-        return db.ref('settings/rusgolf/clubBase').set(payload).then(function () { return payload; });
+        // Пестово пишется и в старый путь clubBase — на него смотрят прошивки
+        // в кэше и внешние читатели.
+        return db.ref('settings/rusgolf/clubs/' + key).set(payload)
+            .then(function () {
+                return key === MAIN_KEY
+                    ? db.ref('settings/rusgolf/clubBase').set(payload).catch(function () { return null; })
+                    : null;
+            })
+            .then(function () { return payload; });
     }
 
     function fmtHcp(v, display) {
@@ -378,9 +655,7 @@
     /** Кнопка «Обновить базу по запросу». */
     function rgClubRefreshNow() {
         if (refreshing) return;
-        var input = document.getElementById('rg-club-name');
-        var club = (input && input.value.trim()) || getSettings().club || DEFAULTS.club;
-        if (input && !input.value.trim()) input.value = club;
+        var club = currentMeta().club || DEFAULTS.club;
 
         refreshing = true;
         var btn = document.getElementById('rg-club-refresh-btn');
@@ -504,7 +779,7 @@
         var more = document.getElementById('rg-club-players-more');
         var countEl = document.getElementById('rg-club-count');
         if (!wrap) return;
-        var reg = root.PestovoAgrRegistry || {};
+        var reg = currentRegistry() || {};
         var all = reg.people || [];
         if (countEl) countEl.textContent = all.length ? '(' + all.length + ')' : '';
 
@@ -695,24 +970,29 @@
         var cfg = {
             enabled: !!(enabledEl && enabledEl.checked),
             time: (timeEl && timeEl.value) || DEFAULTS.time,
-            club: ((clubEl && clubEl.value.trim()) || DEFAULTS.club)
+            club: ((clubEl && clubEl.value.trim()) || currentMeta().club || DEFAULTS.club)
         };
         setSettingsLocal(cfg);
         var status = document.getElementById('rg-auto-status');
         if (typeof db !== 'undefined') {
-            db.ref(SETTINGS_PATH).update({
+            db.ref(autoPath()).update({
                 enabled: cfg.enabled, time: cfg.time, club: cfg.club,
                 updatedAt: Date.now(),
                 updatedBy: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || ''
             }).catch(function () { /* офлайн — локальные значения уже сохранены */ });
         }
-        // Клуб из настроек подставляем и в поле «клуб» карточки.
-        var clubInput = document.getElementById('rg-club-name');
-        if (clubInput && !clubInput.value.trim()) clubInput.value = cfg.club;
-
         if (!cfg.enabled) {
             if (status) status.textContent = '✓ ' + t('автообновление выключено', 'auto-update off');
             if (typeof toast === 'function') toast('✅ ' + t('Автообновление выключено', 'Auto-update disabled'), 'success');
+            return;
+        }
+        if (currentKey !== MAIN_KEY) {
+            // Новые клубы обновляются по кнопке, а не по расписанию — так
+            // решено, чтобы один медленный клуб не задерживал остальные.
+            if (status) {
+                status.textContent = '✓ ' + t('сохранено: клуб обновляется по кнопке',
+                    'saved: this club updates on demand');
+            }
             return;
         }
         saveWorkflowSchedule(cfg.time).then(function (changed) {
@@ -732,17 +1012,29 @@
         var enabledEl = document.getElementById('rg-auto-enabled');
         var timeEl = document.getElementById('rg-auto-time');
         var clubEl = document.getElementById('rg-auto-club');
+        // Поля с названием больше нет: клуб выбирается списком, а его имя
+        // приходит из базы. Держим совместимость со старой разметкой.
         var clubInput = document.getElementById('rg-club-name');
         if (enabledEl) enabledEl.checked = cfg.enabled;
         if (timeEl) timeEl.value = cfg.time;
         if (clubEl) clubEl.value = cfg.club;
         if (clubInput) clubInput.value = cfg.club;
+
+        // Автообновление есть только у Пестово: у остальных клубов база
+        // пересобирается кнопкой, поэтому блок настроек скрываем, а не
+        // показываем переключатель, который ничего не делает.
+        var autoBlock = document.getElementById('rg-auto-block');
+        var autoNote = document.getElementById('rg-auto-manual-note');
+        if (autoBlock) autoBlock.hidden = currentKey !== MAIN_KEY;
+        if (autoNote) autoNote.hidden = currentKey === MAIN_KEY;
+
+        renderClubSelect();
         renderState();
         renderPlayers();
         renderChanges();
         rgClubShowTab(clubTab);
         if (typeof db === 'undefined') return;
-        db.ref(SETTINGS_PATH).once('value').then(function (sn) {
+        db.ref(autoPath()).once('value').then(function (sn) {
             var v = sn && typeof sn.val === 'function' ? sn.val() : null;
             if (!v) return;
             var merged = {
@@ -761,7 +1053,7 @@
     // ─────────────────── добавление игроков клуба на сайт ───────────────────
 
     function rgClubAddAll() {
-        var reg = root.PestovoAgrRegistry;
+        var reg = currentRegistry();
         if (!reg || !reg.people || !reg.people.length) {
             if (typeof toast === 'function') {
                 toast(t('База клуба пуста — сначала обновите её', 'Club base is empty — refresh it first'), 'warn');
@@ -827,6 +1119,9 @@
         pestovoOnAction('rgClubShowMorePlayers', rgClubShowMorePlayers);
         // Ввод в поиске: data-act="rgClubFilterPlayers" + data-ev="input".
         pestovoOnAction('rgClubFilterPlayers', reRenderPlayers);
+        // Клубы: выбор активного и создание нового (несколько баз на сайте).
+        pestovoOnAction('rgClubSwitch', rgClubSwitch);
+        pestovoOnAction('rgClubCreate', rgClubCreate);
     }
 
     root.rgClubRefreshNow = rgClubRefreshNow;
@@ -840,4 +1135,8 @@
     root.rgClubRenderChanges = renderChanges;
     root.rgClubReloadRegistry = reloadRegistry;
     root.rgClubRegistryInfo = registryInfo;
+    root.rgClubSwitch = rgClubSwitch;
+    root.rgClubCreate = rgClubCreate;
+    root.rgClubActiveKey = function () { return currentKey; };
+    root.rgClubAllClubs = allClubs;
 })(typeof window !== 'undefined' ? window : this);

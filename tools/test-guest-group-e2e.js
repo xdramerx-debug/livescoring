@@ -136,7 +136,11 @@ function localOnlyResources(base) {
 // Страница готова, когда загрузились live.js (startGroup) И отрисованы
 // карточки всех игроков сценария (buildPlayerSlots из round-setup.js).
 async function waitForPage(win, doc, playersCount) {
-    const deadline = Date.now() + 15000;
+    // Под run-tests --jobs=8 несколько jsdom-страниц одновременно тянут
+    // скрипты по HTTP: на загруженной машине 15 с не хватало, и тест падал
+    // «карточки игроков отрисованы» + «раунд создан», хотя код в порядке.
+    // Ждём до 40 с, но выходим сразу, как только страница готова.
+    const deadline = Date.now() + 40000;
     for (;;) {
         const ready = typeof win.startGroup === 'function' &&
             Array.from({ length: playersCount }, (_, i) => doc.getElementById('pl-hcp-' + (i + 1)))
@@ -202,7 +206,15 @@ async function runScenario(expectSuccess, label, players) {
 
     win.__dbLog.length = 0;
     win.startGroup();
-    await new Promise(r => setTimeout(r, 500)); // резолверы + push
+    // Резолверы + push асинхронные: под нагрузкой 500 мс не хватало. Ждём,
+    // пока появится раунд или сообщение о дубле, но не дольше 5 с.
+    const settle = Date.now() + 5000;
+    while (Date.now() < settle) {
+        const rounds = Object.keys(win.__state.rounds || {}).length;
+        const dup = toasts.some(x => /дублир|duplicate/i.test(x.msg));
+        if (rounds || dup) break;
+        await new Promise(r => setTimeout(r, 50));
+    }
 
     const roundIds = Object.keys(win.__state.rounds || {});
     const dupToasts = toasts.filter(x => /дублир|duplicate/i.test(x.msg));

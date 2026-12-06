@@ -11,8 +11,10 @@
 // изменился HI. Админка (вкладка RUSGOLF → «База клуба») показывает его
 // в блоке «Изменения» — в том числе для ночных обновлений, которые иначе
 // выглядят как «ничего не произошло».
+//
 // Файл ГЕНЕРИРУЕТСЯ: node tools/build-agr-club-registry.js
-// (workflow .github/workflows/agr-club-registry.yml — ежедневно в 00:00 МСК).
+// (Пестово — ежедневно в 00:00 МСК workflow .github/workflows/agr-club-registry.yml,
+// остальные клубы — по кнопке из админки.)
 // Руками не правим — при следующей сборке правки затрутся.
 (function (root) {
     'use strict';
@@ -22,7 +24,13 @@
         return { number: r[0], fio: r[1], gender: r[2] === 'w' ? 'women' : 'men',
             hcpRaw: r[3], hcpDate: r[4] };
     });
-    root.PestovoAgrRegistry = { people: PEOPLE, club: "Пестово",
+    var BASE = { people: PEOPLE, club: "Пестово",
         updatedAt: "2026-12-06", newestHcpDate: "31.10.2026",
-        history: HISTORY };
+        history: HISTORY, key: "pestovo", file: "js/agr-registry.js" };
+
+    // Несколько клубов на одной странице: реестр кладётся в общий список,
+    // а клубный глобал остаётся для совместимости (на него смотрит клиент АГР).
+    root.PestovoAgrRegistries = root.PestovoAgrRegistries || {};
+    root.PestovoAgrRegistries[BASE.key] = BASE;
+    root.PestovoAgrRegistry = BASE;
 })(typeof window !== 'undefined' ? window : this);

@@ -122,7 +122,13 @@ function makeSandbox(opts) {
         },
         fetch: opts.fetch || (() => Promise.reject(new Error('offline'))),
         toast: (msg, type) => toasts.push({ msg, type }),
-        vib() {}
+        vib() {},
+        // Таймеры и AbortController нужны загрузчику: внутри vm-контекста
+        // глобалы Node не видны, и без них любой fetch падал бы «нет канала
+        // к АГР», хотя запрос отвечает.
+        setTimeout: setTimeout,
+        clearTimeout: clearTimeout,
+        AbortController: typeof AbortController !== 'undefined' ? AbortController : undefined
     };
     win.window = win;
     win.self = win;
@@ -212,6 +218,50 @@ function makeSandbox(opts) {
     check(s.toasts.some(t => /добавлено/i.test(t.msg)), 'результат добавления сообщается');
 }
 
+/* 2e-bis. Обновление по запросу: плюсовой HI и «—» сохраняются верно */
+{
+    const page = [
+        'RU000010 Иванов Иван Иванович Муж. +2,2 05.12.2026',
+        'RU000011 Петров Петр Петрович Муж. — 05.12.2026'
+    ].join('\n');
+    const s = makeSandbox({
+        // parseResults клиента отдаёт «—» для пустого HI и число для остальных.
+        fetch: () => Promise.resolve({
+            ok: true,
+            text: () => Promise.resolve(page)
+        })
+    });
+    const client = s.win.PestovoRusgolf;
+    const origParse = client.parseResults;
+    client.parseResults = (text) => {
+        const res = origParse(text);
+        res.rows = res.rows.map((r) => Object.assign({}, r, {
+            hcp: /^\+|^-$|^—$/.test(r.hcpDisplay) ? client.parseHcpValue(r.hcpDisplay) : parseFloat(r.hcpDisplay.replace(',', '.')),
+            hcpDisplay: r.hcpDisplay
+        }));
+        return res;
+    };
+    s.win.rgClubRefreshNow();
+    // Не return: в CommonJS top-level return завершил бы весь модуль и
+    // проверки ниже (2f, 3) стали бы недостижимыми.
+    new Promise((resolve) => {
+        setTimeout(() => {
+            s.win.rgClubRefreshNow(); // второй вызов не должен стартовать заново
+            setTimeout(() => {
+                const write = s.dbWrites.find(w => w[0] === 'settings/rusgolf/clubBase');
+                check(!!write, 'обновление по запросу пишет базу в settings/rusgolf/clubBase');
+                if (write) {
+                    const plus = write[1].players.find(p => p.number === 'RU000010');
+                    const none = write[1].players.find(p => p.number === 'RU000011');
+                    check(plus && plus.hcpRaw === '+2,2', 'плюсовой гандикап сохраняется как +2,2');
+                    check(none && none.hcpRaw === '-', 'пустой HI («—») сохраняется как «-», а не как мусор');
+                }
+                resolve();
+            }, 300);
+        }, 300);
+    });
+}
+
 /* 2f. Пустая база: добавление не падает, а просит обновить */
 {
     const s = makeSandbox({ registry: { people: [] } });
@@ -236,5 +286,9 @@ check(/build-agr-club-registry\.js/.test(wfSrc), 'workflow вызывает сб
 check(/search=/.test(buildSrc) && /--merge/.test(buildSrc),
     'сборщик ищет по клубу и умеет доливать без потери людей');
 
-console.log('\n' + (failures ? 'FAIL' : 'OK') + ': ' + (checks - failures) + '/' + checks);
-if (failures) process.exit(1);
+// Часть проверок выполняется в промисах (обновление по запросу): даём им
+// завершиться, прежде чем выносить вердикт.
+setTimeout(() => {
+    console.log('\n' + (failures ? 'FAIL' : 'OK') + ': ' + (checks - failures) + '/' + checks);
+    if (failures) process.exit(1);
+}, 1200);

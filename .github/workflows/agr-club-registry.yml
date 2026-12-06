@@ -52,10 +52,13 @@ jobs:
       - name: Собрать состав клуба из АГР
         run: |
           set +e
-          node tools/build-agr-club-registry.js 2>&1 | tee agr-club-build.log
+          # Лог — во временный каталог раннера, а не в репозиторий: он нужен
+          # только для аннотации ошибки, и раньше попадал в коммит бота.
+          LOG="$RUNNER_TEMP/agr-club-build.log"
+          node tools/build-agr-club-registry.js 2>&1 | tee "$LOG"
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" -ne 0 ]; then
-            MSG=$(tail -c 900 agr-club-build.log | tr '\n' '~')
+            MSG=$(tail -c 900 "$LOG" | tr '\n' '~')
             echo "::error title=agr-club($CODE)::$MSG"
           fi
           exit $CODE
@@ -70,7 +73,7 @@ jobs:
         run: |
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
-          git add js/agr-registry.js sw.js agr-club-build.log
+          git add js/agr-registry.js sw.js
           if git diff --cached --quiet; then
             echo "Реестр без изменений"
             exit 0

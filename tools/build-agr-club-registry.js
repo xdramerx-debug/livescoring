@@ -150,12 +150,14 @@ async function main() {
     const base = SITE + '?search=' + encodeURIComponent(club);
 
     let scraped = [];
+    let pagesSeen = 0;
     if (from) {
         scraped = parseRows(fs.readFileSync(from, 'utf8'));
         console.log('из файла: ' + scraped.length + ' строк');
     } else {
         const first = await fetchPage(base);
         const pages = lastPage(first);
+        pagesSeen = pages;
         console.log('клуб «' + club + '»: страниц по пагинации ' + pages);
         scraped = parseRows(first);
         for (let page = 2; page <= pages; page++) {
@@ -185,7 +187,15 @@ async function main() {
         process.exit(1);
     }
     fs.writeFileSync(out, render(rows, club), 'utf8');
-    console.log('agr-club-registry: ' + rows.length + ' игроков → ' + path.relative(process.cwd(), out));
+    // Сводку видно в CI даже когда файл не изменился и коммита не будет:
+    // GitHub при ошибке показывает только последние строки, поэтому печатаем
+    // её как аннотацию notice — иначе «не изменилось» не отличить от «сборка
+    // ничего не нашла и молча оставила старое».
+    const fresh = scraped.filter(r => rows.some(x => x[0] === r[0] && x[4] === r[4])).length;
+    const summary = 'клуб «' + club + '»: страниц ' + (pagesSeen || 1) + ', получено ' +
+        scraped.length + ', свежих по дате HI ' + fresh + ', в базе ' + rows.length;
+    console.log('agr-club-registry: ' + summary + ' → ' + path.relative(process.cwd(), out));
+    if (process.env.GITHUB_ACTIONS) console.log('::notice title=agr-club-registry::' + summary);
 }
 
 if (require.main === module) {

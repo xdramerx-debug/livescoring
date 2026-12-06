@@ -126,8 +126,12 @@
                 var key = String(r.number || '').replace(/\s+/g, '').toUpperCase();
                 if (!key || seen[key]) return;
                 seen[key] = true;
+                // hcp — уже число из клиента (null, если HI нет), hcpDisplay —
+                // как в реестре («14,2», «+2,2» или «—»).
                 all.push({ number: key, fio: r.fio, gender: r.gender,
-                    hcp: r.hcpDisplay, hcpDate: r.hcpDate });
+                    hcp: (r.hcp === undefined ? r.hcpDisplay : r.hcp),
+                    display: r.hcpDisplay,
+                    hcpDate: r.hcpDate });
             });
         }
 
@@ -200,10 +204,6 @@
 
     /** Сохранить полученный состав в базу сайта. */
     function saveClubRows(rows, club) {
-        var client = root.PestovoRusgolf;
-        if (!client || typeof client.searchByName !== 'function') {
-            return Promise.reject(new Error('клиент АГР не загружен'));
-        }
         // Приводим к формату файла базы: строка на игрока.
         var merged = {};
         var current = (root.PestovoAgrRegistry && root.PestovoAgrRegistry.people) || [];
@@ -211,7 +211,9 @@
             merged[p.number] = [p.number, p.fio, p.gender === 'women' ? 'w' : 'm', p.hcpRaw, p.hcpDate];
         });
         rows.forEach(function (r) {
-            var hcpRaw = r.hcp === null || r.hcp === undefined ? '-' : fmtHcp(r.hcp);
+            // Знак «+» (гандикап лучше скрэтча, например +2,2) клиент теряет,
+            // превращая в число 2.2 — берём его из исходного написания.
+            var hcpRaw = fmtHcp(r.hcp, r.display);
             merged[r.number] = [r.number, r.fio, r.gender === 'women' ? 'w' : 'm', hcpRaw, r.hcpDate || ''];
         });
         var list = Object.keys(merged).map(function (k) { return merged[k]; })
@@ -242,12 +244,20 @@
         return db.ref('settings/rusgolf/clubBase').set(payload).then(function () { return payload; });
     }
 
-    function fmtHcp(v) {
-        if (v === null || v === undefined || v === '') return '-';
-        var n = Number(v);
-        if (isNaN(n)) return String(v);
-        if (n === Math.floor(n)) return String(n);
-        return String(n).replace('.', ',');
+    function fmtHcp(v, display) {
+        // Пустой гандикап в реестре АГР бывает «—», «-» или «»: в базе сайта
+        // это всегда «-», иначе значение не пройдёт проверку реестра.
+        var shown = display === undefined ? '' : String(display).trim();
+        if (v === null || v === undefined) {
+            return (shown === '' || shown === '-' || shown === '—' || shown === '–') ? '-' : shown;
+        }
+        var raw = String(v).trim();
+        if (raw === '' || raw === '-' || raw === '—' || raw === '–') return '-';
+        var n = Number(raw.replace(',', '.'));
+        if (isNaN(n)) return shown || raw;
+        var plus = /^\+/.test(raw) || /^\+/.test(shown);
+        var text = String(Math.abs(n)).replace('.', ',');
+        return (plus ? '+' : (n < 0 ? '-' : '')) + text;
     }
 
     /** Кнопка «Обновить базу по запросу». */

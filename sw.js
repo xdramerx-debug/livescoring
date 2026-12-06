@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.180.0-c48578fe';
+const CACHE_NAME = 'pestovo-v1.180.0-7f06da26';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin
@@ -42,6 +42,7 @@ const STATIC_ASSETS = [
     // Страницы
     './',
     'auth.html',
+    'clubs.html',
     'handicap.html',
     'index.html',
     'leaderboard.html',
@@ -69,11 +70,12 @@ const STATIC_ASSETS = [
     'css/theme-v2.css?v=265c7b83',
     'css/tn-studio.css?v=2e8b755f',
     'css/tournament-redesign.css?v=dc2bdd18',
-    'dist/livescoring-modules.js?v=cfd7f54a',
-    'js/agr-registry.js?v=45f9b77b',
+    'dist/livescoring-modules.js?v=f1860419',
+    'js/agr-registry.js?v=3c3a861b',
     'js/app.js?v=477785d1',
     'js/auth.js?v=d568c5fb',
     'js/clarity.js?v=2804c967',
+    'js/club-page.js?v=e810b42e',
     'js/design-system.js?v=b78132a0',
     'js/entry-scorecard.js?v=9b8c4167',
     'js/firebase-config.js?v=715c9693',
@@ -95,7 +97,7 @@ const STATIC_ASSETS = [
     'js/qr-start.js?v=6550e4f4',
     'js/qr-url.js?v=fb4a1649',
     'js/round-setup.js?v=62fbe23d',
-    'js/rusgolf-client.js?v=99adf4f0',
+    'js/rusgolf-client.js?v=6683fc55',
     'js/score-display.js?v=8c8f213a',
     'js/score-kiosk.js?v=fda399fb',
     'js/score-pad.js?v=03df3958',

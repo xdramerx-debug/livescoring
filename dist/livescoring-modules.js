@@ -59,8 +59,8 @@ typeof window < "u" && Object.assign(window, {
   fmtDate: ce,
   fmtTime: pe,
   tnDateTs: fe,
-  normalizeTimestampMs: P,
-  isTodayTimestamp: he
+  normalizeTimestampMs: k,
+  isTodayTimestamp: be
 });
 function ce(e) {
   if (!e) return "—";
@@ -79,7 +79,7 @@ function pe(e) {
     var r = parseInt(a[1], 10), n = parseInt(a[2], 10);
     if (r >= 0 && r < 24 && n >= 0 && n < 60) return (r < 10 ? "0" : "") + r + ":" + (n < 10 ? "0" : "") + n;
   }
-  var i = typeof P == "function" ? P(e) : Number(e);
+  var i = typeof k == "function" ? k(e) : Number(e);
   if (!i || !isFinite(i)) return "—";
   try {
     var o = new Date(i), s = o.getHours(), f = o.getMinutes();
@@ -100,15 +100,15 @@ function fe(e) {
   var i = Date.parse(a);
   return isNaN(i) ? NaN : i;
 }
-function P(e) {
+function k(e) {
   if (e instanceof Date) return e.getTime() || 0;
   var a = Number(e);
   return (!isFinite(a) || a <= 0) && (a = typeof e == "string" ? Date.parse(e) : 0), a > 0 && a < 1e11 && (a *= 1e3), isFinite(a) && a > 0 ? a : 0;
 }
-function he(e, a) {
-  var r = P(e);
+function be(e, a) {
+  var r = k(e);
   if (!r) return !1;
-  var n = new Date(P(a || Date.now())), i = new Date(r);
+  var n = new Date(k(a || Date.now())), i = new Date(r);
   return !isNaN(i.getTime()) && !isNaN(n.getTime()) && i.getFullYear() === n.getFullYear() && i.getMonth() === n.getMonth() && i.getDate() === n.getDate();
 }
 var R = ["today", "7d", "30d", "month", "year", "all"];
@@ -147,7 +147,7 @@ function C(e, a) {
     active: !s && (i !== null || o !== null)
   };
 }
-function be(e, a) {
+function he(e, a) {
   return !a || !a.active ? e.slice() : e.filter(function(r) {
     var n = U(r && r[1]);
     return !(!n || a.from !== null && n < a.from || a.to !== null && n > a.to);
@@ -164,7 +164,7 @@ function q(e, a, r, n, i) {
     i && i.windowed && i.limit && (s += ' <span class="rs-dim">' + escapeHtml(o ? "· latest " + i.limit + " loaded" : "· загружены последние " + i.limit) + "</span>"), e.innerHTML = s;
   }
 }
-var k = /* @__PURE__ */ Object.create(null);
+var P = /* @__PURE__ */ Object.create(null);
 function me(e) {
   if (!e) return null;
   var a = document.getElementById(e.fromId), r = document.getElementById(e.toId);
@@ -239,18 +239,18 @@ function me(e) {
     }
   }), i && i.addEventListener("click", function() {
     a.value = "", r.value = "", _(), f(), u(), m();
-  }), _(), u(), l(), k[d.key] = d, d;
+  }), _(), u(), l(), P[d.key] = d, d;
 }
 function ye(e) {
-  return k[e] || null;
+  return P[e] || null;
 }
 function ge() {
-  Object.keys(k).forEach(function(e) {
-    var a = k[e];
+  Object.keys(P).forEach(function(e) {
+    var a = P[e];
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: be, renderRoundsPeriodSummary: q, dateRangeFilters: k, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: he, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
 function j(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
@@ -351,7 +351,7 @@ function W(e) {
     return !1;
   }
 }
-function Pe(e) {
+function ke(e) {
   if (navigator.vibrate) {
     var a = e ?? 50;
     W("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, n) {
@@ -368,14 +368,14 @@ function Q(e) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: Pe, escapeHtml: Q });
-var h = function() {
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
+var b = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
   } catch {
     return "ru";
   }
-}(), b = {
+}(), h = {
   ru: {
     ui_bc997c1edb: "Управление клубом",
     ui_31e9780267: "Разделы админки",
@@ -1323,6 +1323,16 @@ var h = function() {
     tab_rusgolf: "RUSGOLF 🇷🇺",
     imp_exp_title: "Импорт и экспорт игроков (Excel)",
     imp_exp_sub: "Выгружайте список игроков в таблицу Excel и импортируйте игроков обратно: имя, фамилия и точный гандикап.",
+    rg_club_new_label: "Новый клуб",
+    rg_club_create: "Создать клуб",
+    rg_club_multi_hint: "У каждого клуба своя база и своя страница. Открыть клуб отдельно:",
+    rg_auto_manual_only: "У этого клуба база обновляется кнопкой «Обновить базу по запросу»: автосборка по расписанию есть только у основного клуба.",
+    club_page_title: "База клуба",
+    club_page_sub: "Состав клуба из реестра АГР",
+    club_page_players: "Игроки клуба",
+    club_page_hint: "Поиск работает по фамилии и номеру карты. Данные лежат в самом сайте, поэтому открываются без сети — на телефоне и в приложении так же, как на компьютере.",
+    club_page_admin_hint: "Базу обновляет администратор в админке:",
+    club_page_admin_link: "вкладка «База клуба»",
     rg_club_tab_players: "Игроки клуба",
     rg_club_tab_changes: "Изменения",
     rg_club_search_ph: "Поиск по фамилии или номеру карты",
@@ -2450,6 +2460,16 @@ Catalina = Natalia`,
     tab_rusgolf: "RUSGOLF 🇷🇺",
     imp_exp_title: "Player Import & Export (Excel)",
     imp_exp_sub: "Export the player list to an Excel table and import players back: first name, last name and exact handicap.",
+    rg_club_new_label: "New club",
+    rg_club_create: "Create club",
+    rg_club_multi_hint: "Each club has its own base and its own page. Open a club separately:",
+    rg_auto_manual_only: "This club updates on demand: the scheduled rebuild exists only for the main club.",
+    club_page_title: "Club base",
+    club_page_sub: "Club roster from the AGR registry",
+    club_page_players: "Club players",
+    club_page_hint: "Search works by name and card number. The data ships with the site, so it opens offline — on a phone and in the app just like on a computer.",
+    club_page_admin_hint: "An admin refreshes the base in the admin panel:",
+    club_page_admin_link: "“Club base” tab",
     rg_club_tab_players: "Club players",
     rg_club_tab_changes: "Changes",
     rg_club_search_ph: "Search by name or card number",
@@ -2656,28 +2676,28 @@ Catalina = Natalia`,
 };
 (function() {
   var e = (/* @__PURE__ */ new Date()).getFullYear();
-  b.ru && (b.ru.footer_club = "© " + e + " Пестово"), b.en && (b.en.footer_club = "© " + e + " Pestovo");
+  h.ru && (h.ru.footer_club = "© " + e + " Пестово"), h.en && (h.en.footer_club = "© " + e + " Pestovo");
 })();
 function Y(e) {
-  var a = typeof h < "u" && h ? h : "ru";
+  var a = typeof b < "u" && b ? b : "ru";
   try {
-    if (b[a] && b[a][e] !== void 0)
-      return b[a][e];
-    if (b.ru && b.ru[e] !== void 0)
-      return b.ru[e];
+    if (h[a] && h[a][e] !== void 0)
+      return h[a][e];
+    if (h.ru && h.ru[e] !== void 0)
+      return h.ru[e];
   } catch (r) {
     console.warn("[silent]", r);
   }
   return e;
 }
-function ke() {
-  h = h === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = h);
+function Pe() {
+  b = b === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = b);
   try {
-    localStorage.setItem("pestovo_lang", h);
+    localStorage.setItem("pestovo_lang", b);
   } catch {
   }
   try {
-    document.documentElement.setAttribute("lang", h);
+    document.documentElement.setAttribute("lang", b);
   } catch (i) {
     console.warn("[silent]", i);
   }
@@ -2694,7 +2714,7 @@ function ke() {
   } catch (i) {
     console.warn("[silent]", i);
   }
-  if (typeof toast == "function" && toast(h === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
+  if (typeof toast == "function" && toast(b === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
     var n = document.getElementById("group-setup") || document.getElementById("setup");
     n && !n.classList.contains("hidden") && showGroupSetup();
   }
@@ -2702,26 +2722,26 @@ function ke() {
 }
 function J() {
   typeof document > "u" || document.querySelectorAll(".lang-btn").forEach(function(e) {
-    e.innerHTML = h === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
+    e.innerHTML = b === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
   });
 }
 function x() {
   typeof document > "u" || (document.querySelectorAll("[data-i18n]").forEach(function(e) {
     var a = e.getAttribute("data-i18n");
-    a && b[h] && b[h][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = b[h][a] + " — " + Y("brand_name") : e.innerHTML = b[h][a]);
+    a && h[b] && h[b][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = h[b][a] + " — " + Y("brand_name") : e.innerHTML = h[b][a]);
   }), document.querySelectorAll("[data-i18n-placeholder]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-placeholder");
-    a && b[h] && b[h][a] !== void 0 && e.setAttribute("placeholder", b[h][a]);
+    a && h[b] && h[b][a] !== void 0 && e.setAttribute("placeholder", h[b][a]);
   }), document.querySelectorAll("[data-i18n-title]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-title");
-    a && b[h] && b[h][a] !== void 0 && e.setAttribute("title", b[h][a]);
+    a && h[b] && h[b][a] !== void 0 && e.setAttribute("title", h[b][a]);
   }), document.querySelectorAll("[data-i18n-aria-label]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-aria-label");
-    a && b[h] && b[h][a] !== void 0 && e.setAttribute("aria-label", b[h][a]);
+    a && h[b] && h[b][a] !== void 0 && e.setAttribute("aria-label", h[b][a]);
   }), typeof refreshDateRangeFilters == "function" && refreshDateRangeFilters());
 }
 try {
-  document.documentElement && typeof document.documentElement.setAttribute == "function" && document.documentElement.setAttribute("lang", h);
+  document.documentElement && typeof document.documentElement.setAttribute == "function" && document.documentElement.setAttribute("lang", b);
 } catch (e) {
   console.warn("[silent]", e);
 }
@@ -2742,7 +2762,7 @@ function N() {
   }
 }
 N();
-typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: Y, toggleLang: ke, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
+typeof window < "u" && Object.assign(window, { currentLang: b, I18N: h, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
 function D(e, a, r, n, i) {
   var o = !!i, s = o ? escapeHtml : function(d) {
     return String(d);
@@ -2953,7 +2973,7 @@ export {
   re as COURSE_RATINGS,
   R as DATE_RANGE_PRESETS,
   w as HOLES,
-  b as I18N,
+  h as I18N,
   ae as TEES,
   te as TEE_ORDER,
   O as TIMINGS,
@@ -2961,15 +2981,15 @@ export {
   xe as TOTAL_PAR,
   x as applyTranslations,
   D as buildOfficialCallText,
-  h as currentLang,
+  b as currentLang,
   V as dateInputToEndTs,
   B as dateInputToStartTs,
   I as datePresetRange,
-  k as dateRangeFilters,
+  P as dateRangeFilters,
   z as ensureToastRoot,
   j as esc,
   Q as escapeHtml,
-  be as filterEntriesByDateRange,
+  he as filterEntriesByDateRange,
   ce as fmtDate,
   _e as fmtScore,
   pe as fmtTime,
@@ -2984,8 +3004,8 @@ export {
   ve as html,
   me as initDateRangeFilter,
   W as isPlayerModeEnabled,
-  he as isTodayTimestamp,
-  P as normalizeTimestampMs,
+  be as isTodayTimestamp,
+  k as normalizeTimestampMs,
   T as pestovoDeliverOfficialCall,
   A as pestovoOfficialChannels,
   X as pestovoRecordClientDelivery,
@@ -3005,11 +3025,11 @@ export {
   H as toast,
   K as toastIconFor,
   Se as toastSequence,
-  ke as toggleLang,
+  Pe as toggleLang,
   E as tsToDateInputValue,
   N as updateFooterYear,
   J as updateLangButtons,
-  Pe as vib,
+  ke as vib,
   G as vkBuildAlertText,
   F as vkSendMessageJsonp
 };

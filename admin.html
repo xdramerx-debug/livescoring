@@ -1025,11 +1025,25 @@
                     добавление игроков клуба в список игроков сайта.
                 </p>
 
-                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px;">
                     <label class="form-group" style="margin:0;flex:1 1 200px;">
                         <span style="font-size:12px;color:var(--muted);" data-i18n="rg_club_name_label">Клуб в реестре АГР</span>
-                        <input type="text" id="rg-club-name" class="form-input" placeholder="Пестово">
+                        <select id="rg-club-select" class="form-input" data-act="rgClubSwitch" data-self="1"></select>
                     </label>
+                    <label class="form-group" style="margin:0;flex:0 1 190px;">
+                        <span style="font-size:12px;color:var(--muted);" data-i18n="rg_club_new_label">Новый клуб</span>
+                        <input type="text" id="rg-club-new-name" class="form-input" placeholder="Название как в реестре АГР">
+                    </label>
+                    <button type="button" class="btn btn-og btn-sm" id="rg-club-create-btn" data-act="rgClubCreate" data-self="1">
+                        <i class="fas fa-plus"></i> <span data-i18n="rg_club_create">Создать клуб</span>
+                    </button>
+                </div>
+                <p style="font-size:12px;color:var(--muted);margin:0 0 12px;">
+                    <span data-i18n="rg_club_multi_hint">У каждого клуба своя база и своя страница. Открыть клуб отдельно:</span>
+                    <a id="rg-club-page-link" href="clubs.html" target="_blank" rel="noopener" style="color:var(--gold);font-weight:700;">clubs.html</a>
+                </p>
+
+                <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
                     <button type="button" class="btn btn-g imp-big-btn" id="rg-club-refresh-btn" data-act="rgClubRefreshNow">
                         <i class="fas fa-rotate"></i> <span data-i18n="rg_club_refresh">Обновить базу по запросу</span>
                     </button>
@@ -1065,6 +1079,12 @@
                     <div id="rg-club-changes"></div>
                 </div>
 
+                <p id="rg-auto-manual-note" hidden style="font-size:12px;color:var(--muted);margin:10px 0 0;">
+                    <i class="fas fa-circle-info"></i>
+                    <span data-i18n="rg_auto_manual_only">У этого клуба база обновляется кнопкой «Обновить базу по запросу»: автосборка по расписанию есть только у основного клуба.</span>
+                </p>
+
+                <div id="rg-auto-block">
                 <details style="margin-top:6px;">
                     <summary style="cursor:pointer;color:var(--gold);font-weight:700;font-size:14px;padding:4px 0;">
                         <i class="fas fa-clock-rotate-left"></i> <span data-i18n="rg_auto_title">Настройки автообновления</span>
@@ -1082,10 +1102,7 @@
                                 <span style="font-size:12px;color:var(--muted);" data-i18n="rg_auto_time">Время обновления (МСК)</span>
                                 <input type="time" id="rg-auto-time" class="form-input" value="00:00">
                             </label>
-                            <label class="form-group" style="margin:0;flex:0 1 150px;">
-                                <span style="font-size:12px;color:var(--muted);" data-i18n="rg_auto_club">Клуб</span>
-                                <input type="text" id="rg-auto-club" class="form-input" placeholder="Пестово">
-                            </label>
+                            <input type="hidden" id="rg-auto-club" value="">
                             <button type="button" class="btn btn-og btn-sm" data-act="rgClubSaveAuto">
                                 <i class="fas fa-save"></i> <span data-i18n="ui_b4d30cae52">Сохранить</span>
                             </button>
@@ -1097,6 +1114,7 @@
                         </p>
                     </div>
                 </details>
+                </div>
             </div>
 
             <!-- МАССОВАЯ СИНХРОНИЗАЦИЯ -->
@@ -1422,7 +1440,7 @@
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=cfd7f54a"></script>
+<script type="module" src="dist/livescoring-modules.js?v=f1860419"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=61b14756"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
@@ -1433,8 +1451,8 @@
 <script defer src="js/score-write.js?v=568de45f"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script type="text/plain" data-admin-lazy="xlsx" data-admin-src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/agr-registry.js?v=fe9975a2"></script>
-    <script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/rusgolf-client.js?v=99adf4f0"></script>
+<script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/agr-registry.js?v=3c3a861b"></script>
+    <script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/rusgolf-client.js?v=6683fc55"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-1.4.4.js?v=4c79be16"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/qr-code.js?v=2a26e819"></script>
@@ -1456,7 +1474,7 @@
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=089f4c04"></script>
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=b1441d0a"></script>
 <script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=4ce8e28c"></script>
-<script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=34e35df5"></script>
+<script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=6817e1fe"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=63d36323"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=11e8152b"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-paste.js?v=4611c81f"></script>

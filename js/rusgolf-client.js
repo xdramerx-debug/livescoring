@@ -170,19 +170,59 @@
     // Для своих игроков он отвечает мгновенно и без сети, поэтому стоит
     // первым каналом: кнопка «Обновить гандикап из АГР» перестаёт зависеть от
     // публичных прокси, которые то живы, то нет («работает через раз»).
-    function registryRows() {
-        var reg = root.PestovoAgrRegistry;
-        if (!reg || !reg.people || !reg.people.length) return [];
-        if (reg._rows) return reg._rows;
-        reg._rows = reg.people.map(function (person) {
-            return makeResult(person.number, person.fio,
-                person.gender === 'women' ? 'Жен.' : 'Муж.',
-                person.hcpRaw, person.hcpDate);
-        });
-        return reg._rows;
+    /**
+     * Локальные реестры клубов.
+     *
+     * Раньше база была одна (Пестово) и лежала в PestovoAgrRegistry. Теперь
+     * клубов может быть несколько: каждый файл кладёт себя в общий список
+     * PestovoAgrRegistries (js/clubs/<key>.js), а PestovoAgrRegistry остаётся
+     * ссылкой на Пестово для совместимости.
+     */
+    function registries() {
+        var map = root.PestovoAgrRegistries;
+        var list = [];
+        if (map && typeof map === 'object') {
+            Object.keys(map).forEach(function (key) {
+                var reg = map[key];
+                if (reg && reg.people && reg.people.length) list.push(reg);
+            });
+        }
+        if (!list.length && root.PestovoAgrRegistry && root.PestovoAgrRegistry.people &&
+            root.PestovoAgrRegistry.people.length) {
+            list.push(root.PestovoAgrRegistry);
+        }
+        return list;
     }
 
-    /** Сколько игроков в локальном реестре (0 — файл не подключён). */
+    /** Активный клуб — тот, чья страница открыта. */
+    function activeRegistry() {
+        var key = root.PESTOVO_CLUB || (root.document && root.document.documentElement &&
+            root.document.documentElement.getAttribute('data-club')) || '';
+        var map = root.PestovoAgrRegistries || {};
+        if (key && map[key]) return map[key];
+        return registries()[0] || null;
+    }
+
+    // Строки всех клубов: поиск одного человека может понадобиться из чужой
+    // базы (гость из другого клуба), а номер карты уникален во всём АГР.
+    function registryRows() {
+        var rows = [];
+        registries().forEach(function (reg) {
+            if (!reg._rows) {
+                reg._rows = reg.people.map(function (person) {
+                    var row = makeResult(person.number, person.fio,
+                        person.gender === 'women' ? 'Жен.' : 'Муж.',
+                        person.hcpRaw, person.hcpDate);
+                    row.club = reg.club || '';
+                    return row;
+                });
+            }
+            rows = rows.concat(reg._rows);
+        });
+        return rows;
+    }
+
+    /** Сколько игроков в загруженных локальных реестрах (0 — файлы не подключены). */
     function registrySize() { return registryRows().length; }
 
     // ── Сопоставление ФИО ────────────────────────────────────────────────
@@ -1106,6 +1146,8 @@
         queryVariants: queryVariants,
         registryRows: registryRows,
         registrySize: registrySize,
+        registries: registries,
+        activeRegistry: activeRegistry,
         searchByName: searchByName,
         buildProxyList: buildProxyList,
         fetchViaServer: fetchViaServer,

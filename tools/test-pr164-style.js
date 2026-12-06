@@ -16,7 +16,7 @@ for (const name of fs.readdirSync(root).filter(f => f.endsWith('.html'))) {
     assert(html.indexOf('css/pr164-adapter.css') > html.indexOf('css/pr164.css'));
     assert(!html.includes('clarity-nav-more'), name + ': direct legacy navigation');
 }
-assert.strictEqual(pages, 15);
+assert.strictEqual(pages, 16);
 for (const name of ['theme-v2', 'product-ux', 'clarity']) assert(read('css/' + name + '.css').includes('@layer post164-compat'), name + ': new controls are subordinate to the historical design');
 const home = read('index.html');
 assert(home.indexOf('<section class="hero">') < home.indexOf('id="my-active-rounds-container"'));

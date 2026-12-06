@@ -1,21 +1,28 @@
 #!/usr/bin/env node
-// Сборка js/agr-registry.js — состав КЛУБА из публичного реестра АГР.
+// Сборка баз клубов из публичного реестра АГР (hcp.rusgolf.ru).
 //
-// Зачем: кнопка «Обновить гандикап из АГР» полагалась на сторонние CORS-прокси.
-// Они то живы, то нет — «работает через раз», а в мобильной сети и PWA не
-// работало почти никогда. Состав клуба меняется медленно, поэтому он лежит в
-// репозитории и ищется мгновенно, без сети и без прокси.
+// Зачем данные в репозитории: кнопка «Обновить гандикап из АГР» полагалась на
+// сторонние CORS-прокси. Они то живы, то нет — «работает через раз», а в
+// мобильной сети и PWA не работало почти никогда. Состав своего клуба меняется
+// медленно, поэтому он лежит файлом и ищется мгновенно, без сети.
 //
-// Это сборка ОДНОГО клуба, а не всего реестра: в АГР есть поиск по клубу
-// (`?search=Пестово`), он отдаёт только своих — 5 страниц вместо 102.
+// В реестре АГР есть поиск по клубу (`?search=Пестово`) — это десятки строк
+// вместо 102 страниц всего реестра.
+//
+// Один клуб — один файл: js/agr-registry.js для Пестово (историческое имя,
+// на него ссылаются страницы) и js/clubs/<slug>.js для остальных.
 //
 // Запуск:
-//   node tools/build-agr-club-registry.js
-//   node tools/build-agr-club-registry.js --club Пестово --out js/agr-registry.js
-//   node tools/build-agr-club-registry.js --from saved-page.html   # без сети
-//   node tools/build-agr-club-registry.js --merge                   # только добавить/обновить
+//   node tools/build-agr-club-registry.js                     # Пестово
+//   node tools/build-agr-club-registry.js --club "Гольф-клуб X" --out js/clubs/x.js
+//   node tools/build-agr-club-registry.js --list              # что уже собрано
+//   node tools/build-agr-club-registry.js --all               # все клубы из очереди
+//   node tools/build-agr-club-registry.js --from saved.html   # без сети
+//   node tools/build-agr-club-registry.js --merge             # только добавить/обновить
 //
-// Сеть нужна только на этапе сборки (CI/локально). Игроку в браузере — нет.
+// Очередь клубов с включённым автообновлением: tools/clubs.json. Новые клубы
+// добавляются вручную кнопкой в админке и автосборкой не обновляются
+// (решение владельца) — их пересобирают тем же сборщиком по требованию.
 'use strict';
 
 const fs = require('fs');
@@ -24,9 +31,12 @@ const path = require('path');
 const SITE = 'https://hcp.rusgolf.ru/public/player/ru/';
 const CLUB_DEFAULT = 'Пестово';
 const OUT_DEFAULT = path.join(__dirname, '..', 'js', 'agr-registry.js');
+const CLUBS_DIR = path.join(__dirname, '..', 'js', 'clubs');
+const QUEUE_FILE = path.join(__dirname, 'clubs.json');
 const UA = 'Mozilla/5.0 (compatible; pestovo-livescoring/1.0; +https://github.com/xdramerx-debug/livescoring)';
 const MAX_PAGES = 40;
-const MIN_ROWS = 50; // клуб меньше — значит сборка не удалась
+const MIN_ROWS = 10;  // клуб меньше — значит сборка не удалась (клубы бывают маленькие)
+const HISTORY_LIMIT = 30;
 
 function arg(name, fallback) {
     const i = process.argv.indexOf(name);
@@ -44,7 +54,7 @@ function parseRows(text) {
         if (!/^[A-Za-z]{2}\d{3,}$/.test(n)) return;
         const name = String(fio || '').replace(/\s+/g, ' ').trim();
         if (!name) return;
-        rows.push([n, name, /^ж|^ж/i.test(String(gender || '')) ? 'w' : 'm',
+        rows.push([n, name, /^ж/i.test(String(gender || '')) ? 'w' : 'm',
             String(hcp || '').trim() || '-', String(date || '').trim()]);
     };
     const src = String(text || '');
@@ -123,8 +133,6 @@ function readExistingFull(file) {
     return out;
 }
 
-const HISTORY_LIMIT = 30;
-
 /**
  * Что изменилось между старой и новой базой.
  *
@@ -151,10 +159,41 @@ function diffRows(before, after) {
     return { added, removed, hcpChanged };
 }
 
-function render(rows, club, history) {
+/** Ключ клуба для settings/rusgolf/clubs/<key>: транслит, только [a-z0-9-]. */
+function clubKey(club) {
+    const map = {
+        а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i',
+        й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't',
+        у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '',
+        э: 'e', ю: 'yu', я: 'ya'
+    };
+    const slug = String(club || '').toLowerCase().split('').map(ch => {
+        if (/[a-z0-9]/.test(ch)) return ch;
+        if (map[ch] !== undefined) return map[ch];
+        return '-';
+    }).join('').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    return slug || 'club';
+}
+
+/** Файл базы для клуба: Пестово живёт в историческом js/agr-registry.js. */
+function fileForClub(club) {
+    if (normalizeClub(club) === normalizeClub(CLUB_DEFAULT)) return OUT_DEFAULT;
+    return path.join(CLUBS_DIR, clubKey(club) + '.js');
+}
+
+function normalizeClub(name) {
+    return String(name || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+}
+
+function render(rows, club, history, opts) {
+    const o = opts || {};
     const dates = rows.map(r => r[4]).filter(Boolean).sort();
     const newest = dates[dates.length - 1] || '';
     const hist = (history || []).slice(0, HISTORY_LIMIT);
+    // Имя глобала: у Пестово историческое PestovoAgrRegistry (на него
+    // ссылаются страницы и клиент АГР), у остальных — клубный ключ.
+    const globalName = o.global || 'PestovoAgrRegistry';
+    const rel = o.rel || 'js/agr-registry.js';
     return `// Реестр гольфистов клуба «${club}» из публичного реестра АГР
 // (hcp.rusgolf.ru, поиск по клубу «${club}»).
 //
@@ -168,8 +207,10 @@ function render(rows, club, history) {
 // изменился HI. Админка (вкладка RUSGOLF → «База клуба») показывает его
 // в блоке «Изменения» — в том числе для ночных обновлений, которые иначе
 // выглядят как «ничего не произошло».
+//
 // Файл ГЕНЕРИРУЕТСЯ: node tools/build-agr-club-registry.js
-// (workflow .github/workflows/agr-club-registry.yml — ежедневно в 00:00 МСК).
+// (Пестово — ежедневно в 00:00 МСК workflow .github/workflows/agr-club-registry.yml,
+// остальные клубы — по кнопке из админки.)
 // Руками не правим — при следующей сборке правки затрутся.
 (function (root) {
     'use strict';
@@ -179,48 +220,62 @@ function render(rows, club, history) {
         return { number: r[0], fio: r[1], gender: r[2] === 'w' ? 'women' : 'men',
             hcpRaw: r[3], hcpDate: r[4] };
     });
-    root.PestovoAgrRegistry = { people: PEOPLE, club: ${JSON.stringify(club)},
+    var BASE = { people: PEOPLE, club: ${JSON.stringify(club)},
         updatedAt: ${JSON.stringify(new Date().toISOString().slice(0, 10))}, newestHcpDate: ${JSON.stringify(newest)},
-        history: HISTORY };
+        history: HISTORY, key: ${JSON.stringify(o.key || 'pestovo')}, file: ${JSON.stringify(rel)} };
+
+    // Несколько клубов на одной странице: реестр кладётся в общий список,
+    // а клубный глобал остаётся для совместимости (на него смотрит клиент АГР).
+    root.PestovoAgrRegistries = root.PestovoAgrRegistries || {};
+    root.PestovoAgrRegistries[BASE.key] = BASE;
+    root.${globalName} = BASE;
 })(typeof window !== 'undefined' ? window : this);
 `;
 }
 
-async function main() {
-    const club = arg('--club', CLUB_DEFAULT);
-    const out = arg('--out', OUT_DEFAULT);
-    const from = arg('--from', '');
-    const mergeOnly = hasFlag('--merge');
+/** Один обход клуба: все страницы, полная ли выборка, сколько не открылось. */
+async function scrapeClub(club) {
     const base = SITE + '?search=' + encodeURIComponent(club);
+    const first = await fetchPage(base);
+    const pages = lastPage(first);
+    console.log('клуб «' + club + '»: страниц по пагинации ' + pages);
+    let scraped = parseRows(first);
+    let failedPages = 0;
+    for (let page = 2; page <= pages; page++) {
+        try {
+            const text = await fetchPage(base + '&page=' + page);
+            const rows = parseRows(text);
+            scraped = scraped.concat(rows);
+            console.log('  стр. ' + page + '/' + pages + ': ' + rows.length + ', всего ' + scraped.length);
+        } catch (e) {
+            failedPages++;
+            console.log('  стр. ' + page + ': ошибка — ' + e.message);
+        }
+        await sleep(600);
+    }
+    return { scraped, pages, failedPages, complete: failedPages === 0 };
+}
+
+/** Собрать (или долить) базу одного клуба. Возвращает сводку для вывода. */
+async function buildClub(opts) {
+    const club = opts.club || CLUB_DEFAULT;
+    const out = opts.out || fileForClub(club);
+    const from = opts.from || '';
+    const mergeOnly = !!opts.merge;
 
     let scraped = [];
     let pagesSeen = 0;
-    let failedPages = 0;
+    let failedReported = 0;
     if (from) {
         scraped = parseRows(fs.readFileSync(from, 'utf8'));
         console.log('из файла: ' + scraped.length + ' строк');
     } else {
-        const first = await fetchPage(base);
-        const pages = lastPage(first);
-        pagesSeen = pages;
-        console.log('клуб «' + club + '»: страниц по пагинации ' + pages);
-        scraped = parseRows(first);
-        for (let page = 2; page <= pages; page++) {
-            try {
-                const text = await fetchPage(base + '&page=' + page);
-                const rows = parseRows(text);
-                scraped = scraped.concat(rows);
-                console.log('  стр. ' + page + '/' + pages + ': ' + rows.length + ', всего ' + scraped.length);
-            } catch (e) {
-                failedPages++;
-                console.log('  стр. ' + page + ': ошибка — ' + e.message);
-            }
-            await sleep(600);
-        }
+        const res = await scrapeClub(club);
+        scraped = res.scraped;
+        pagesSeen = res.pages;
+        failedReported = res.failedPages;
     }
 
-    // Объединяем с тем, что уже лежит в файле: пропавшая из-за сбоя страница не
-    // должна удалять людей из базы.
     const existing = readExistingFull(out);
     const merged = new Map();
     existing.rows.forEach(r => merged.set(r[0], r));
@@ -235,7 +290,7 @@ async function main() {
     const allSeen = new Set(scraped.map(r => r[0]));
     const missing = existing.rows.filter(r => !allSeen.has(r[0]));
     const bulkLimit = Math.max(5, Math.round(before * 0.2));
-    const completeScan = !from && !failedPages;
+    const completeScan = !from && !failedReported;
     const canRemove = completeScan && !mergeOnly && scraped.length >= MIN_ROWS &&
         missing.length <= bulkLimit;
     const removedRows = canRemove ? missing : [];
@@ -250,8 +305,9 @@ async function main() {
         (removedRows.length ? ', ушло ' + removedRows.length : ''));
 
     if (!rows.length || (!mergeOnly && rows.length < MIN_ROWS && !from)) {
-        console.error('слишком мало данных (' + rows.length + ') — файл не перезаписываю');
-        process.exit(1);
+        const err = new Error('слишком мало данных (' + rows.length + ') — файл не перезаписываю');
+        err.code = 'TOO_FEW';
+        throw err;
     }
 
     // Журнал изменений: пишем только когда что-то реально поменялось, иначе
@@ -271,7 +327,15 @@ async function main() {
             hcpChanged: diff.hcpChanged
         });
     }
-    fs.writeFileSync(out, render(rows, club, history), 'utf8');
+    const key = opts.key || clubKey(club);
+    const isPestovo = normalizeClub(club) === normalizeClub(CLUB_DEFAULT);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, render(rows, club, history, {
+        key: key,
+        global: isPestovo ? 'PestovoAgrRegistry' : 'PestovoAgrRegistry_' + key.replace(/-/g, '_'),
+        rel: path.relative(path.join(__dirname, '..'), out).split(path.sep).join('/')
+    }), 'utf8');
+
     if (changed) {
         console.log('изменения: +' + diff.added.length + ' / −' + diff.removed.length +
             ' / HI ' + diff.hcpChanged.length);
@@ -282,14 +346,100 @@ async function main() {
     // GitHub при ошибке показывает только последние строки, поэтому печатаем
     // её как аннотацию notice — иначе «не изменилось» не отличить от «сборка
     // ничего не нашла и молча оставила старое».
-    const fresh = scraped.filter(r => rows.some(x => x[0] === r[0] && x[4] === r[4])).length;
     const summary = 'клуб «' + club + '»: страниц ' + (pagesSeen || 1) + ', получено ' +
-        scraped.length + ', свежих по дате HI ' + fresh + ', в базе ' + rows.length;
-    console.log('agr-club-registry: ' + summary + ' → ' + path.relative(process.cwd(), out));
+        scraped.length + ', итого в базе ' + rows.length +
+        (changed ? ', изменения: +' + diff.added.length + ' / −' + diff.removed.length +
+            ' / HI ' + diff.hcpChanged.length : ', изменений нет');
+    console.log('agr-club-registry: ' + summary + ' → ' +
+        path.relative(process.cwd(), out));
     if (process.env.GITHUB_ACTIONS) console.log('::notice title=agr-club-registry::' + summary);
+    return { club, key, file: out, rows: rows.length, changed, diff };
+}
+
+/** Очередь клубов с автообновлением (tools/clubs.json). */
+function readQueue() {
+    try {
+        const data = JSON.parse(fs.readFileSync(QUEUE_FILE, 'utf8'));
+        const list = Array.isArray(data.clubs) ? data.clubs : [];
+        return list.map(c => (typeof c === 'string' ? { club: c } : c)).filter(c => c && c.club);
+    } catch (e) {
+        return [{ club: CLUB_DEFAULT }];
+    }
+}
+
+function listBuilt() {
+    const out = [];
+    const main = readExistingFull(OUT_DEFAULT);
+    if (main.rows.length) {
+        out.push({ club: CLUB_DEFAULT, file: 'js/agr-registry.js', rows: main.rows.length });
+    }
+    try {
+        fs.readdirSync(CLUBS_DIR).filter(f => f.endsWith('.js')).forEach(f => {
+            const full = path.join(CLUBS_DIR, f);
+            const data = readExistingFull(full);
+            const src = fs.readFileSync(full, 'utf8');
+            const name = (src.match(/club: ("[^"]*"|'[^']*')/) || [])[1];
+            out.push({
+                club: name ? JSON.parse(name.replace(/'/g, '"')) : f.replace(/\.js$/, ''),
+                file: 'js/clubs/' + f,
+                rows: data.rows.length
+            });
+        });
+    } catch (e) { /* папки нет */ }
+    return out;
+}
+
+async function main() {
+    if (hasFlag('--list')) {
+        const built = listBuilt();
+        if (!built.length) { console.log('базы клубов ещё не собраны'); return; }
+        built.forEach(b => console.log(b.club + ' — ' + b.rows + ' игроков, ' + b.file));
+        return;
+    }
+
+    if (hasFlag('--all')) {
+        const queue = readQueue();
+        const results = [];
+        for (const item of queue) {
+            try {
+                results.push(await buildClub({ club: item.club, key: item.key }));
+            } catch (e) {
+                // Один упавший клуб не должен останавливать остальные.
+                console.error('клуб «' + item.club + '»: ' + e.message);
+                if (process.env.GITHUB_ACTIONS) {
+                    console.log('::warning title=agr-club(' + item.club + ')::' + e.message);
+                }
+                results.push({ club: item.club, error: e.message });
+            }
+        }
+        const failed = results.filter(r => r.error).length;
+        console.log('итого клубов: ' + results.length + ', с ошибкой: ' + failed);
+        if (failed) process.exitCode = 1;
+        return;
+    }
+
+    const club = arg('--club', CLUB_DEFAULT);
+    const out = arg('--out', '');
+    const key = arg('--key', '');
+    const res = await buildClub({
+        club, key,
+        out: out || fileForClub(club),
+        from: arg('--from', ''),
+        merge: hasFlag('--merge')
+    });
+    // Машиночитаемая сводка для workflow (чтобы коммит и сообщение бота
+    // знали, какой файл изменился и что в нём).
+    if (hasFlag('--json')) console.log(JSON.stringify(res));
 }
 
 if (require.main === module) {
-    main().catch(e => { console.error('agr-club-registry:', e && e.message); process.exit(1); });
+    main().catch(e => {
+        console.error('agr-club-registry:', e && e.message);
+        process.exit(1);
+    });
 }
-module.exports = { parseRows, render, lastPage, readExisting, readExistingFull, diffRows };
+module.exports = {
+    parseRows, render, lastPage, readExisting, readExistingFull, diffRows,
+    clubKey, fileForClub, normalizeClub, buildClub, readQueue, listBuilt,
+    MIN_ROWS, HISTORY_LIMIT
+};

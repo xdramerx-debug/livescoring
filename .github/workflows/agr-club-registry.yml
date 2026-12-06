@@ -49,13 +49,15 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Собрать состав клуба из АГР
+      - name: Собрать состав клубов из АГР
         run: |
           set +e
           # Лог — во временный каталог раннера, а не в репозиторий: он нужен
           # только для аннотации ошибки, и раньше попадал в коммит бота.
+          # --all: все клубы из tools/clubs.json. Клубы, добавленные кнопкой в
+          # админке, в очередь не попадают и обновляются по требованию.
           LOG="$RUNNER_TEMP/agr-club-build.log"
-          node tools/build-agr-club-registry.js 2>&1 | tee "$LOG"
+          node tools/build-agr-club-registry.js --all 2>&1 | tee "$LOG"
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" -ne 0 ]; then
             MSG=$(tail -c 900 "$LOG" | tr '\n' '~')
@@ -73,12 +75,13 @@ jobs:
         run: |
           git config user.name "agr-registry-bot"
           git config user.email "actions@github.com"
-          git add js/agr-registry.js sw.js
+          git add js/agr-registry.js js/clubs sw.js
           if git diff --cached --quiet; then
             echo "Реестр без изменений"
             exit 0
           fi
-          SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
+          # Сводка по всем собранным клубам: «Пестово 224, Гольф-клуб X 87».
+          SUMMARY=$(node tools/build-agr-club-registry.js --list | paste -sd '; ' - | sed 's/ — / /g; s/ игроков, js\/[^;]*/ игроков/g')
           git commit -m "АГР: обновление базы клуба — $SUMMARY (авто)"
           git push origin "HEAD:${{ github.ref_name }}" || {
             echo "::error title=push::не удалось запушить. Нужен секрет AGR_PUSH_TOKEN (PAT с правом contents:write) — иначе ветка защищена и бот не может писать."

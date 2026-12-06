@@ -40,12 +40,12 @@ function _e(e) {
 function le(e) {
   return e == null ? "" : e < 0 ? "s-un" : e > 0 ? "s-ov" : "s-ev";
 }
-function de(e, a) {
+function ue(e, a) {
   if (!e || e < 1 || !a) return "";
   var r = e - a;
   return r <= -2 ? "r-eag" : r === -1 ? "r-bir" : r === 0 ? "r-par" : r === 1 ? "r-bog" : "r-dbl";
 }
-function ue(e, a) {
+function de(e, a) {
   if (!e || !a) return "";
   if (e === 1) return t("res_hio");
   var r = e - a;
@@ -54,8 +54,8 @@ function ue(e, a) {
 typeof window < "u" && Object.assign(window, {
   fmtScore: _e,
   scoreClass: le,
-  holeResClass: de,
-  holeResName: ue,
+  holeResClass: ue,
+  holeResName: de,
   fmtDate: ce,
   fmtTime: pe,
   tnDateTs: fe,
@@ -189,7 +189,7 @@ function me(e) {
     }
     return "";
   }
-  function u() {
+  function d() {
     if (n) {
       var p = c();
       n.innerHTML = R.map(function(y) {
@@ -205,20 +205,20 @@ function me(e) {
     a.classList.toggle("is-invalid", p), r.classList.toggle("is-invalid", p), o && (o.textContent = p ? t("date_filter_invalid") : "", o.classList.toggle("hidden", !p));
   }
   function m() {
-    l(), typeof e.onChange == "function" && e.onChange(d.getRange());
+    l(), typeof e.onChange == "function" && e.onChange(u.getRange());
   }
-  var d = {
+  var u = {
     key: e.key,
     getRange: function() {
       return C(a, r);
     },
-    renderPresets: u,
+    renderPresets: d,
     lastSummary: null,
     renderSummary: function(p, y, v) {
-      d.lastSummary = { count: p, total: y, opts: v || null }, q(e.summaryId ? document.getElementById(e.summaryId) : null, d.getRange(), p, y, v);
+      u.lastSummary = { count: p, total: y, opts: v || null }, q(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, y, v);
     },
     rerenderSummary: function() {
-      d.lastSummary && d.renderSummary(d.lastSummary.count, d.lastSummary.total, d.lastSummary.opts);
+      u.lastSummary && u.renderSummary(u.lastSummary.count, u.lastSummary.total, u.lastSummary.opts);
     }
   };
   try {
@@ -228,18 +228,18 @@ function me(e) {
     console.warn("[silent]", p);
   }
   return a.addEventListener("change", function() {
-    _(), f(), u(), m();
+    _(), f(), d(), m();
   }), r.addEventListener("change", function() {
-    _(), f(), u(), m();
+    _(), f(), d(), m();
   }), n && n.addEventListener("click", function(p) {
     var y = p.target && p.target.closest ? p.target.closest(".date-chip") : null, v = y && y.getAttribute("data-preset");
     if (v) {
       var S = I(v);
-      a.value = S.from, r.value = S.to, _(), f(), u(), m();
+      a.value = S.from, r.value = S.to, _(), f(), d(), m();
     }
   }), i && i.addEventListener("click", function() {
-    a.value = "", r.value = "", _(), f(), u(), m();
-  }), _(), u(), l(), P[d.key] = d, d;
+    a.value = "", r.value = "", _(), f(), d(), m();
+  }), _(), d(), l(), P[u.key] = u, u;
 }
 function ye(e) {
   return P[e] || null;
@@ -293,7 +293,7 @@ function H(e, a, r) {
     s.className = "toast t-" + a + (r.clubNotification ? " t-club" : ""), s.setAttribute("role", "status");
     var f = r.html ? e == null ? "" : String(e) : Q(e);
     s.innerHTML = '<span class="toast-ico">' + K(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + n + 'ms"></span></span>';
-    var c = !1, u = function(_) {
+    var c = !1, d = function(_) {
       if (!c) {
         c = !0;
         try {
@@ -307,9 +307,9 @@ function H(e, a, r) {
         }
       }
     };
-    return s._pestovoDismiss = u, s.addEventListener("click", function(_) {
+    return s._pestovoDismiss = d, s.addEventListener("click", function(_) {
       if (_ && _.target && _.target.classList && _.target.classList.contains("toast-x")) {
-        _.stopPropagation(), u(!1);
+        _.stopPropagation(), d(!1);
         return;
       }
       if (typeof r.onClick == "function") {
@@ -317,16 +317,16 @@ function H(e, a, r) {
           r.onClick();
         } catch {
         }
-        u(!1);
+        d(!1);
       } else
-        u(!1);
+        d(!1);
     }), i.appendChild(s), setTimeout(function() {
       try {
         s.classList.add("t-show");
       } catch {
       }
     }, 10), setTimeout(function() {
-      u(!1);
+      d(!1);
     }, n), s;
   } catch {
     return null;
@@ -1334,6 +1334,14 @@ var b = function() {
     club_page_hint: "Поиск работает по фамилии и номеру карты. Данные лежат в самом сайте, поэтому открываются без сети — на телефоне и в приложении так же, как на компьютере.",
     club_page_admin_hint: "Базу обновляет администратор в админке:",
     club_page_admin_link: "вкладка «База клуба»",
+    club_bases_title: "Базы клубов",
+    club_bases_sub: "Все базы клубов из реестра АГР на одном экране — со своей кнопкой обновления у каждого клуба.",
+    club_bases_heading: "Клубы и их базы",
+    club_bases_hint: "Кнопка «Обновить» пересобирает базу выбранного клуба из реестра АГР тем же конвейером, что и кнопка в админке: страницы АГР → память сайта → снимок в базе данных. Автообновление по расписанию есть только у основного клуба, остальные обновляются по кнопке.",
+    club_bases_empty: "Клубы ещё не созданы. Создать клуб можно в админке, во вкладке «База клуба».",
+    club_bases_admin_note: "Кнопки обновления доступны только администраторам. ",
+    club_bases_admin_link: "вкладка «База клуба»",
+    rg_club_all_link: "Все базы клубов →",
     rg_club_tab_players: "Игроки клуба",
     rg_club_tab_changes: "Изменения",
     rg_club_search_ph: "Поиск по фамилии или номеру карты",
@@ -2472,6 +2480,14 @@ Catalina = Natalia`,
     club_page_hint: "Search works by name and card number. The data ships with the site, so it opens offline — on a phone and in the app just like on a computer.",
     club_page_admin_hint: "An admin refreshes the base in the admin panel:",
     club_page_admin_link: "“Club base” tab",
+    club_bases_title: "Club bases",
+    club_bases_sub: "All AGR club bases on one screen — each club has its own refresh button.",
+    club_bases_heading: "Clubs and their bases",
+    club_bases_hint: "“Refresh” rebuilds the selected club’s base from the AGR registry through the same pipeline as the admin button: AGR pages → site memory → database snapshot. The scheduled rebuild exists only for the main club; the rest update on demand.",
+    club_bases_empty: "No clubs yet. Create one in the admin panel, “Club base” tab.",
+    club_bases_admin_note: "Refresh buttons are visible to admins only. ",
+    club_bases_admin_link: "“Club base” tab",
+    rg_club_all_link: "All club bases →",
     rg_club_tab_players: "Club players",
     rg_club_tab_changes: "Changes",
     rg_club_search_ph: "Search by name or card number",
@@ -2766,14 +2782,14 @@ function N() {
 N();
 typeof window < "u" && Object.assign(window, { currentLang: b, I18N: h, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
 function D(e, a, r, n, i) {
-  var o = !!i, s = o ? escapeHtml : function(d) {
-    return String(d);
-  }, f = typeof fmtTime == "function" ? fmtTime(Date.now()) : (/* @__PURE__ */ new Date()).toLocaleTimeString("ru-RU"), c = e === "referee" ? "🚨 Вызов Судьи" : "🚨 Вызов Маршала", u = o ? "<b>" : "", _ = o ? "</b>" : "", l = [];
-  l.push(o ? "<b>" + c + "</b>" : c), l.push(u + "Кто вызвал:" + _ + " " + s(r || "Игрок")), l.push(u + "Лунка:" + _ + " №" + a), l.push(u + "Время:" + _ + " " + f);
-  var m = (n || []).map(function(d) {
-    return String(d || "").trim();
+  var o = !!i, s = o ? escapeHtml : function(u) {
+    return String(u);
+  }, f = typeof fmtTime == "function" ? fmtTime(Date.now()) : (/* @__PURE__ */ new Date()).toLocaleTimeString("ru-RU"), c = e === "referee" ? "🚨 Вызов Судьи" : "🚨 Вызов Маршала", d = o ? "<b>" : "", _ = o ? "</b>" : "", l = [];
+  l.push(o ? "<b>" + c + "</b>" : c), l.push(d + "Кто вызвал:" + _ + " " + s(r || "Игрок")), l.push(d + "Лунка:" + _ + " №" + a), l.push(d + "Время:" + _ + " " + f);
+  var m = (n || []).map(function(u) {
+    return String(u || "").trim();
   }).filter(Boolean);
-  return m.length && l.push(u + "Состав флайта:" + _ + " " + s(m.join(", "))), l.join(`
+  return m.length && l.push(d + "Состав флайта:" + _ + " " + s(m.join(", "))), l.join(`
 `);
 }
 function A(e) {
@@ -2786,14 +2802,14 @@ function A(e) {
       return null;
     })
   ]).then(function(i) {
-    var o = i[0] && i[0].val() || {}, s = o.telegram || {}, f = o.vk || {}, c = String(i[1] && i[1].val() || "client"), u = String(s.groupToken || s.botToken || "").trim(), _ = String(s.groupId || s.chatId || "").trim(), l = String(s.channelId || "").trim();
+    var o = i[0] && i[0].val() || {}, s = o.telegram || {}, f = o.vk || {}, c = String(i[1] && i[1].val() || "client"), d = String(s.groupToken || s.botToken || "").trim(), _ = String(s.groupId || s.chatId || "").trim(), l = String(s.channelId || "").trim();
     return a.cfg = {
       telegram: {
-        groupToken: u,
+        groupToken: d,
         groupId: _,
         // «Или использовать один и тот же бот» (подсказка в админке):
         // для канала достаточно ID, токен берём у группы.
-        channelToken: String(s.channelToken || "").trim() || (l ? u : ""),
+        channelToken: String(s.channelToken || "").trim() || (l ? d : ""),
         channelId: l
       },
       vk: {
@@ -2812,7 +2828,7 @@ function Te(e, a, r, n, i, o, s) {
     toast("⚠️ Укажите Bot Token и Chat ID / Username для " + (r || "Telegram"), "error");
     return;
   }
-  var f = D(n, i, o, s, !0), c = typeof AbortController < "u" ? new AbortController() : null, u = c ? setTimeout(function() {
+  var f = D(n, i, o, s, !0), c = typeof AbortController < "u" ? new AbortController() : null, d = c ? setTimeout(function() {
     try {
       c.abort();
     } catch (l) {
@@ -2828,7 +2844,7 @@ function Te(e, a, r, n, i, o, s) {
     })
   };
   c && (_.signal = c.signal), fetch("https://api.telegram.org/bot" + e + "/sendMessage", _).then(function(l) {
-    return u && clearTimeout(u), l.json();
+    return d && clearTimeout(d), l.json();
   }).then(function(l) {
     if (l && l.ok)
       console.log("✅ Telegram alert delivered to " + r + ":", l.result), toast("✅ Telegram сообщение доставлено в " + (r || "чат") + "!", "success");
@@ -2837,9 +2853,9 @@ function Te(e, a, r, n, i, o, s) {
       console.error("❌ Telegram Bot API Error (" + r + "):", m), toast("❌ Ошибка Telegram (" + (r || "чат") + "): " + m, "error");
     }
   }).catch(function(l) {
-    u && clearTimeout(u);
-    var m = l && l.name === "AbortError", d = m ? "Таймаут соединения (6 сек)" : l ? l.message : "Ошибка сети";
-    console.error("❌ Telegram Fetch Error (" + r + "):", l), toast("❌ Ошибка сети / Таймаут Telegram: " + d, "error");
+    d && clearTimeout(d);
+    var m = l && l.name === "AbortError", u = m ? "Таймаут соединения (6 сек)" : l ? l.message : "Ошибка сети";
+    console.error("❌ Telegram Fetch Error (" + r + "):", l), toast("❌ Ошибка сети / Таймаут Telegram: " + u, "error");
   });
 }
 function M(e, a, r, n, i, o) {
@@ -2850,12 +2866,12 @@ function M(e, a, r, n, i, o) {
     } catch (_) {
       console.warn("[silent]", _);
     }
-  }, 6e3) : null, u = {
+  }, 6e3) : null, d = {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: a, text: s, parse_mode: "HTML" })
   };
-  return f && (u.signal = f.signal), fetch("https://api.telegram.org/bot" + e + "/sendMessage", u).then(function(_) {
+  return f && (d.signal = f.signal), fetch("https://api.telegram.org/bot" + e + "/sendMessage", d).then(function(_) {
     return c && clearTimeout(c), _.json();
   }).then(function(_) {
     if (_ && _.ok) return "sent";
@@ -2872,13 +2888,13 @@ function Re(e, a, r, n, i, o) {
 }
 function F(e, a, r, n) {
   return e = (e || "").trim(), a = (a || "").trim(), !e || !a ? (n || toast("⚠️ Укажите VK Access Token и Peer ID в настройках", "error"), Promise.resolve("not_configured")) : new Promise(function(i) {
-    var o = "_vkCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6), s = Math.floor(Math.random() * 2e9), f = null, c = null, u = !1, _ = function(d) {
-      u || (u = !0, i(d));
+    var o = "_vkCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6), s = Math.floor(Math.random() * 2e9), f = null, c = null, d = !1, _ = function(u) {
+      d || (d = !0, i(u));
     }, l = function() {
       try {
         c && c.parentNode && c.parentNode.removeChild(c);
-      } catch (d) {
-        console.warn("[silent]", d);
+      } catch (u) {
+        console.warn("[silent]", u);
       }
       try {
         delete window[o];
@@ -2887,12 +2903,12 @@ function F(e, a, r, n) {
       }
       f && clearTimeout(f);
     };
-    window[o] = function(d) {
-      if (l(), d && d.response !== void 0 && d.response)
-        n || (console.log("✅ VK message sent, id:", d.response), toast("✅ Сообщение ВКонтакте доставлено!", "success")), _("sent");
+    window[o] = function(u) {
+      if (l(), u && u.response !== void 0 && u.response)
+        n || (console.log("✅ VK message sent, id:", u.response), toast("✅ Сообщение ВКонтакте доставлено!", "success")), _("sent");
       else {
-        var g = d && d.error && d.error.error_code, p = d && d.error && d.error.error_msg ? d.error.error_msg : "Ошибка VK API";
-        console.error("❌ VK API Error " + g + ":", p, d), n ? console.warn("⚠️ VK silent send failed (code " + g + "):", p) : toast("❌ VK API: " + p, "error"), _("error: code " + (g || "?") + ": " + p);
+        var g = u && u.error && u.error.error_code, p = u && u.error && u.error.error_msg ? u.error.error_msg : "Ошибка VK API";
+        console.error("❌ VK API Error " + g + ":", p, u), n ? console.warn("⚠️ VK silent send failed (code " + g + "):", p) : toast("❌ VK API: " + p, "error"), _("error: code " + (g || "?") + ": " + p);
       }
     };
     var m = "https://api.vk.com/method/messages.send?access_token=" + encodeURIComponent(e) + "&peer_id=" + encodeURIComponent(a) + "&message=" + encodeURIComponent(r) + "&random_id=" + s + "&v=5.199&callback=" + o;
@@ -2927,30 +2943,30 @@ function T(e, a, r, n, i) {
   if (o.done[s]) return o.done[s].promise;
   var f = typeof pestovoCheckGlobalNotificationsEnabled == "function" ? pestovoCheckGlobalNotificationsEnabled().catch(function() {
     return !0;
-  }) : Promise.resolve(!0), c = f.then(function(u) {
-    return u === !1 ? { skipped: "notifications_disabled" } : A().then(function(_) {
+  }) : Promise.resolve(!0), c = f.then(function(d) {
+    return d === !1 ? { skipped: "notifications_disabled" } : A().then(function(_) {
       if (_.mode === "server")
         return typeof console < "u" && console.debug && console.debug("[alerts] delivery mode = server, browser stays silent"), { skipped: "server_mode" };
-      var l = _.telegram || {}, m = _.vk || {}, d = {}, g = {
+      var l = _.telegram || {}, m = _.vk || {}, u = {}, g = {
         "telegram:group": !!(l.groupToken && l.groupId),
         "telegram:channel": !!(l.channelToken && l.channelId),
         vk: !!(m.token && m.peerId)
       }, p = [];
       return g["telegram:group"] ? p.push(M(l.groupToken, l.groupId, e, a, r, n).then(function(y) {
-        d["telegram:group"] = y;
-      })) : d["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(M(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
-        d["telegram:channel"] = y;
-      })) : d["telegram:channel"] = "not_configured", g.vk ? p.push($(m.token, m.peerId, e, a, r, n).then(function(y) {
-        d.vk = y;
-      })) : d.vk = "not_configured", !g["telegram:group"] && !g["telegram:channel"] && !g.vk && console.warn("[alerts] в channels/ ничего не настроено — вызов никуда не отправлен"), Promise.all(p).then(function() {
-        return X(i, d, g);
+        u["telegram:group"] = y;
+      })) : u["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(M(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
+        u["telegram:channel"] = y;
+      })) : u["telegram:channel"] = "not_configured", g.vk ? p.push($(m.token, m.peerId, e, a, r, n).then(function(y) {
+        u.vk = y;
+      })) : u.vk = "not_configured", !g["telegram:group"] && !g["telegram:channel"] && !g.vk && console.warn("[alerts] в channels/ ничего не настроено — вызов никуда не отправлен"), Promise.all(p).then(function() {
+        return X(i, u, g);
       });
     });
-  }).catch(function(u) {
-    return console.warn("[alerts] delivery failed", u && u.message), { skipped: "error", error: String(u && u.message || u).slice(0, 200) };
+  }).catch(function(d) {
+    return console.warn("[alerts] delivery failed", d && d.message), { skipped: "error", error: String(d && d.message || d).slice(0, 200) };
   });
-  return o.done[s] = { promise: c, at: Date.now() }, Object.keys(o.done).forEach(function(u) {
-    Date.now() - o.done[u].at > 6e4 && delete o.done[u];
+  return o.done[s] = { promise: c, at: Date.now() }, Object.keys(o.done).forEach(function(d) {
+    Date.now() - o.done[d].at > 6e4 && delete o.done[d];
   }), c;
 }
 function X(e, a, r) {
@@ -3000,8 +3016,8 @@ export {
   ie as holeDist,
   oe as holeHcp,
   ne as holePar,
-  de as holeResClass,
-  ue as holeResName,
+  ue as holeResClass,
+  de as holeResName,
   se as holeTiming,
   ve as html,
   me as initDateRangeFilter,

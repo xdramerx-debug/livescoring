@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1a0e">
+    <meta name="description" content="Все базы клубов из реестра АГР на одном экране: свежесть данных и отдельная кнопка обновления у каждого клуба.">
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Pestovo">
+    <link rel="icon" type="image/png" href="img/logo.png">
+    <link rel="apple-touch-icon" href="img/icon-180.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png">
+    <title data-i18n="club_bases_title">Базы клубов</title>
+    <link rel="stylesheet" href="css/style.css?v=0665e4fd">
+    <link rel="stylesheet" href="css/theme-v2.css?v=265c7b83">
+    <link rel="stylesheet" href="css/design-presets.css?v=77ff3916">
+    <script src="js/ui-events.js?v=7eecb455"></script>
+    <script src="js/design-system.js?v=b78132a0"></script>
+    <link rel="stylesheet" href="css/fonts-local.css?v=8523462a">
+    <link rel="stylesheet" href="css/fontawesome-subset.css?v=d9d24dcb">
+    <link rel="stylesheet" href="css/product-ux.css?v=ad3d977a">
+    <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
+    <link rel="stylesheet" href="css/pr164.css?v=a5317bf8">
+    <link rel="stylesheet" href="css/pr164-adapter.css?v=fc8b6b09">
+    <style>
+        .club-bases-row{display:flex;align-items:center;gap:14px;padding:14px 4px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+        .club-bases-row:last-child{border-bottom:none;}
+        .club-bases-info{flex:1 1 280px;min-width:0;}
+        .club-bases-name{font-size:15px;font-weight:800;color:var(--white);overflow:hidden;text-overflow:ellipsis;}
+        .club-bases-badge{display:inline-block;vertical-align:middle;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#0b1a0e;background:var(--gold);border-radius:6px;padding:2px 7px;margin-left:8px;}
+        .club-bases-meta{font-size:12px;color:var(--muted);margin-top:4px;}
+        .club-bases-source{font-size:11px;color:var(--muted);margin-top:2px;opacity:.85;}
+        .club-bases-actions{display:flex;gap:8px;align-items:center;flex:0 0 auto;flex-wrap:wrap;}
+        .club-bases-progress{margin-top:8px;max-width:420px;}
+        .club-bases-row.is-busy .club-bases-refresh{opacity:.6;pointer-events:none;}
+    </style>
+</head>
+<body class="pv-ux pv-has-bottomnav">
+<a class="pv-skip-link" href="#pv-main" data-i18n="pv_skip_content">К содержимому</a>
+<nav class="nav" id="main-nav"><div class="container nav-c">
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:nowrap;">
+        <a href="index.html" class="nav-brand">
+            <img src="img/logo.png" alt="Pestovo" class="nav-logo">
+            <span class="nav-brand-text" data-i18n="brand_name">Пестово</span>
+        </a>
+        <div id="nav-weather-container"></div>
+    </div>
+    <button class="nav-toggle" id="nav-toggle"><span></span><span></span><span></span></button>
+    <div class="nav-menu" id="nav-menu">
+        <a href="index.html" class="nav-link" data-i18n="nav_home">Главная</a>
+        <a href="setup-round.html" class="nav-link" data-i18n="nav_round">Раунд</a>
+        <a href="leaderboard.html" class="nav-link" data-i18n="nav_leaderboard">Все раунды</a>
+        <a href="players.html" class="nav-link" data-i18n="nav_players">Игроки</a>
+        <a href="tournaments.html" class="nav-link" data-i18n="nav_tournaments">Турниры</a>
+        <a href="handicap.html" class="nav-link" data-i18n="nav_handicaps">Гандикапы</a>
+        <div class="nav-auth" id="nav-auth"></div>
+    </div>
+</div></nav>
+
+<div class="page-head"><div class="container">
+    <h1 class="page-title"><i class="fas fa-database"></i> <span data-i18n="club_bases_title">Базы клубов</span></h1>
+    <p class="page-sub" data-i18n="club_bases_sub">Все базы клубов из реестра АГР на одном экране — со своей кнопкой обновления у каждого клуба.</p>
+</div></div>
+
+<main id="pv-main" tabindex="-1" class="container clarity-page-main" style="padding-top:24px;padding-left:20px;padding-right:20px;padding-bottom:60px;">
+    <div class="card" style="margin-bottom:20px;">
+        <h2><i class="fas fa-users"></i> <span data-i18n="club_bases_heading">Клубы и их базы</span></h2>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px;" data-i18n="club_bases_hint">
+            Кнопка «Обновить» пересобирает базу выбранного клуба из реестра АГР тем же конвейером,
+            что и кнопка в админке: страницы АГР → память сайта → снимок в базе данных.
+            Автообновление по расписанию есть только у основного клуба, остальные обновляются по кнопке.
+        </p>
+        <div id="club-bases-list" aria-live="polite"></div>
+        <p id="club-bases-empty" hidden style="color:var(--muted);font-size:13px;" data-i18n="club_bases_empty">Клубы ещё не созданы. Создать клуб можно в админке, во вкладке «База клуба».</p>
+        <p id="club-bases-status" role="status" style="font-size:13px;margin-top:10px;min-height:20px;color:var(--muted);"></p>
+        <p style="font-size:12px;color:var(--muted);margin-top:14px;">
+            <span id="club-bases-admin-note" data-i18n="club_bases_admin_note">Кнопки обновления доступны только администраторам.</span>
+            <a href="admin.html#tab-rusgolf" style="color:var(--gold);font-weight:700;" data-i18n="club_bases_admin_link">вкладка «База клуба»</a>
+        </p>
+    </div>
+</main>
+
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.181.0</span></p></div></div></footer>
+<script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
+<script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
+<script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
+<script defer src="js/firebase-config.js?v=715c9693"></script>
+<script type="module" src="dist/livescoring-modules.js?v=2f7c5feb"></script>
+<script defer src="js/qr-url.js?v=fb4a1649"></script>
+<script defer src="js/utils.js?v=61b14756"></script>
+<script defer src="js/pwa.js?v=ac9c44fd"></script>
+<script defer src="js/product-ux.js?v=7e3a34bc"></script>
+<script defer src="js/rusgolf-client.js?v=6683fc55"></script>
+<script defer src="js/club-store.js?v=c61f6394"></script>
+<script defer src="js/admin-club-base.js?v=667f1d42"></script>
+<script defer src="js/club-bases.js?v=8ef79876"></script>
+</body>
+</html>

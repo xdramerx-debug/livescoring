@@ -91,7 +91,7 @@ for (const f of jsFiles) {
 }
 assert.deepStrictEqual(declarers, ['utils.js'],
     'onAuthReady должна быть объявлена только в js/utils.js, найдено: ' + declarers.join(', '));
-const expected = ['admin.js', 'live.js', 'marker.js', 'scorer.js', 'tournament-public.js'];
+const expected = ['admin.js', 'club-bases.js', 'live.js', 'marker.js', 'scorer.js', 'tournament-public.js'];
 assert.deepStrictEqual(registrants.sort(), expected,
     'набор зарегистрировавшихся страниц изменился: ' + registrants.sort().join(', '));
 

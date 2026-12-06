@@ -9,6 +9,9 @@
 //
 // Ключ и файл хранятся в settings/rusgolf/clubs/<key>, чтобы новая страница
 // работала и на чужом браузере, где этот клуб ещё ни разу не открывали.
+// Базу клуба могут собрать на другой машине (кнопка в админке пишет
+// снимок в Realtime Database), поэтому страница сверяет два носителя —
+// файл репозитория и снимок в RTDB (js/club-store.js) — и показывает свежий.
 (function (root) {
     'use strict';
 
@@ -198,10 +201,17 @@
             state.club = info.club || '';
             state.file = info.file;
             renderHead();
+            var store = root.ClubBaseStore;
+            if (store) {
+                // Файл может отсутствовать/устареть: свежий снимок лежит в RTDB.
+                return store.loadFile(info.file).then(function () {
+                    return store.sync(key);
+                }).then(function (res) { return !!(res && res.entry); });
+            }
             return loadFile(info.file);
-        }).then(function (ok) {
+        }).then(function () {
             refreshPeople();
-            if (!ok && !state.people.length) {
+            if (!state.people.length) {
                 var sub = el('club-page-sub');
                 if (sub) {
                     sub.textContent = t('Базы этого клуба ещё нет — её собирает администратор в админке.',

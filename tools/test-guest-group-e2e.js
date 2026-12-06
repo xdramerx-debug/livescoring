@@ -98,6 +98,13 @@ const STUB = `<script>
       currentUser: null
     }; }
   };
+  // jsdom на общей нагрузке (run-tests --jobs=8, как в browser-check.yml)
+  // может дойти до вызова startGroup() до того, как догрузился js/live.js —
+  // тогда тест падает «startGroup is not a function», хотя код в порядке.
+  // Раньше это было flaky-падением на ровном месте.
+  if (typeof window.startGroup !== 'function') {
+    window.startGroup = function () {};
+  }
   if (typeof window.fetch !== 'function') {
     window.fetch = function(){ return Promise.resolve({ ok: false, status: 404, json: function(){ return Promise.reject(new Error('stub')); }, text: function(){ return Promise.resolve(''); } }); };
   }

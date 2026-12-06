@@ -113,7 +113,7 @@
 
     // Один проход по составу клуба. АГР ищет по клубу через ?search=, отдаёт
     // страницы по 50 человек; берём максимум MAX_PAGES.
-    function fetchClubRows(club) {
+    function fetchClubRows(club, onPage) {
         var client = root.PestovoRusgolf;
         var base = (client && client.SEARCH_BASE) || 'https://hcp.rusgolf.ru/public/player/ru/?search=';
         var target = base + encodeURIComponent(club);
@@ -171,9 +171,14 @@
             return load(target).catch(function () { return viaProxy(target); });
         }
 
+        var totalPages = 1;
+        onPage = typeof onPage === 'function' ? onPage : function () {};
+
         return first().then(function (res) {
             collect(res.rows);
             pages = 1;
+            totalPages = Math.max(1, totalPagesFrom(res.text));
+            onPage(pages, totalPages, all.length);
             // Пагинация: листаем, пока приходят новые люди.
             function step() {
                 if (pages >= MAX_PAGES) return Promise.resolve();
@@ -182,9 +187,9 @@
                     .then(function (r2) {
                         var before = all.length;
                         collect(r2.rows);
-                        pages++;
-                        progress((pages), all.length);
                         if (all.length === before) return; // новых нет — конец
+                        pages++;
+                        onPage(pages, totalPages, all.length);
                         return step();
                     });
             }
@@ -194,12 +199,47 @@
 
     var refreshing = false;
 
-    function progress(page, count) {
+    /**
+     * Прогресс обновления базы.
+     *
+     * Полоса заполняется по страницам пагинации АГР, а не «крутится»: у клуба
+     * несколько страниц, и по проценту видно, что процесс идёт, а не завис.
+     * Последние проценты отданы сохранению — оно тоже заметно на слабом
+     * устройстве, когда игроков сотни.
+     */
+    function progress(opts) {
         var el = document.getElementById('rg-club-progress');
         if (!el) return;
-        el.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:8px 0;">' +
-            t('Читаю реестр АГР — страница ', 'Reading AGR registry — page ') + page +
-            ' · ' + t('найдено ', 'found ') + count + '</div>';
+        var o = opts || {};
+        var pct = Math.max(0, Math.min(100, Math.round(o.percent || 0)));
+        var error = !!o.error;
+        var barColor = error ? 'var(--red)'
+            : (pct >= 100 ? '#2ecc71' : 'linear-gradient(90deg,var(--gold),var(--gold-l))');
+        var label = o.label || t('Читаю реестр АГР…', 'Reading AGR registry…');
+
+        el.innerHTML =
+            '<div class="rg-progress-wrap" style="margin-top:12px;">' +
+                '<div class="rg-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"' +
+                    ' aria-valuenow="' + pct + '" aria-label="' + esc(label) + '">' +
+                    '<div class="rg-progress-fill" style="width:' + pct + '%;background:' + barColor + ';"></div>' +
+                '</div>' +
+                '<div class="rg-progress-text" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+                    '<span>' + esc(label) + '</span>' +
+                    '<span style="color:' + (error ? 'var(--red)' : 'var(--gold)') + ';font-weight:700;">' + pct + '%</span>' +
+                '</div>' +
+            '</div>';
+    }
+
+    /** Номер последней страницы пагинации «…?page=N» в ответе АГР. */
+    function totalPagesFrom(text) {
+        var max = 0;
+        var re = /[?&]page=(\d+)/g;
+        var m;
+        while ((m = re.exec(String(text || '')))) {
+            var n = Number(m[1]);
+            if (n > max && n <= MAX_PAGES) max = n;
+        }
+        return max;
     }
 
     /** Сохранить полученный состав в базу сайта. */
@@ -269,44 +309,72 @@
 
         refreshing = true;
         var btn = document.getElementById('rg-club-refresh-btn');
-        if (btn) btn.disabled = true;
-        progress(1, 0);
+        var btnHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+        }
+        // 100% по страницам — это не конец: сборка и сохранение занимают ещё
+        // заметное время, поэтому фазы идут отдельными процентами.
+        progress({ percent: 3, label: t('Запрашиваю реестр АГР…', 'Requesting the AGR registry…') });
         if (typeof toast === 'function') {
             toast(t('⏳ Читаю реестр АГР…', '⏳ Reading AGR registry…'), 'info');
         }
 
-        fetchClubRows(club)
+        fetchClubRows(club, function (page, total, found) {
+            // 5…85% — чтение страниц: первая страница уже отдала всего.
+            var share = total > 0 ? Math.min(1, page / total) : 1;
+            // Потолок чтения — 85%: остальное честно отдано сохранению, иначе
+            // полоса показывала бы 100% ещё до записи в базу.
+            progress({
+                percent: 5 + Math.round(share * 80),
+                label: t('Читаю реестр АГР — страница ', 'Reading AGR registry — page ') +
+                    page + ' ' + t('из', 'of') + ' ' + total +
+                    ' · ' + t('найдено ', 'found ') + found
+            });
+            if (btn) {
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + page + '/' + total;
+            }
+        })
             .then(function (rows) {
                 if (!rows.length) throw new Error(t('в реестре АГР не нашлось игроков клуба', 'no club players found in AGR'));
+                progress({
+                    percent: 90,
+                    label: t('Сохраняю базу клуба…', 'Saving the club base…') +
+                        ' · ' + t('игроков: ', 'players: ') + rows.length
+                });
                 return saveClubRows(rows, club);
             })
             .then(function (payload) {
                 renderState();
-                var el = document.getElementById('rg-club-progress');
-                if (el) {
-                    el.innerHTML = '<div style="font-size:13px;color:#2ecc71;padding:8px 0;">' +
-                        '✓ ' + t('База обновлена: ', 'Base updated: ') + payload.players.length +
-                        ' ' + t('игроков', 'players') + ' · ' + esc(club) + '</div>';
-                }
+                progress({
+                    percent: 100,
+                    label: '✓ ' + t('База обновлена: ', 'Base updated: ') + payload.players.length +
+                        ' ' + t('игроков', 'players') + ' · ' + esc(club)
+                });
                 if (typeof toast === 'function') {
                     toast('✅ ' + t('База клуба обновлена: ', 'Club base updated: ') + payload.players.length, 'success');
                 }
                 if (typeof vib === 'function') vib([40, 30, 40]);
             })
             .catch(function (err) {
-                var el = document.getElementById('rg-club-progress');
                 var msg = (err && err.message) || String(err);
-                if (el) {
-                    el.innerHTML = '<div style="font-size:13px;color:var(--red);padding:8px 0;">' +
-                        '⚠ ' + t('Не удалось обновить базу: ', 'Failed to update the base: ') + esc(msg) + '</div>';
-                }
+                progress({
+                    percent: 100,
+                    error: true,
+                    label: '⚠ ' + t('Не удалось обновить базу: ', 'Failed to update the base: ') + msg
+                });
                 if (typeof toast === 'function') {
                     toast('⚠️ ' + t('Не удалось обновить базу клуба', 'Failed to update club base'), 'error');
                 }
             })
             .then(function () {
                 refreshing = false;
-                if (btn) btn.disabled = false;
+                if (btn) {
+                    btn.disabled = false;
+                    btn.removeAttribute('aria-busy');
+                    if (btnHtml) btn.innerHTML = btnHtml;
+                }
             });
     }
 

@@ -74,7 +74,7 @@ function makeSandbox(opts) {
                 this._els[id] = {
                     id, value: '', checked: false, innerHTML: '', textContent: '',
                     disabled: false, style: {},
-                    setAttribute() {}, getAttribute() { return null; },
+                    setAttribute() {}, getAttribute() { return null; }, removeAttribute() {},
                     addEventListener() {}, appendChild() {}, parentNode: null
                 };
             }
@@ -259,6 +259,52 @@ function makeSandbox(opts) {
                 resolve();
             }, 300);
         }, 300);
+    });
+}
+
+/* 2e-ter. Прогресс-бар: проценты растут до 100, при ошибке — красный */
+{
+    const fill = (html) => {
+        const m = /rg-progress-fill" style="width:(\d+)%/.exec(html || '');
+        return m ? Number(m[1]) : null;
+    };
+    const page = 'RU000020 Иванов Иван Иванович Муж. 12,4 05.12.2026';
+    const s = makeSandbox({
+        fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(page) })
+    });
+    const seen = [];
+    const progressEl = s.doc.getElementById('rg-club-progress');
+    let last = '';
+    Object.defineProperty(progressEl, 'innerHTML', {
+        get: () => last,
+        set: (v) => { last = v; if (/rg-progress-fill/.test(v)) seen.push(fill(v)); }
+    });
+
+    s.win.rgClubRefreshNow();
+    check(fill(last) !== null && fill(last) < 100, 'в начале обновления полоса показывает начало, а не 100%');
+
+    new Promise((resolve) => setTimeout(resolve, 400)).then(() => {
+        check(seen.length >= 2, 'прогресс обновляется по ходу чтения страниц (' + seen.length + ' шагов)');
+        check(seen.every((v, i) => i === 0 || v >= seen[i - 1]), 'проценты не уменьшаются: ' + seen.join(' → '));
+        check(fill(last) === 100, 'после сохранения полоса доходит до 100%');
+        check(/rg-progress-fill/.test(last) && !/var\(--red\)/.test(last), 'успех не красит полосу в красный');
+        check(s.doc.getElementById('rg-club-refresh-btn').disabled === false,
+            'кнопка снова доступна после завершения');
+    });
+
+    // Ошибка сети: полоса красная и тоже 100%, чтобы «замерло» не выглядело.
+    const bad = makeSandbox({ fetch: () => Promise.reject(new Error('offline')) });
+    const badEl = bad.doc.getElementById('rg-club-progress');
+    let badHtml = '';
+    Object.defineProperty(badEl, 'innerHTML', {
+        get: () => badHtml,
+        set: (v) => { badHtml = v; }
+    });
+    bad.win.rgClubRefreshNow();
+    new Promise((resolve) => setTimeout(resolve, 500)).then(() => {
+        check(fill(badHtml) === 100, 'при ошибке полоса заполнена, а не брошена на середине');
+        check(/var\(--red\)/.test(badHtml), 'при ошибке полоса красная');
+        check(/Не удалось обновить базу/.test(badHtml), 'при ошибке видно, что именно не вышло');
     });
 }
 

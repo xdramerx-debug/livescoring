@@ -1,0 +1,83 @@
+name: AGR club registry
+
+# Локальная база клуба «Пестово» из реестра АГР (js/agr-registry.js).
+#
+# Зачем: кнопка «Обновить гандикап из АГР» находит игроков клуба в этом файле —
+# мгновенно, без сети, без прокси и без серверной функции. Состав клуба и
+# гандикапы нужно освежать, отсюда ежедневная пересборка.
+#
+# Расписание: 21:00 UTC = 00:00 МСК (Москва, UTC+3, без перехода на летнее
+# время). GitHub cron всегда в UTC.
+# Запуск вручную: Actions → AGR club registry → Run workflow.
+on:
+  schedule:
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+  # Первая сборка не должна ждать ночи: меняется сборщик или сам файл — сразу
+  # пересобираем. Коммит бота с GITHUB_TOKEN новых запусков не порождает.
+  push:
+    branches:
+      - arena/01a02acd-livescoring
+    paths:
+      - 'tools/build-agr-club-registry.js'
+      - '.github/workflows/agr-club-registry.yml'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: agr-club-registry
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    # Один клуб — это 5 страниц, обычно меньше двух минут. Потолок на случай
+    # зависшего прокси.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          # Нужен push в защищённую ветку: без своего токена GITHUB_TOKEN не
+          # имеет права писать в неё (это и ломало прошлую попытку). Если
+          # секрет AGR_PUSH_TOKEN не задан, checkout работает как обычно.
+          token: ${{ secrets.AGR_PUSH_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Собрать состав клуба из АГР
+        run: |
+          set +e
+          node tools/build-agr-club-registry.js 2>&1 | tee agr-club-build.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" -ne 0 ]; then
+            MSG=$(tail -c 900 agr-club-build.log | tr '\n' '~')
+            echo "::error title=agr-club($CODE)::$MSG"
+          fi
+          exit $CODE
+
+      - name: Обновить версии ассетов
+        run: node tools/rev-assets.js || echo "rev-assets не удался — коммичу без него"
+
+      - name: Проверить собранный реестр
+        run: node tools/check-agr-club-registry.js
+
+      - name: Закоммитить реестр
+        run: |
+          git config user.name "agr-registry-bot"
+          git config user.email "actions@github.com"
+          git add js/agr-registry.js sw.js agr-club-build.log
+          if git diff --cached --quiet; then
+            echo "Реестр без изменений"
+            exit 0
+          fi
+          SUMMARY=$(node -e "const fs=require('fs'),vm=require('vm');const sb={window:{}};sb.window.window=sb.window;vm.createContext(sb);vm.runInContext(fs.readFileSync('js/agr-registry.js','utf8'),sb);const r=sb.window.PestovoAgrRegistry;console.log((r.people||[]).length+' игроков, HI от '+r.newestHcpDate)")
+          git commit -m "АГР: обновление базы клуба — $SUMMARY (авто)"
+          git push origin "HEAD:${{ github.ref_name }}" || {
+            echo "::error title=push::не удалось запушить. Нужен секрет AGR_PUSH_TOKEN (PAT с правом contents:write) — иначе ветка защищена и бот не может писать."
+            exit 1
+          }

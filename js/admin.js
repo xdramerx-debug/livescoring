@@ -471,6 +471,8 @@ function switchTabApply(t, b) {
         if (typeof loadRusgolfModeSettings === 'function') loadRusgolfModeSettings(); // js/admin-agr.js
         if (typeof loadRusgolfProxySettings === 'function') loadRusgolfProxySettings(); // js/admin-agr.js
         if (typeof nmLoadSettings === 'function') nmLoadSettings(); // js/admin-name-forms.js
+        // Карточка «База клуба»: что в локальном реестре и настройки автообновления.
+        if (typeof rgClubLoadSettings === 'function') rgClubLoadSettings(); // js/admin-club-base.js
         try { if (typeof rgRefreshSyncScopeHint === 'function') rgRefreshSyncScopeHint(); } catch (eRg) { console.warn("[silent]", eRg); }
     }
     if (t === 'players') {

@@ -21,7 +21,7 @@
         // она живёт в js/admin-groups.js, поэтому группа грузится и здесь.
         players: ['players', 'display', 'groups'],
         importexport: ['xlsx', 'importexport'],
-        rusgolf: ['xlsx', 'players', 'rgclient', 'rusgolf'],
+        rusgolf: ['xlsx', 'players', 'rgclient', 'rusgolf', 'clubbase'],
         // «Управление данными»: удаление (js/admin-groups.js) и бэкап/CSV
         // (js/admin-exports.js) раньше не грузились вовсе — кнопки были
         // мёртвыми: клик писал «нет обработчика» и ничего не происходил.

@@ -17,7 +17,7 @@ const Z = "Пестово", xe = 72, ee = "МО, г. Мытищи, Николь�
   16: { p: 4, hcp: 14, bk: 423, bl: 391, wh: 368, rd: 312 },
   17: { p: 3, hcp: 10, bk: 199, bl: 188, wh: 174, rd: 151 },
   18: { p: 4, hcp: 6, bk: 375, bl: 349, wh: 335, rd: 302 }
-}, G = { 1: 15, 2: 15, 3: 20, 4: 12, 5: 15, 6: 15, 7: 15, 8: 12, 9: 20, 10: 20, 11: 15, 12: 15, 13: 12, 14: 15, 15: 20, 16: 15, 17: 12, 18: 15 }, ae = { bk: "Чёрный", bl: "Синий", wh: "Белый", rd: "Красный" }, te = ["bk", "bl", "wh", "rd"], re = {
+}, O = { 1: 15, 2: 15, 3: 20, 4: 12, 5: 15, 6: 15, 7: 15, 8: 12, 9: 20, 10: 20, 11: 15, 12: 15, 13: 12, 14: 15, 15: 20, 16: 15, 17: 12, 18: 15 }, ae = { bk: "Чёрный", bl: "Синий", wh: "Белый", rd: "Красный" }, te = ["bk", "bl", "wh", "rd"], re = {
   men: { bk: { cr: 76, sr: 144 }, bl: { cr: 73.8, sr: 137 }, wh: { cr: 72, sr: 135 }, rd: { cr: 69.2, sr: 134 } },
   women: { bl: { cr: 80.8, sr: 153 }, wh: { cr: 78.6, sr: 143 }, rd: { cr: 75.2, sr: 136 } }
 };
@@ -31,9 +31,9 @@ function oe(e) {
   return w[e] ? w[e].hcp : e;
 }
 function se(e) {
-  return G[e] || 15;
+  return O[e] || 15;
 }
-typeof window < "u" && Object.assign(window, { CLUB: Z, TOTAL_PAR: 72, ADDR: ee, HOLES: w, TIMINGS: G, TEES: ae, TEE_ORDER: te, COURSE_RATINGS: re, holePar: ne, holeDist: ie, holeHcp: oe, holeTiming: se });
+typeof window < "u" && Object.assign(window, { CLUB: Z, TOTAL_PAR: 72, ADDR: ee, HOLES: w, TIMINGS: O, TEES: ae, TEE_ORDER: te, COURSE_RATINGS: re, holePar: ne, holeDist: ie, holeHcp: oe, holeTiming: se });
 function _e(e) {
   return e == null || isNaN(e) ? "—" : e === 0 ? "E" : e > 0 ? "+" + e : "" + e;
 }
@@ -265,7 +265,7 @@ function we(e, a) {
   e && (e.innerHTML = a == null ? "" : String(a));
 }
 typeof window < "u" && Object.assign(window, { esc: j, html: ve, setSafeHtml: we });
-var H = 3e3;
+var L = 3e3;
 function z() {
   if (typeof document > "u" || !document.body) return null;
   var e = document.getElementById("toast-root");
@@ -274,9 +274,9 @@ function z() {
 function K(e) {
   return e === "error" ? '<i class="fas fa-triangle-exclamation"></i>' : e === "warn" ? '<i class="fas fa-bell"></i>' : e === "info" ? '<i class="fas fa-circle-info"></i>' : '<i class="fas fa-circle-check"></i>';
 }
-function L(e, a, r) {
+function H(e, a, r) {
   a = a || "success", r = r || {};
-  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : H;
+  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : L;
   try {
     if (typeof document > "u" || !document.body) return null;
     var i = z();
@@ -336,10 +336,10 @@ function Se(e, a) {
   a = a || {};
   var r = (e || []).slice();
   if (r.length) {
-    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = H + n;
+    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = L + n;
     r.forEach(function(o, s) {
       setTimeout(function() {
-        typeof o == "string" ? L(o, a.type || "warn", a.toastOpts || {}) : L(o.msg || o.html || "", o.type || a.type || "warn", o.opts || a.toastOpts || {});
+        typeof o == "string" ? H(o, a.type || "warn", a.toastOpts || {}) : H(o.msg || o.html || "", o.type || a.type || "warn", o.opts || a.toastOpts || {});
       }, s * i);
     });
   }
@@ -368,7 +368,7 @@ function Q(e) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: H, ensureToastRoot: z, toastIconFor: K, toast: L, toastSequence: Se, isPlayerModeEnabled: W, vib: Pe, escapeHtml: Q });
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: Pe, escapeHtml: Q });
 var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
@@ -1323,6 +1323,17 @@ var h = function() {
     tab_rusgolf: "RUSGOLF 🇷🇺",
     imp_exp_title: "Импорт и экспорт игроков (Excel)",
     imp_exp_sub: "Выгружайте список игроков в таблицу Excel и импортируйте игроков обратно: имя, фамилия и точный гандикап.",
+    rg_club_title: "База клуба — локальный реестр АГР",
+    rg_club_sub: "Состав вашего клуба лежит в самом сайте: поиск мгновенный, офлайн и без прокси. Здесь же обновление по запросу, автообновление и добавление игроков клуба на сайт.",
+    rg_club_name_label: "Клуб в реестре АГР",
+    rg_club_refresh: "Обновить базу по запросу",
+    rg_club_add_all: "Добавить игроков клуба на сайт",
+    rg_auto_title: "Настройки автообновления",
+    rg_auto_enable: "Обновлять базу клуба автоматически",
+    rg_auto_enable_hint: "Сервер ежедневно пересобирает состав клуба из реестра АГР. По умолчанию включено.",
+    rg_auto_time: "Время обновления (МСК)",
+    rg_auto_club: "Клуб",
+    rg_auto_note: "Базу пересобирает сервер (GitHub Actions) — вкладка админки для этого открытой быть не должна. Время переводится в UTC автоматически. Если у сайта нет доступа к GitHub, время сохранится и применится при следующей правке расписания.",
     rg_title: "Проверка гандикапа — база АГР России",
     rg_sub: "Поиск точного гандикапа (HI) игрока в официальной базе Ассоциации гольфа России (hcp.rusgolf.ru) с возможностью добавить игрока к себе на сайт.",
     admin_panel_link: "Админка",
@@ -2436,6 +2447,17 @@ Catalina = Natalia`,
     tab_rusgolf: "RUSGOLF 🇷🇺",
     imp_exp_title: "Player Import & Export (Excel)",
     imp_exp_sub: "Export the player list to an Excel table and import players back: first name, last name and exact handicap.",
+    rg_club_title: "Club base — local AGR registry",
+    rg_club_sub: "Your club roster ships with the site: instant lookup, offline and without proxies. Refresh on demand, configure auto-update and add club players here.",
+    rg_club_name_label: "Club in the AGR registry",
+    rg_club_refresh: "Refresh the base now",
+    rg_club_add_all: "Add club players to the site",
+    rg_auto_title: "Auto-update settings",
+    rg_auto_enable: "Update the club base automatically",
+    rg_auto_enable_hint: "The server rebuilds the club roster from the AGR registry every day. On by default.",
+    rg_auto_time: "Update time (Moscow)",
+    rg_auto_club: "Club",
+    rg_auto_note: "The server (GitHub Actions) rebuilds the base — the admin tab does not need to stay open. The time is converted to UTC automatically. If the site has no GitHub access, the time is stored and applied on the next schedule edit.",
     rg_title: "Handicap Lookup — RGA Database",
     rg_sub: "Look up a player's exact Handicap Index (HI) in the official Russian Golf Association database (hcp.rusgolf.ru) and add players to your site.",
     admin_panel_link: "Admin Panel",
@@ -2853,7 +2875,7 @@ function F(e, a, r, n) {
     }, 1e4), (document.head || document.body).appendChild(c);
   });
 }
-function O(e, a, r, n) {
+function G(e, a, r, n) {
   return D(e, a, r, n, !1);
 }
 function Ce(e, a, r, n, i, o) {
@@ -2861,12 +2883,12 @@ function Ce(e, a, r, n, i, o) {
     toast("⚠️ Укажите VK Access Token и Peer ID в настройках", "error");
     return;
   }
-  var s = O(r, n, i, o);
+  var s = G(r, n, i, o);
   F(e, a, s, !1);
 }
 function $(e, a, r, n, i, o) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
-  var s = O(r, n, i, o);
+  var s = G(r, n, i, o);
   return F(e, a, s, !0);
 }
 function Ae(e, a, r, n, i) {
@@ -2918,7 +2940,7 @@ function X(e, a, r) {
     return console.warn("[alerts] delivery report not saved", o && o.message), n;
   });
 }
-typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: M, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: O, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
+typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: M, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: G, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
 export {
   ee as ADDR,
   Z as CLUB,
@@ -2928,8 +2950,8 @@ export {
   b as I18N,
   ae as TEES,
   te as TEE_ORDER,
-  G as TIMINGS,
-  H as TOAST_DURATION_MS,
+  O as TIMINGS,
+  L as TOAST_DURATION_MS,
   xe as TOTAL_PAR,
   x as applyTranslations,
   D as buildOfficialCallText,
@@ -2974,7 +2996,7 @@ export {
   we as setSafeHtml,
   Y as t,
   fe as tnDateTs,
-  L as toast,
+  H as toast,
   K as toastIconFor,
   Se as toastSequence,
   ke as toggleLang,
@@ -2982,6 +3004,6 @@ export {
   N as updateFooterYear,
   J as updateLangButtons,
   Pe as vib,
-  O as vkBuildAlertText,
+  G as vkBuildAlertText,
   F as vkSendMessageJsonp
 };

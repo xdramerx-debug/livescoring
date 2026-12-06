@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.181.0-07ce7910';
+const CACHE_NAME = 'pestovo-v1.182.0-2e4df2b5';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin
@@ -97,7 +97,7 @@ const STATIC_ASSETS = [
     'js/qr-code.js?v=2a26e819',
     'js/qr-start.js?v=6550e4f4',
     'js/qr-url.js?v=fb4a1649',
-    'js/round-setup.js?v=62fbe23d',
+    'js/round-setup.js?v=c8e67df4',
     'js/rusgolf-client.js?v=6683fc55',
     'js/score-display.js?v=8c8f213a',
     'js/score-kiosk.js?v=fda399fb',

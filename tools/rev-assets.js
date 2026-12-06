@@ -218,7 +218,9 @@ if (fs.existsSync(clubsPath)) {
     // отступа эвристика test-build-public считала его глобалом верхнего
     // уровня и падала на переименовании при минификации.
     const payload = '    var PESTOVO_AGR_CLUBS = ' +
-        JSON.stringify(catalog.map(function (c) { return { name: c.name, address: c.address || '' }; })) +
+        JSON.stringify(catalog.map(function (c) {
+            return { name: c.name, address: c.address || '', search: c.search || '' };
+        })) +
         ';';
     const src = fs.readFileSync(clubsModulePath, 'utf8');
     const from = src.indexOf(CLUBS_BEGIN);

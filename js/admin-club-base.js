@@ -11,13 +11,14 @@
 //
 // Зависимости: PestovoRusgolf (клиент АГР), PestovoAgrRegistry (файл базы),
 // rgCreateNewPlayerFromAgr/rgFindLocalMatch/rgUpdateHcpOf (js/admin-agr.js),
-// db (Realtime Database), toast.
+// db (Realtime Database), toast. Свежесть базы сверяет js/club-store.js
+// (ClubBaseStore): файл репозитория против снимка в Realtime Database,
+// побеждает более свежий.
 (function (root) {
     'use strict';
 
     var SETTINGS_PATH = 'settings/rusgolf/auto';
     var CLUBS_PATH = 'settings/rusgolf/clubs';
-    var REGISTRY_PATH = 'js/agr-registry.js';
     var DEFAULTS = { enabled: true, time: '00:00', club: 'Пестово' };
     var MAX_PAGES = 40;
 
@@ -308,10 +309,11 @@
     function loadClubFile(file) {
         if (!file || !root.document || !root.document.createElement) return Promise.resolve(false);
         var map = root.PestovoAgrRegistries || {};
-        if (map[currentKey] && map[currentKey].people && map[currentKey].people.length) {
+        if (map[currentKey] && map[currentKey].people && map[currentKey].people.length && !root.ClubBaseStore) {
             return Promise.resolve(true);
         }
-        return new Promise(function (resolve) {
+        var store = root.ClubBaseStore;
+        var load = store ? store.loadFile(file) : new Promise(function (resolve) {
             var script = root.document.createElement('script');
             script.src = file + '?t=' + Date.now();
             script.async = true;
@@ -320,11 +322,22 @@
                 resolve(true);
             };
             script.onerror = function () {
-                // Файла ещё нет — это нормально для только что созданного клуба.
                 if (script.parentNode) script.parentNode.removeChild(script);
                 resolve(false);
             };
             (root.document.head || root.document.body).appendChild(script);
+        });
+        // Файл — только один из двух носителей базы. Снимок в Realtime
+        // Database пишет кнопка «Обновить базу по запросу»; если он свежее
+        // файла (или файла ещё нет), показывать нужно его — иначе после
+        // создания клуба база «не сохранялась»: файл никто не собирал.
+        return load.then(function (ok) {
+            if (store) {
+                return store.sync(currentKey).then(function (res) {
+                    return !!(res && res.entry) || !!ok;
+                });
+            }
+            return ok;
         });
     }
 
@@ -371,28 +384,14 @@
     }
 
     /**
-     * Перечитать файл базы после обновления.
+     * Перечитать базу после обновления.
      *
-     * Страница админки живёт долго, а js/agr-registry.js уже загружен в память:
-     * без перезагрузки файла мы бы показывали старые цифры. Грузим с меткой
-     * времени, чтобы браузер и Service Worker не отдали копию из кэша.
+     * Страница админки живёт долго, а файл базы уже загружен в память: без
+     * перечитывания мы бы показывали старые цифры. Сверяем оба носителя
+     * (файл + Realtime Database) — выигрывает та, что свежее.
      */
     function reloadRegistry() {
-        return new Promise(function (resolve) {
-            if (!root.document || !root.document.createElement) { resolve(false); return; }
-            var script = root.document.createElement('script');
-            script.src = REGISTRY_PATH + '?t=' + Date.now();
-            script.async = true;
-            script.onload = function () {
-                if (script.parentNode) script.parentNode.removeChild(script);
-                resolve(true);
-            };
-            script.onerror = function () {
-                if (script.parentNode) script.parentNode.removeChild(script);
-                resolve(false);
-            };
-            (root.document.head || root.document.body).appendChild(script);
-        });
+        return loadClubFile(currentMeta().file || '');
     }
 
     // ─────────────────────── обновление по запросу ───────────────────────
@@ -573,7 +572,15 @@
         var options = opts || {};
         // Приводим к формату файла базы: строка на игрока.
         var merged = {};
-        var activeReg = currentRegistry();
+        var key = options.key || currentKey;
+        // Тянем «до» из базы того клуба, который сохраняем: при обновлении не
+        // активного клуба (страница «Все базы») currentRegistry() вернул бы
+        // чужую базу и журнал/защиту удалений считали бы не от того состава.
+        var activeReg = options.key
+            ? ((root.PestovoAgrRegistries || {})[options.key]
+                || (options.key === MAIN_KEY ? root.PestovoAgrRegistry : null)
+                || null)
+            : currentRegistry();
         var current = (activeReg && activeReg.people) || [];
         var before = current.map(function (p) { return p; });
         current.forEach(function (p) {
@@ -623,18 +630,20 @@
         }
         lastDiff = changed ? diff : null;
 
-        // Публикуем в память сразу: остальные части сайта (поиск, добавление)
-        // увидят обновлённую базу без перезагрузки страницы.
-        var key = options.key || currentKey;
         var meta = clubMeta(key);
+        // Публикуем в память сразу: остальные части сайта (поиск, добавление)
+        // увидят обновлённую базу без перезагрузки страницы. Свежак — и в
+        // Realtime Database, поэтому после перезагрузки показывается он.
+        var newest = list.map(function (r) { return r[4]; }).filter(Boolean).sort().pop() || '';
         var entry = {
             people: people,
             club: club,
             updatedAt: new Date().toISOString().slice(0, 10),
-            newestHcpDate: list.map(function (r) { return r[4]; }).filter(Boolean).sort().pop() || '',
+            newestHcpDate: newest,
             history: history,
             key: key,
-            file: meta.file || ''
+            file: meta.file || '',
+            source: 'rtdb'
         };
         root.PestovoAgrRegistries = root.PestovoAgrRegistries || {};
         root.PestovoAgrRegistries[key] = entry;
@@ -648,14 +657,18 @@
             updatedAt: Date.now(),
             updatedBy: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || '',
             players: people,
+            newestHcpDate: newest,
             history: history,
             file: meta.file || ''
         };
         if (typeof db === 'undefined') return Promise.resolve(payload);
-        // База клуба на сервере: её читают другие устройства и админы.
-        // Пестово пишется и в старый путь clubBase — на него смотрят прошивки
-        // в кэше и внешние читатели.
-        return db.ref('settings/rusgolf/clubs/' + key).set(payload)
+        // База клуба на сервере: её читают другие устройства и админы, и она
+        // же пережимает файл, которого после ручного обновления в репозитории
+        // нет. Пишем update(), а не set(): ветка хранит и метаданные создания
+        // клуба (createdAt/createdBy) — их затирать незачем. Пестово дублируем
+        // в старый путь clubBase — на него смотрят прошивки в кэше и внешние
+        // читатели.
+        return db.ref('settings/rusgolf/clubs/' + key).update(payload)
             .then(function () {
                 return key === MAIN_KEY
                     ? db.ref('settings/rusgolf/clubBase').set(payload).catch(function () { return null; })
@@ -680,10 +693,57 @@
         return (plus ? '+' : (n < 0 ? '-' : '')) + text;
     }
 
+    /** Ключ → название клуба для поиска в реестре АГР. */
+    function clubNameFor(key) {
+        var clubs = allClubs();
+        if (clubs[key] && clubs[key].club) return clubs[key].club;
+        // База, собранная на другой машине: в объекте файла хранится имя.
+        var reg = (root.PestovoAgrRegistries || {})[key];
+        if (reg && reg.club) return reg.club;
+        var meta = clubMeta(key);
+        return (meta && meta.club) || DEFAULTS.club;
+    }
+
+    /**
+     * Обновить базу любого клуба — не обязательно активного.
+     *
+     * Страница «Все базы» (club-bases.html) использует тот же конвейер, что
+     * и кнопка в карточке: fetchClubRows (страницы АГР) → saveClubRows
+     * (память + Realtime Database + журнал изменений). Хуки прогресса
+     * отдаются вызывающей стороне, чтобы она рисовала свою полосу/кнопку.
+     * Возвращает Promise<{payload, diff, club}>.
+     */
+    function refreshClubBase(key, hooks) {
+        var h = hooks || {};
+        var onProgress = typeof h.onProgress === 'function' ? h.onProgress : function () {};
+        var club = clubNameFor(key);
+        return fetchClubRows(club, function (page, total, found) {
+            // 5…85% — чтение страниц: первая страница уже отдала всего.
+            var share = total > 0 ? Math.min(1, page / total) : 1;
+            // Потолок чтения — 85%: остальное честно отдано сохранению, иначе
+            // полоса показывала бы 100% ещё до записи в базу.
+            onProgress(5 + Math.round(share * 80),
+                t('Читаю реестр АГР — страница ', 'Reading AGR registry — page ') +
+                    page + ' ' + t('из', 'of') + ' ' + total +
+                    ' · ' + t('найдено ', 'found ') + found,
+                { page: page, total: total, found: found });
+        }).then(function (result) {
+            var rows = result.rows || [];
+            if (!rows.length) {
+                throw new Error(t('в реестре АГР не нашлось игроков клуба', 'no club players found in AGR'));
+            }
+            onProgress(90,
+                t('Сохраняю базу клуба…', 'Saving the club base…') +
+                    ' · ' + t('игроков: ', 'players: ') + rows.length, {});
+            return saveClubRows(rows, club, { complete: result.complete, key: key });
+        }).then(function (payload) {
+            return { payload: payload, diff: lastDiff || null, club: club };
+        });
+    }
+
     /** Кнопка «Обновить базу по запросу». */
     function rgClubRefreshNow() {
         if (refreshing) return;
-        var club = currentMeta().club || DEFAULTS.club;
 
         refreshing = true;
         var btn = document.getElementById('rg-club-refresh-btn');
@@ -699,36 +759,21 @@
             toast(t('⏳ Читаю реестр АГР…', '⏳ Reading AGR registry…'), 'info');
         }
 
-        fetchClubRows(club, function (page, total, found) {
-            // 5…85% — чтение страниц: первая страница уже отдала всего.
-            var share = total > 0 ? Math.min(1, page / total) : 1;
-            // Потолок чтения — 85%: остальное честно отдано сохранению, иначе
-            // полоса показывала бы 100% ещё до записи в базу.
-            progress({
-                percent: 5 + Math.round(share * 80),
-                label: t('Читаю реестр АГР — страница ', 'Reading AGR registry — page ') +
-                    page + ' ' + t('из', 'of') + ' ' + total +
-                    ' · ' + t('найдено ', 'found ') + found
-            });
-            if (btn) {
-                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + page + '/' + total;
+        refreshClubBase(currentKey, {
+            onProgress: function (pct, label, meta) {
+                progress({ percent: pct, label: label });
+                if (btn && meta && meta.page) {
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + meta.page + '/' + meta.total;
+                }
             }
         })
-            .then(function (result) {
-                var rows = result.rows || [];
-                if (!rows.length) throw new Error(t('в реестре АГР не нашлось игроков клуба', 'no club players found in AGR'));
-                progress({
-                    percent: 90,
-                    label: t('Сохраняю базу клуба…', 'Saving the club base…') +
-                        ' · ' + t('игроков: ', 'players: ') + rows.length
-                });
-                return saveClubRows(rows, club, { complete: result.complete });
-            })
-            .then(function (payload) {
+            .then(function (out) {
+                var payload = out.payload;
                 renderState();
                 renderPlayers();
                 renderChanges();
-                var d = lastDiff;
+                var d = out.diff;
+                var club = out.club;
                 // Метка прогресса — обычный текст (внутри она экранируется),
                 // поэтому дифф пишем словами, без разметки.
                 var delta = d
@@ -1186,4 +1231,8 @@
     root.rgClubActiveKey = function () { return currentKey; };
     root.rgClubAllClubs = allClubs;
     root.rgClubAgrCatalog = function () { return AGR_CLUBS.slice(); };
+    // Конвейер обновления для произвольного клуба — страница «Все базы»
+    // (club-bases.html) и админка пользуются одним и тем же кодом.
+    root.rgClubRefreshBase = refreshClubBase;
+    root.rgClubClubName = clubNameFor;
 })(typeof window !== 'undefined' ? window : this);

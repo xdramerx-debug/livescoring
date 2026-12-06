@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.180.0-bbf9d72a';
+const CACHE_NAME = 'pestovo-v1.181.0-07ce7910';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin
@@ -70,12 +70,13 @@ const STATIC_ASSETS = [
     'css/theme-v2.css?v=265c7b83',
     'css/tn-studio.css?v=2e8b755f',
     'css/tournament-redesign.css?v=dc2bdd18',
-    'dist/livescoring-modules.js?v=ee193e6f',
+    'dist/livescoring-modules.js?v=2f7c5feb',
     'js/agr-registry.js?v=3c3a861b',
     'js/app.js?v=477785d1',
     'js/auth.js?v=d568c5fb',
     'js/clarity.js?v=2804c967',
-    'js/club-page.js?v=e810b42e',
+    'js/club-page.js?v=750b5912',
+    'js/club-store.js?v=c61f6394',
     'js/design-system.js?v=b78132a0',
     'js/entry-scorecard.js?v=9b8c4167',
     'js/firebase-config.js?v=715c9693',

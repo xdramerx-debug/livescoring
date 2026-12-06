@@ -49,6 +49,8 @@ const rusgolfMatch = lazySrc.match(/rusgolf:\s*\[([^\]]*)\]/);
 const rusgolfGroup = rusgolfMatch ? rusgolfMatch[1] : '';
 check(/'clubbase'/.test(rusgolfGroup),
     'группа вкладки RUSGOLF грузит модуль clubbase (иначе кнопки мертвы)');
+check(/'importexport'/.test(rusgolfGroup),
+    'группа вкладки RUSGOLF грузит importexport: добавление игроков зовёт impNormName/impSaveLocalPlayer');
 check(/data-admin-lazy="clubbase"[^>]*admin-club-base\.js/.test(adminHtml),
     'admin.html объявляет script для группы clubbase');
 
@@ -141,6 +143,10 @@ function makeSandbox(opts) {
 
     // Функции из js/admin-agr.js, к которым обращается модуль.
     win.rgCreateNewPlayerFromAgr = (r) => { created.push(r); return { id: 'new_' + r.number }; };
+    // js/admin-players-excel.js: без этих двух функций rgCreateNewPlayerFromAgr
+    // падает — именно поэтому группа вкладки RUSGOLF обязана грузить importexport.
+    win.impNormName = (v) => String(v || '').toLowerCase();
+    win.impSaveLocalPlayer = () => {};
     win.rgFindLocalMatch = (r) => players[r.number] || null;
     win.rgUpdateHcpOf = (id, r, data) => { updated.push({ id, number: r.number, data }); };
     win.loadAdmPlayers = () => {};
@@ -462,6 +468,46 @@ function makeSandbox(opts) {
     }
 }
 
+/* 2e-octies. Добавление не «молчит», а объясняет, что не загружен модуль */
+{
+    const s = makeSandbox({
+        registry: { people: [{ number: 'RU000040', fio: 'Иванов Иван Иванович', hcpRaw: '10', hcpDate: '01.12.2026' }],
+            club: 'Пестово', updatedAt: '2026-12-01', history: [] }
+    });
+    // Имитируем ровно ту поломку, что была на сайте: js/admin-players-excel.js
+    // не входит в группу вкладки, impNormName не существует.
+    delete s.win.impNormName;
+    s.win.rgClubAddAll();
+    check(s.created.length === 0, 'без модуля игроков ничего не создаётся (а не падает молча)');
+    check(s.toasts.some(t => /impNormName/.test(t.msg) && t.type === 'error'),
+        'в сообщении назван отсутствующий модуль: ' +
+        (s.toasts[0] && s.toasts[0].msg));
+    check(/impNormName/.test(s.doc.getElementById('rg-club-progress').innerHTML),
+        'ошибка видна и в карточке, а не только всплывающим сообщением');
+}
+
+/* ─── 2f-0. Кнопка «Создать клуб» читает поле, а не саму себя ─── */
+{
+    const s = makeSandbox({ registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s.win.PestovoAgrRegistries = { pestovo: s.win.PestovoAgrRegistry };
+    s.win.rgClubLoadSettings();
+    s.doc.getElementById('rg-club-new-name').value = 'Пирогово';
+    // Так кнопку вызывает ui-events.js, когда у неё нет data-self: без аргументов.
+    s.win.rgClubCreate();
+    const local = JSON.parse(s.storage.pestovo_rg_clubs || '{}');
+    check(!!local.pirogovo, 'нажатие кнопки без аргументов создаёт клуб из поля ввода');
+
+    // И прежняя ошибка: в обработчик попадала сама кнопка (у неё свой value="").
+    const s2 = makeSandbox({ registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s2.win.PestovoAgrRegistries = { pestovo: s2.win.PestovoAgrRegistry };
+    s2.win.rgClubLoadSettings();
+    s2.doc.getElementById('rg-club-new-name').value = 'Завидово';
+    const fakeButton = { tagName: 'BUTTON', value: '', id: 'rg-club-create-btn' };
+    s2.win.rgClubCreate(fakeButton);
+    const local2 = JSON.parse(s2.storage.pestovo_rg_clubs || '{}');
+    check(!!local2.zavidovo, 'кнопка вместо поля больше не мешает: название всё равно прочитано');
+}
+
 /* 2f. Пустая база: добавление не падает, а просит обновить */
 {
     const s = makeSandbox({ registry: { people: [] } });
@@ -588,6 +634,37 @@ function makeMultiSandbox(opts) {
         'страница клуба выбирает клуб из адреса (?club=...)');
     check(/js\/clubs\//.test(pageJs) && /js\/agr-registry\.js/.test(pageJs),
         'страница умеет грузить и основную базу, и базу другого клуба');
+}
+
+/* ─── 2k. Справочник клубов АГР: выбрать клуб, не вспоминая написание ─── */
+{
+    const catalogFile = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/agr-clubs.json'), 'utf8'));
+    check(Array.isArray(catalogFile.clubs) && catalogFile.clubs.length >= 30,
+        'справочник клубов АГР не пустой: ' + (catalogFile.clubs || []).length + ' клубов');
+    check(catalogFile.clubs.every(c => c.name && !c.players),
+        'в справочнике только названия клубов, без игроков');
+    check(catalogFile.clubs.some(c => /Пестово/.test(c.name)),
+        'Пестово есть в справочнике');
+
+    // В самом модуле каталог вставлен (rev-assets), а не подгружается запросом.
+    check(/\bvar PESTOVO_AGR_CLUBS = \[\{"name"/.test(clubSrc),
+        'справочник вставлен в js/admin-club-base.js при сборке ассетов');
+    check(/BEGIN AGR CLUB CATALOG/.test(clubSrc) && /END AGR CLUB CATALOG/.test(clubSrc),
+        'у вставки есть метки, по которым rev-assets её обновляет');
+
+    // Подсказка в поле создания клуба заполняется названиями из справочника.
+    const s = makeSandbox({ registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s.win.PestovoAgrRegistries = { pestovo: s.win.PestovoAgrRegistry };
+    s.win.rgClubLoadSettings();
+    const list = s.doc.getElementById('rg-club-datalist').innerHTML;
+    check(/<option value="/.test(list) && /Пестово/.test(list),
+        'поле «клуб из списка АГР» получает подсказки с названиями');
+    check((list.match(/<option/g) || []).length >= 30,
+        'подсказок не меньше, чем клубов в справочнике');
+
+    // Ручной ввод всё ещё работает: справочник — подсказка, а не ограничение.
+    check(/type="text"[^>]*id="rg-club-new-name"[^>]*list="rg-club-datalist"/.test(adminHtml),
+        'поле осталось обычным текстовым с автодополнением (можно вписать своё)');
 }
 
 /* ───── 3. Сборщик клуба и workflow ───── */

@@ -1030,11 +1030,13 @@
                         <span style="font-size:12px;color:var(--muted);" data-i18n="rg_club_name_label">Клуб в реестре АГР</span>
                         <select id="rg-club-select" class="form-input" data-act="rgClubSwitch" data-self="1"></select>
                     </label>
-                    <label class="form-group" style="margin:0;flex:0 1 190px;">
-                        <span style="font-size:12px;color:var(--muted);" data-i18n="rg_club_new_label">Новый клуб</span>
-                        <input type="text" id="rg-club-new-name" class="form-input" placeholder="Название как в реестре АГР">
+                    <label class="form-group" style="margin:0;flex:0 1 260px;">
+                        <span style="font-size:12px;color:var(--muted);" data-i18n="rg_club_new_label">Новый клуб / клуб из списка АГР</span>
+                        <input type="text" id="rg-club-new-name" class="form-input" list="rg-club-datalist"
+                               placeholder="Начните вводить название клуба">
+                        <datalist id="rg-club-datalist"></datalist>
                     </label>
-                    <button type="button" class="btn btn-og btn-sm" id="rg-club-create-btn" data-act="rgClubCreate" data-self="1">
+                    <button type="button" class="btn btn-og btn-sm" id="rg-club-create-btn" data-act="rgClubCreate">
                         <i class="fas fa-plus"></i> <span data-i18n="rg_club_create">Создать клуб</span>
                     </button>
                 </div>
@@ -1440,11 +1442,11 @@
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=f1860419"></script>
+<script type="module" src="dist/livescoring-modules.js?v=ee193e6f"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=61b14756"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
-<script defer src="js/admin-lazy.js?v=fed0d16b"></script>
+<script defer src="js/admin-lazy.js?v=ce779ff5"></script>
 <script defer src="js/admin.js?v=445e57a4"></script>
 <script defer src="js/admin-channels.js?v=e1c74f92"></script>
 <script defer src="js/admin-alerts.js?v=47469903"></script>
@@ -1474,7 +1476,7 @@
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=089f4c04"></script>
 <script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=b1441d0a"></script>
 <script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=4ce8e28c"></script>
-<script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=6817e1fe"></script>
+<script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=56303f0c"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=63d36323"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=11e8152b"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-paste.js?v=4611c81f"></script>

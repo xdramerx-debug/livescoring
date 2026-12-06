@@ -63,10 +63,16 @@ const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
         'js/club-store.js читает свежий носитель базы (файл или RTDB)');
     check(/rgClubRefreshBase/.test(basesSrc) && /club-bases-refresh/.test(basesSrc) && /readClubsIndex/.test(basesSrc),
         'модуль страницы рендерит строки с кнопкой «Обновить» и сам тянет список клубов с сервера');
+    check(/id="club-bases-create-all"/.test(pageHtml) && /club_bases_create_all/.test(pageHtml),
+        'на странице есть кнопка «Создать и добавить все базы»');
+    check(/rgClubEnsureAllBases/.test(basesSrc) && /club-bases-create-all/.test(basesSrc),
+        'модуль страницы вызывает батч создания всех баз');
+    check(/rgClubEnsureAllBases/.test(clubBaseSrc),
+        'админ-модуль экспортирует батч rgClubEnsureAllBases');
     const i18nJs = fs.readFileSync(path.join(ROOT, 'js/i18n.js'), 'utf8');
     const i18nSrc = fs.readFileSync(path.join(ROOT, 'src/i18n.js'), 'utf8');
     [i18nJs, i18nSrc].forEach(function (src, i) {
-        ['club_bases_title', 'club_bases_sub', 'club_bases_hint', 'club_bases_admin_note'].forEach(function (key) {
+        ['club_bases_title', 'club_bases_sub', 'club_bases_hint', 'club_bases_admin_note', 'club_bases_create_all'].forEach(function (key) {
             check(new RegExp(key + ':').test(src),
                 (i === 0 ? 'js/i18n.js' : 'src/i18n.js') + ': ключ ' + key + ' есть');
         });
@@ -455,6 +461,8 @@ function makePageSandbox(opts) {
             'у каждого клуба виден размер его базы');
         check(!/club-bases-refresh" hidden/.test(html),
             'администратор видит кнопки обновления');
+        check(page.doc.getElementById('club-bases-create-all').hidden === false,
+            'администратор видит кнопку «Создать и добавить все базы»');
         // Нажатие на кнопку второго клуба вызывает конвейер именно для него.
         const click = page.captures['click:' + KEY];
         check(typeof click === 'function', 'кнопка второго клуба имеет обработчик');
@@ -475,6 +483,44 @@ function makePageSandbox(opts) {
             'игроку кнопки обновления не показываются');
         check(page2.doc.getElementById('club-bases-admin-note').hidden === false,
             'игроку видна пометка про права администратора');
+        check(page2.doc.getElementById('club-bases-create-all').hidden === true,
+            'игроку кнопка «Создать и добавить все базы» не показывается');
+    });
+}
+
+/* ───── 7. «Создать и добавить все базы»: батч по всему каталогу АГР ───── */
+{
+    const storage = {};
+    const s = makeSandbox({ storage: storage });
+    const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/agr-clubs.json'), 'utf8')).clubs;
+    s.win.rgClubEnsureAllBases({}).then(function (summary) {
+        check(summary.total === catalog.length,
+            'батч охватывает весь каталог АГР: ' + summary.total + ' клубов');
+        check(summary.created.length === summary.total - 1,
+            'созданы все отсутствующие клубы (Пестово — уже есть): ' + summary.created.length);
+        const local = JSON.parse(storage.pestovo_rg_clubs || '{}');
+        const akBars = Object.keys(local).filter(k => /Ак Барс/.test(local[k].club || ''));
+        check(akBars.length === 1 && local[akBars[0]].file === 'js/clubs/' + akBars[0] + '.js',
+            'клуб «Ак Барс» заведён с транслит-ключом и файлом js/clubs/<key>.js');
+        check(!Object.keys(local).some(k => k === 'pestovo'),
+            'основной клуб дубликатом не заводится');
+        check(summary.updated.length === summary.total,
+            'обновлены базы всех ' + summary.total + ' клубов');
+        check(summary.failed.length === 0,
+            'при ответе АГР все базы обновились без ошибок');
+        const refreshed = new Set(s.db.writes
+            .filter(w => w.method === 'update' && /^settings\/rusgolf\/clubs\/[^/]+$/.test(w.path))
+            .map(w => w.path.split('/').pop()));
+        check(refreshed.size === summary.total,
+            'каждый клуб получил свою ветку settings/rusgolf/clubs/<key>');
+        check(refreshed.has('pestovo'), 'база Пестово тоже обновилась батчем');
+        // Повторный запуск ничего не создаёт заново.
+        return s.win.rgClubEnsureAllBases({}).then(function (second) {
+            check(second.created.length === 0, 'повторный батч не создаёт клубы заново');
+            check(second.failed.length === 0, 'повторный батч тоже без ошибок');
+        });
+    }).catch(function (err) {
+        check(false, 'батч не упал: ' + (err && err.message));
     });
 }
 

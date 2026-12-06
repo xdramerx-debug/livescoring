@@ -188,6 +188,8 @@
         if (empty) empty.hidden = state.clubs.length > 0;
         var adminNote = el('club-bases-admin-note');
         if (adminNote) adminNote.hidden = isAdmin();
+        var createAll = el('club-bases-create-all');
+        if (createAll) createAll.hidden = !isAdmin();
         wrap.querySelectorAll('.club-bases-refresh').forEach(function (btn) {
             btn.addEventListener('click', function () { startRefresh(btn.getAttribute('data-key')); });
         });
@@ -269,6 +271,98 @@
         });
     }
 
+    /* ── «Создать и добавить все базы»: весь каталог АГР одним нажатием ── */
+
+    function startCreateAll() {
+        if (state.busy) return;
+        var ensure = root.rgClubEnsureAllBases;
+        if (typeof ensure !== 'function') {
+            setStatus(t('Модуль обновления базы не загрузился — обновите страницу.',
+                'The base update module failed to load — reload the page.'), true);
+            return;
+        }
+        var total = root.rgClubAgrCatalog ? root.rgClubAgrCatalog().length : 0;
+        var msg = t('Будут созданы недостающие клубы (до ' + total + ' шт.) и обновлены все их базы из реестра АГР. ' +
+                'Это займёт несколько минут; не закрывайте страницу. Продолжить?',
+            'Missing clubs (up to ' + total + ') will be created and all their bases will be rebuilt from the AGR registry. ' +
+                'This takes a few minutes; keep the page open. Continue?');
+        if (typeof root.confirm === 'function' && !root.confirm(msg)) return;
+
+        state.busy = '__all__';
+        var ca = el('club-bases-create-all');
+        if (ca) ca.disabled = true;
+        root.document.querySelectorAll('.club-bases-refresh').forEach(function (b) { b.disabled = true; });
+        setStatus(t('Создаю клубы и обновляю базы…', 'Creating clubs and rebuilding bases…'));
+
+        var doneCount = 0;
+        var failedCount = 0;
+        var doneLabel = {};
+        var finish = function () {
+            state.busy = '';
+            if (ca) ca.disabled = false;
+            root.document.querySelectorAll('.club-bases-refresh').forEach(function (b) { b.disabled = false; });
+        };
+
+        ensure({
+            onPlan: function (p) {
+                // Клубы уже созданы: перерисовываем список, чтобы новые строки появились.
+                state.clubs = collectClubs({}, root.PestovoAgrRegistries || {});
+                renderList();
+                setStatus(t('Создано клубов: ' + p.create + ' из ' + p.total + ' · обновляю базы по очереди…',
+                    'Clubs created: ' + p.create + ' of ' + p.total + ' · rebuilding bases one by one…'));
+            },
+            onClubStart: function (item, index, total) {
+                setStatus(t('Клуб ' + (index + 1) + ' из ' + total + ': «' + item.club + '»…',
+                    'Club ' + (index + 1) + ' of ' + total + ': “' + item.club + '”…'));
+            },
+            onProgress: function (key, pct, label) { setRowProgress(key, pct, label, {}); },
+            onClubDone: function (res) {
+                doneCount++;
+                if (!res.ok) failedCount++;
+                doneLabel[res.key] = res;
+                if (res.ok) {
+                    setRowProgress(res.key, 100,
+                        '✓ ' + (res.players || 0) + ' ' + t('игроков', 'players') +
+                            (res.created ? ' · ' + t('клуб создан', 'club created') : ''),
+                        { done: true });
+                } else {
+                    setRowProgress(res.key, 100, '⚠ ' + (res.error || ''), { error: true });
+                }
+            },
+            onDone: function (summary) {
+                state.clubs = collectClubs({}, root.PestovoAgrRegistries || {});
+                renderList();
+                Object.keys(doneLabel).forEach(function (key) {
+                    var res = doneLabel[key];
+                    if (res.ok) {
+                        setRowProgress(key, 100,
+                            '✓ ' + (res.players || 0) + ' ' + t('игроков', 'players') +
+                                (res.created ? ' · ' + t('клуб создан', 'club created') : ''),
+                            { done: true });
+                    } else {
+                        setRowProgress(key, 100, '⚠ ' + (res.error || ''), { error: true });
+                    }
+                });
+                var failed = (summary.failed || []);
+                setStatus(t('Готово: баз обновлено: ' + (summary.updated || []).length +
+                        ', создано клубов: ' + (summary.created || []).length +
+                        ', ошибок: ' + failed.length +
+                        (failed.length ? ' (' + failed.map(function (f) { return f.club; }).join(', ') + ')' : ''),
+                    'Done: bases updated: ' + (summary.updated || []).length +
+                        ', clubs created: ' + (summary.created || []).length +
+                        ', failures: ' + failed.length +
+                        (failed.length ? ' (' + failed.map(function (f) { return f.club; }).join(', ') + ')' : '')),
+                    failed.length > 0);
+                if (typeof root.toast === 'function') {
+                    root.toast(failed.length
+                        ? ('⚠️ ' + t('Готово, но с ошибками: ', 'Done, with failures: ') + failed.length)
+                        : ('✅ ' + t('Все базы созданы и обновлены: ', 'All bases created and updated: ') + (summary.updated || []).length),
+                        failed.length ? 'error' : 'success');
+                }
+            }
+        }).then(finish, finish);
+    }
+
     /* ── загрузка страницы ── */
 
     function loadClubs(clubs) {
@@ -304,6 +398,13 @@
     }
 
     function boot() {
+        // Кнопка «Создать и добавить все базы» — только администратору.
+        var createAll = el('club-bases-create-all');
+        if (createAll && !createAll._bound) {
+            createAll._bound = true;
+            createAll.hidden = !isAdmin();
+            createAll.addEventListener('click', startCreateAll);
+        }
         // Первый рендер — сразу из локальных знаний (файлы клубов и localStorage):
         // страница не должна ждать сеть, чтобы показать список.
         var local = collectClubs({}, root.PestovoAgrRegistries || {});

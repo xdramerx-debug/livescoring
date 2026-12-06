@@ -826,6 +826,146 @@
         });
     }
 
+    /** Ключ клуба из каталога АГР: Пестово — главный, иначе уже заведённый
+     *  клуб с таким именем (даже если слаг другой) либо новый транслит. */
+    function keyForCatalogClub(name) {
+        var raw = String(name || '').trim();
+        if (/пестово/i.test(raw)) return MAIN_KEY;
+        var local = localClubs();
+        var want = normClub(raw);
+        var wantShort = normClub(clubSearchName(raw));
+        var hit = Object.keys(local).find(function (k) {
+            var lname = String((local[k] || {}).club || '');
+            return normClub(lname) === want || normClub(clubSearchName(lname)) === wantShort;
+        });
+        if (hit) return hit;
+        var existing = allClubs();
+        var hit2 = Object.keys(existing).find(function (k) {
+            if (k === MAIN_KEY) return false;
+            var ename = String((existing[k] || {}).club || '');
+            return normClub(ename) === want || normClub(clubSearchName(ename)) === wantShort;
+        });
+        return hit2 || clubKey(raw);
+    }
+
+    /** Тихо завести клуб (без тостов и перерисовок страницы). */
+    function ensureClubRecord(item) {
+        var key = item.key;
+        if (key === MAIN_KEY) return key;
+        var name = item.club;
+        var file = 'js/clubs/' + key + '.js';
+        var local = localClubs();
+        if (!local[key]) {
+            local[key] = { key: key, club: name, file: file, createdAt: Date.now() };
+            saveLocalClubs(local);
+        }
+        if (typeof db !== 'undefined' && db && typeof db.ref === 'function') {
+            try {
+                db.ref(CLUBS_PATH + '/' + key).update({
+                    club: name, key: key, file: file, createdAt: Date.now()
+                }).catch(function () { /* офлайн — запись уйдёт при следующем обновлении */ });
+            } catch (e) { console.warn('[silent]', e); }
+        }
+        return key;
+    }
+
+    /**
+     * «Создать и добавить все базы» — батч для страницы «Все базы клубов».
+     *
+     * Создаёт недостающие клубы из каталога АГР (и учитывает заведённые вне
+     * каталога) и по очереди пересобирает базу каждого из реестра АГР тем же
+     * конвейером, что и кнопка «Обновить». Параллельно не идём: «все сразу»
+     * положили бы реестр АГР и прокси. Упавший клуб остальные не останавливает.
+     *
+     * hooks:
+     *   onPlan({ total, create, created })   — после расчёта и создания клубов
+     *   onClubStart(item, index, total)      — клуб взят в работу
+     *   onProgress(key, pct, label)          — полоса клуба
+     *   onClubDone(result)                   — ok|error у клуба
+     *   onDone(summary)                      — всё закончилось
+     * Возвращает Promise<summary>.
+     */
+    function rgClubEnsureAllBases(hooks) {
+        var h = hooks || {};
+        var pick = function (fn) { return typeof fn === 'function' ? fn : function () {}; };
+        var onPlan = pick(h.onPlan), onClubStart = pick(h.onClubStart),
+            onProgress = pick(h.onProgress), onClubDone = pick(h.onClubDone),
+            onDone = pick(h.onDone);
+
+        var local = localClubs();
+        var plan = [];
+        var seenKeys = {};
+        // Имена клубов каталога — чтобы отсеять ручные записи-дубликаты.
+        var seenNames = {};
+        var pushCatalog = function (item) {
+            // Каталог АГР — авторитетный список: записи в нём не склеиваем
+            // («Гольф Центр (крытый, симуляторы)» и «Гольф Центр Москва» —
+            // разные адреса, у каждого своя база).
+            if (seenKeys[item.key]) return;
+            seenKeys[item.key] = true;
+            seenNames[normClub(item.club)] = true;
+            seenNames[normClub(clubSearchName(item.club))] = true;
+            plan.push(item);
+        };
+        var pushManual = function (item) {
+            var nk = normClub(item.club);
+            var sk = normClub(clubSearchName(item.club));
+            if (seenKeys[item.key] || seenNames[nk] || seenNames[sk]) return;
+            seenKeys[item.key] = true;
+            seenNames[nk] = true;
+            seenNames[sk] = true;
+            plan.push(item);
+        };
+        (AGR_CLUBS || []).forEach(function (c) {
+            var name = String((c && c.name) || '').trim();
+            if (!name) return;
+            var key = keyForCatalogClub(name);
+            // Привязка по ключу покрывает и «свой» ключ, и совпавший по имени.
+            pushCatalog({ club: name, key: key, main: key === MAIN_KEY,
+                isNew: key !== MAIN_KEY && !local[key] });
+        });
+        // Заведённые вручную клубы, которых нет в каталоге АГР, тоже обновляем.
+        Object.keys(local).forEach(function (key) {
+            var c = local[key] || {};
+            var name = String(c.club || '').trim() || key;
+            pushManual({ club: name, key: key, main: false, isNew: false });
+        });
+
+        // 1) Все недостающие клубы создаём сразу (быстро): строки появятся
+        //    на странице до того, как начнётся долгое обновление баз.
+        var created = [];
+        plan.forEach(function (item) {
+            if (!item.isNew) return;
+            ensureClubRecord(item);
+            created.push(item.club);
+        });
+        onPlan({ total: plan.length, create: created.length, created: created.slice() });
+
+        // 2) Базы — по очереди.
+        var summary = { total: plan.length, created: created.slice(), updated: [], failed: [] };
+        var run = Promise.resolve();
+        plan.forEach(function (item, index) {
+            run = run.then(function () {
+                onClubStart(item, index, plan.length);
+                return refreshClubBase(item.key, {
+                    onProgress: function (pct, label) { onProgress(item.key, pct, label); }
+                }).then(function (out) {
+                    var players = out && out.payload && Array.isArray(out.payload.players)
+                        ? out.payload.players.length : 0;
+                    summary.updated.push({ key: item.key, club: out.club || item.club, players: players });
+                    onClubDone({ key: item.key, club: out.club || item.club, ok: true,
+                        players: players, created: item.isNew });
+                }, function (err) {
+                    var msg = (err && err.message) || String(err);
+                    summary.failed.push({ key: item.key, club: item.club, error: msg });
+                    onClubDone({ key: item.key, club: item.club, ok: false,
+                        error: msg, created: item.isNew });
+                });
+            });
+        });
+        return run.then(function () { onDone(summary); return summary; });
+    }
+
     /** Кнопка «Обновить базу по запросу». */
     function rgClubRefreshNow() {
         if (refreshing) return;
@@ -1320,5 +1460,6 @@
     // Конвейер обновления для произвольного клуба — страница «Все базы»
     // (club-bases.html) и админка пользуются одним и тем же кодом.
     root.rgClubRefreshBase = refreshClubBase;
+    root.rgClubEnsureAllBases = rgClubEnsureAllBases;
     root.rgClubClubName = clubNameFor;
 })(typeof window !== 'undefined' ? window : this);

@@ -611,6 +611,64 @@ function setupEnsureLookupAuth() {
     }
 }
 
+// ── Сохранённые базы всех клубов ──────────────────────────────────────────
+// Страница грузит только базу Пестово (js/agr-registry.js). Базы остальных
+// клубов («Агаларов» и т.п.) собираются в админке и живут снимком в Realtime
+// Database; кнопка «Обновить гандикап из АГР» их не видела — игрок из чужого
+// клуба, уже сохранённого в базе, получал «не найден». Подтягиваем все
+// известные базы клубов из RTDB (js/club-store.js) при открытии страницы
+// и дожидаемся их перед поиском.
+var setupClubBasesPromise = null;
+// Общая верхняя планка ожидания гидратации на кнопке: на медленной сети
+// поиск не должен падать «не успел» из-за чужой базы.
+var SETUP_CLUB_BASES_WAIT_MS = 2500;
+
+function setupEnsureClubBases() {
+    if (setupClubBasesPromise) return setupClubBasesPromise;
+    // Страховка от сетевого ступора целиком (loadFile без таймаута):
+    // не позже SETUP_CLUB_BASES_WAIT_MS поиск продолжает с тем, что есть.
+    setupClubBasesPromise = new Promise(function (resolve) {
+        var done = false;
+        var finish = function (value) { if (!done) { done = true; resolve(value); } };
+        var store = (typeof window !== 'undefined') ? window.ClubBaseStore : null;
+        if (!store) { finish(false); return; }
+        var timer = (typeof setTimeout === 'function')
+            ? setTimeout(function () { finish(true); }, SETUP_CLUB_BASES_WAIT_MS)
+            : null;
+        var mainKey = store.MAIN_KEY || 'pestovo';
+        var local = {};
+        try {
+            local = JSON.parse((window.localStorage && window.localStorage.getItem('pestovo_rg_clubs')) || '{}') || {};
+        } catch (e) { local = {}; }
+        var indexP = (typeof store.readClubsIndex === 'function') ? store.readClubsIndex() : Promise.resolve({});
+        indexP.then(function (index) {
+            index = index || {};
+            var keys = {};
+            Object.keys(local).forEach(function (k) { keys[k] = true; });
+            Object.keys(index).forEach(function (k) { keys[k] = true; });
+            keys[mainKey] = true;
+            var jobs = Object.keys(keys).map(function (key) {
+                if (key === mainKey) {
+                    // Файл основной базы страница уже загрузила — сверяем с RTDB.
+                    return store.sync(key).catch(function () { return null; });
+                }
+                var file = (local[key] && local[key].file) || (index[key] && index[key].file) || ('js/clubs/' + key + '.js');
+                return store.loadFile(file).catch(function () { return false; })
+                    .then(function () { return store.sync(key).catch(function () { return null; }); });
+            });
+            return Promise.all(jobs);
+        }).then(function () {
+            if (timer) clearTimeout(timer);
+            finish(true);
+        }, function (err) {
+            if (timer) clearTimeout(timer);
+            console.warn('[setup] базы клубов не загружены', err);
+            finish(false);
+        });
+    });
+    return setupClubBasesPromise;
+}
+
 function setupNormalizeHcpName(value) {
     return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -897,7 +955,10 @@ function refreshSetupPlayerHandicap(idx) {
         }
     } catch (e) { console.warn('[silent]', e); }
 
-    var lookup = setupInitAgrMode().then(function (mode) {
+    // Базы клубов ждём ДО поиска: игрок из сохранённой базы любого клуба
+    // находится локальным каналом мгновенно и без сети — но только если база
+    // успела загрузиться.
+    var lookup = setupEnsureClubBases().then(function () { return setupInitAgrMode(); }).then(function (mode) {
         // Фамилию передаём отдельно: АГР ищет по фамилии, и запрос «Сергей
         // Петров» там пустой — поиск должен начинать с «Петров».
         var lastEl = document.getElementById('pl-last-' + idx);
@@ -1048,6 +1109,7 @@ function closeSetupAgrFallback() {
     // Режим «IP игрока» включаем сразу при загрузке страницы: клиент АГР
     // лежит отдельным скриптом и к моменту первого тапа уже готов.
     try { setupInitAgrMode(); } catch (e) { console.warn('[silent]', e); }
+    try { setupEnsureClubBases(); } catch (e) { console.warn('[silent]', e); }
 })();
 
 // Одиночный делегированный обработчик: ввод имени/ТИ обновляет аватар и цвет.

@@ -662,6 +662,33 @@ function makeMultiSandbox(opts) {
     check((list.match(/<option/g) || []).length >= 30,
         'подсказок не меньше, чем клубов в справочнике');
 
+    // Поле search у каждого клуба: короткий запрос для ?search= (реестр АГР
+    // не понимает полное официальное название).
+    check(catalogFile.clubs.every(c => typeof c.search === 'string' && c.search.trim().length > 0),
+        'у каждого клуба в справочнике есть короткое поисковое имя');
+    check(catalogFile.clubs.every(c => !/^(гольф|golf)[-\s]*клуб/i.test(c.search) && !/[«»]/.test(c.search)),
+        'поисковые имена без префикса «Гольф-клуб» и без кавычек');
+    const akBars = catalogFile.clubs.find(c => c.name.includes('Ак Барс'));
+    check(akBars && akBars.search === 'Ак Барс', 'у Ак Барса поиск «Ак Барс», а не «Гольф-клуб «Ак Барс»»');
+    const pineCreek = catalogFile.clubs.find(c => /Pine Creek/.test(c.name));
+    check(pineCreek && pineCreek.search === 'Пайн Крик', 'у Pine Creek поиск кириллицей «Пайн Крик»');
+    const raevo = catalogFile.clubs.find(c => /Raevo/.test(c.name));
+    check(raevo && raevo.search === 'Раево', 'у Raevo поиск кириллицей «Раево»');
+
+    // Вставленный в модуль каталог тоже несёт search.
+    check(/"search":"Ак Барс"/.test(clubSrc), 'вставленный каталог содержит поисковое имя клуба');
+
+    // Клиентская нормализация: полный адрес АГР → короткий запрос.
+    check(typeof s.win.rgClubSearchName === 'function', 'модуль экспортирует rgClubSearchName');
+    check(s.win.rgClubSearchName('Гольф-клуб «Ак Барс»') === 'Ак Барс',
+        'rgClubSearchName срезает префикс и кавычки');
+    check(s.win.rgClubSearchName('Гольф-клуб Pine Creek Golf Resort') === 'Пайн Крик',
+        'rgClubSearchName использует проверенный поиск из справочника');
+    check(s.win.rgClubSearchName('Стройный Берег 7000') === 'Стройный Берег 7000',
+        'rgClubSearchName не трогает клуб вне справочника');
+    check(/\?search=/.test(clubSrc) && /candidates/.test(clubSrc),
+        'при пустой выдаче клиент пробует официальное написание (candidates)');
+
     // Ручной ввод всё ещё работает: справочник — подсказка, а не ограничение.
     check(/type="text"[^>]*id="rg-club-new-name"[^>]*list="rg-club-datalist"/.test(adminHtml),
         'поле осталось обычным текстовым с автодополнением (можно вписать своё)');

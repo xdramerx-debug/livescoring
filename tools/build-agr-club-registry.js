@@ -185,6 +185,39 @@ function normalizeClub(name) {
     return String(name || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
 }
 
+/** Нормализация для сравнения (регистр, ё, кавычки, дефисы). */
+function clubKeyNorm(value) {
+    return String(value || '').toLowerCase().replace(/ё/g, 'е')
+        .replace(/[«»“”"'‘’()]/g, ' ').replace(/[-–—_./\\]+/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+}
+
+/** Короткое имя клуба для поиска по реестру АГР. */
+function searchQueryFor(name) {
+    const raw = String(name || '').trim();
+    if (!raw) return '';
+    try {
+        const doc = JSON.parse(fs.readFileSync(path.join(__dirname, 'agr-clubs.json'), 'utf8'));
+        const hit = (doc.clubs || []).find(c => clubKeyNorm(c.name || '') === clubKeyNorm(raw) && c.search);
+        if (hit) return hit.search;
+    } catch (e) { /* справочник необязателен */ }
+    let s = raw;
+    s = s.replace(/\([^)]*\)/g, ' ');
+    s = s.replace(/,.*$/, ' ');
+    s = s.replace(/[«»“”"'‘’]/g, ' ');
+    s = s.replace(/[-–—_./\\]+/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (!s) return raw;
+    const lead = /^(гольф|golf|яхт|поло|кантри|country|плаза|plaza|резорт|resort|центр|center|centre|клуб|club|и|and|&|\+)\s+/i;
+    const tail = /\s+(гольф|golf|яхт|поло|кантри|country|плаза|plaza|резорт|resort|центр|center|centre|клуб|club|и|and|&|\+)$/i;
+    let guard = 0;
+    while (lead.test(s) && guard++ < 6) s = s.replace(lead, '');
+    guard = 0;
+    while (tail.test(s) && guard++ < 6) s = s.replace(tail, '');
+    s = s.replace(/\s+/g, ' ').trim();
+    return s || raw;
+}
+
 function render(rows, club, history, opts) {
     const o = opts || {};
     const dates = rows.map(r => r[4]).filter(Boolean).sort();
@@ -235,8 +268,21 @@ function render(rows, club, history, opts) {
 
 /** Один обход клуба: все страницы, полная ли выборка, сколько не открылось. */
 async function scrapeClub(club) {
-    const base = SITE + '?search=' + encodeURIComponent(club);
-    const first = await fetchPage(base);
+    // Сборщик — тот же запрос, что и кнопка «Обновить базу клуба» в админке:
+    // короткое характерное имя из справочника. Полное официальное написание
+    // реестр АГР не понимает (0 игроков). Если короткое имя пусто — резервно
+    // пробуем официальное.
+    const search = searchQueryFor(club);
+    const candidates = [search];
+    if (search !== club.trim()) candidates.push(club.trim());
+    let base = SITE + '?search=' + encodeURIComponent(search);
+    console.log('клуб «' + club + '»: поиск «' + search + '»');
+    let first = await fetchPage(base);
+    if (!parseRows(first).length && candidates.length > 1) {
+        console.log('в реестре ничего не нашлось — пробую официальное написание «' + candidates[1] + '»');
+        base = SITE + '?search=' + encodeURIComponent(candidates[1]);
+        first = await fetchPage(base);
+    }
     const pages = lastPage(first);
     console.log('клуб «' + club + '»: страниц по пагинации ' + pages);
     let scraped = parseRows(first);
@@ -441,5 +487,6 @@ if (require.main === module) {
 module.exports = {
     parseRows, render, lastPage, readExisting, readExistingFull, diffRows,
     clubKey, fileForClub, normalizeClub, buildClub, readQueue, listBuilt,
+    searchQueryFor, clubKeyNorm,
     MIN_ROWS, HISTORY_LIMIT
 };

@@ -105,6 +105,17 @@ function queueOfflineScoreAction(action) {
 // score-write.js transient(): там список ВРЕМЕННЫХ, тут — ПЕРМАНЕНТНЫх кодов.
 function permanentScoreError(err) {
     var code = String(err && err.code || '').replace(/^functions\//, '').toLowerCase().replace(/_/g, '-');
+    // 'internal'/'unknown' без кода — это НЕ отказ правил, а недоступная
+    // серверная функция (CORS, не задеплоена, сеть). Раньше такое считалось
+    // постоянным — очередь выбрасывала действие и залипала навсегда:
+    // «Queue paused; unsent actions remain on device». Правила базы при этом
+    // были ни при чём. Такие ошибки отдаём в transient-ветку — действие
+    // останется в очереди и уйдёт при следующей попытке.
+    if (!code || code === 'internal' || code === 'unknown') {
+        var msg = String(err && err.message || '');
+        // Настоящий отказ правил Firebase приходит с текстом permission_denied.
+        return /permission[_ ]denied/i.test(msg);
+    }
     return ['invalid-argument','permission-denied','failed-precondition','not-found','unauthenticated','unimplemented'].indexOf(code) >= 0;
 }
 

@@ -76,8 +76,11 @@ if (!rounds.$rid._scoreAuditOutbox && src.indexOf('_scoreAuditOutbox') !== -1) {
 const markersHole = (((rules.markers || {}).$rid || {}).$pid || {}).$hole || {};
 if (!markersHole['.write']) {
     problems.push('markers/$rid/$pid/$hole: нет .write — пачка счёта отклонится');
-} else if (!/child\('players'\)\.child\(auth\.uid\)\.exists\(\)/.test(String(markersHole['.write']))) {
-    problems.push('markers/$rid/$pid/$hole: должен пускать участника раунда');
+} else if (String(markersHole['.write']).indexOf('auth != null') === -1) {
+    // Здесь НЕЛЬЗЯ требовать «участника раунда»: QR-сессия анонимна, её uid
+    // не бывает в players, и такое условие роняло всю пачку — счёт не
+    // сохранялся вообще. Лист должен пускать любого вошедшего.
+    problems.push('markers/$rid/$pid/$hole: должен пускать вошедших (QR-сессия анонимна)');
 }
 
 // ── 6. Типы значений, которые реально шлёт клиент ────────────────────────

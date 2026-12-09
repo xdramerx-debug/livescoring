@@ -217,8 +217,13 @@
                             : 'Счёт записан напрямую в базу — серверная функция недоступна' + (code ? ' (' + code + ')' : '')),
                         { roundId: action.roundId || '', tournamentId: action.tournamentId || '', hole: Number(action.hole) || 0, code: code || 'no-code', studio: !!action.studio });
                 }
-                return sendDirect(action).catch(function() {
-                    throw err;
+                return sendDirect(action).catch(function(directErr) {
+                    // Прямая запись отказала. Показываем ЕЁ причину, а не
+                    // исходный CORS/'internal' от функции: иначе в логе
+                    // видно 'internal' и настоящий отказ правил (какой
+                    // именно узел не пустил) теряется — так и потерялась
+                    // причина permission_denied на markers/….
+                    throw directErr || err;
                 });
             }
             throw err;

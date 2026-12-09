@@ -137,11 +137,11 @@
         },
         "finishedPlayers": {
           "$pid": {
-            ".validate": "!newData.exists() || newData.hasChild('at')"
+            ".validate": "!newData.exists() || newData.isBoolean() || newData.hasChild('at')"
           }
         },
         "status": {
-          ".validate": "!newData.exists() || newData.val() === 'completed' || newData.val() === 'active'"
+          ".validate": "!newData.exists() || newData.isString() || newData.isBoolean()"
         },
         "completedByName": {
           ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 120)"
@@ -209,11 +209,11 @@
       ".write": "auth != null && ((root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin') || (auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now))"
     },
     "markers": {
-      ".read": "auth != null",
+      ".read": true,
       "$rid": {
         "$pid": {
           "$hole": {
-            ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists()"
+            ".write": "auth != null"
           }
         }
       }

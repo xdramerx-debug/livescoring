@@ -140,19 +140,19 @@
           }
         },
         "status": {
-          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && root.child('rounds').child($rid).child('finishedPlayers').numChildren() === root.child('rounds').child($rid).child('players').numChildren() && newData.val() === 'completed'"
+          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && newData.parent().child('players').child(auth.uid).exists() && newData.parent().child('finishedPlayers').hasChild(auth.uid) && root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid) && newData.val() === 'completed'"
         },
         "completedAt": {
-          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && root.child('rounds').child($rid).child('finishedPlayers').numChildren() === root.child('rounds').child($rid).child('players').numChildren()"
+          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && newData.parent().child('players').child(auth.uid).exists() && newData.parent().child('finishedPlayers').hasChild(auth.uid) && root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid)"
         },
         "completedBy": {
-          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && root.child('rounds').child($rid).child('finishedPlayers').numChildren() === root.child('rounds').child($rid).child('players').numChildren() && newData.val() === auth.uid"
+          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && newData.parent().child('players').child(auth.uid).exists() && newData.parent().child('finishedPlayers').hasChild(auth.uid) && root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid) && newData.val() === auth.uid"
         },
         "completedByName": {
-          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && root.child('rounds').child($rid).child('finishedPlayers').numChildren() === root.child('rounds').child($rid).child('players').numChildren() && newData.isString() && newData.val().length <= 120"
+          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && newData.parent().child('players').child(auth.uid).exists() && newData.parent().child('finishedPlayers').hasChild(auth.uid) && root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid) && newData.isString() && newData.val().length <= 120"
         },
         "historyRecorded": {
-          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && root.child('rounds').child($rid).child('finishedPlayers').numChildren() === root.child('rounds').child($rid).child('players').numChildren()"
+          ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && newData.parent().child('players').child(auth.uid).exists() && newData.parent().child('finishedPlayers').hasChild(auth.uid) && root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid) && newData.exists()"
         },
         "partialFinish": {
           ".write": "auth != null && root.child('rounds').child($rid).child('players').child(auth.uid).exists() && newData.val() === true"

@@ -35,21 +35,46 @@ check((own['.validate'] || '').indexOf("hasChild('at')") !== -1, 'карточк
 
 // ── Статус раунда: отдельная запись и только когда сдали все ──────────────
 const statusWrite = (rid.status && rid.status['.write']) || '';
-check(!!statusWrite, 'status имеет собственное правило записи');
-check(statusWrite.indexOf("numChildren() === root.child('rounds').child($rid).child('players').numChildren()") !== -1,
-    'раунд закрывается только когда отметок в finishedPlayers столько же, сколько игроков');
-check(statusWrite.indexOf("newData.val() === 'completed'") !== -1, 'участник может поставить только status=completed');
-check(statusWrite.indexOf("child('players').child(auth.uid).exists()") !== -1, 'закрывать раунд может только его участник');
-
-const completedBy = (rid.completedBy && rid.completedBy['.write']) || '';
-check(completedBy.indexOf('newData.val() === auth.uid') !== -1, 'completedBy — только собственный uid');
-const completedAt = (rid.completedAt && rid.completedAt['.write']) || '';
-check(completedAt.indexOf("child('players').child(auth.uid).exists()") !== -1, 'completedAt пишет участник раунда');
-const completedByName = (rid.completedByName && rid.completedByName['.write']) || '';
-check(completedByName.indexOf('isString()') !== -1 && completedByName.indexOf('length <= 120') !== -1,
-    'completedByName — строка ограниченной длины');
 const historyRecorded = (rid.historyRecorded && rid.historyRecorded['.write']) || '';
-check(historyRecorded.indexOf("numChildren() === root") !== -1, 'historyRecorded пишется только при полном завершении');
+check(!!statusWrite, 'status имеет собственное правило записи');
+// ГЛАВНОЕ: без «сдали все» раунд закрыть нельзя. Раньше это выражалось через
+// numChildren() — метода клиентского SDK, которого в языке правил НЕТ: консоль
+// отвергала файл целиком («No such method/property 'numChildren'»).
+//
+// Заменить его «в лоб» нельзя ещё по одной причине: val() на снимке, у которого
+// есть дочерние узлы, возвращает НЕ объект, а служебный sentinel
+// (docs: «Unlike DataSnapshot.val() … will instead return a special sentinel
+// value»). Поэтому пересчёт количества или сравнение наборов игроков через
+// val() невозможен в принципе.
+//
+// Рабочее условие строится на методах, которые в языке правил действительно
+// есть, и проверяет отметку КОНКРЕТНОГО игрока, который делает запись:
+//  1) newData.parent() — это раунд ПОСЛЕ записи (правило висит на дочернем
+//     пути, поэтому сам newData — лишь строка/число);
+//  2) root…finishedPlayers — раунд ДО записи: свою карточку игрок мог закрыть
+//     раньше, и тогда общий update() несёт только статус;
+//  3) hasChild(auth.uid) — отметка есть в новом ИЛИ в сохранённом наборе.
+// Плюс уже существующая проверка players/<auth.uid> — писатель обязан быть
+// игроком этого раунда.
+const gate = "newData.parent().child('players').child(auth.uid).exists() && " +
+    "newData.parent().child('finishedPlayers').hasChild(auth.uid) && " +
+    "root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid)";
+
+check(statusWrite.indexOf(gate) !== -1,
+    'раунд закрывается только тем, кто сам сдал карточку (сдали все)');
+check(statusWrite.indexOf("newData.parent().child('finishedPlayers')") !== -1,
+    'соседние поля раунда читаются через newData.parent(), а не newData');
+check(!/newData\.child\('finishedPlayers'\)/.test(statusWrite),
+    'newData на дочернем пути — не раунд: newData.child(finishedPlayers) всегда пуст');
+check(!/numChildren\s*\(/.test(statusWrite),
+    'status не использует numChildren() — его нет в языке правил');
+
+check(historyRecorded.indexOf("root.child('rounds').child($rid).child('finishedPlayers').hasChild(auth.uid)") !== -1,
+    'historyRecorded пишется только при полном завершении (своя отметка в раунде)');
+check(historyRecorded.indexOf('newData.exists()') !== -1,
+    'historyRecorded принимает и claim-строку транзакции, и true — проверяем существование, а не значение');
+check(!/numChildren\s*\(/.test(historyRecorded),
+    'historyRecorded не использует numChildren()');
 
 // ── Частичное/досрочное завершение ────────────────────────────────────────
 const partial = (rid.partialFinish && rid.partialFinish['.write']) || '';

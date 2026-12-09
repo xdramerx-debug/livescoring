@@ -125,6 +125,16 @@
             var code = String(err && err.code || '').replace(/^functions\//, '').toLowerCase().replace(/_/g, '-');
             var isServerDown = !code || ['unavailable','internal','not-found','unknown','deadline-exceeded','unimplemented'].indexOf(code) >= 0;
             if (isServerDown && canDirectSend() && (typeof navigator === 'undefined' || navigator.onLine)) {
+                // Прямая запись в базу — обход серверной проверки. В scoreAudit
+                // такие записи помечаются 'legacy_direct_write', а здесь отметим
+                // сам факт переключения: если он случается часто, функции не
+                // задеплоены или падают.
+                if (typeof root.pestovoLogScores === 'function') {
+                    root.pestovoLogScores('score.direct', (root.currentLang === 'en'
+                            ? 'Score written straight to the database — the server function is unavailable' + (code ? ' (' + code + ')' : '')
+                            : 'Счёт записан напрямую в базу — серверная функция недоступна' + (code ? ' (' + code + ')' : '')),
+                        { roundId: action.roundId || action.tournamentId || '', hole: action.hole || '', code: code || 'no-code', studio: !!action.studio });
+                }
                 return sendDirect(action).catch(function() {
                     throw err;
                 });
@@ -145,7 +155,18 @@
     }
     function queue(action) {
         if (typeof root.queueOfflineScoreAction !== 'function' || !root.queueOfflineScoreAction(action)) {
+            if (typeof root.pestovoLogScores === 'function') {
+                root.pestovoLogScores('score.queue.fail', (root.currentLang === 'en' ? 'Score could not be queued (storage is full or unavailable)' : 'Счёт не удалось поставить в очередь (хранилище недоступно или переполнено)'),
+                    { roundId: action.roundId || '', hole: action.hole || '', queued: false });
+            }
             return Promise.reject(new Error('Cannot store pending score'));
+        }
+        if (typeof root.pestovoLogScores === 'function') {
+            var ops = action.operations || [];
+            var what = action.studio ? ((root.currentLang === 'en' ? 'tournament · hole ' : 'турнир · лунка ') + action.hole)
+                : (ops.length + (root.currentLang === 'en' ? ' hole(s)' : ' лунк(и)'));
+            root.pestovoLogScores('score.queue', (root.currentLang === 'en' ? 'Score saved on the device, waiting for the server: ' : 'Счёт сохранён на устройстве, ждём сервер: ') + what,
+                { roundId: action.roundId || action.tournamentId || '', holes: ops.length, offline: true, studio: !!action.studio });
         }
         if (typeof root.toast === 'function') root.toast(root.currentLang === 'en' ? '📡 Score queued; awaiting server confirmation' : '📡 Счёт в очереди — ждём подтверждения сервера', 'warn');
         // Once a queued action exists, all later actions must be replayed in order.
@@ -160,7 +181,15 @@
         // queue before the second action can overtake it on the server.
         var result = tail.then(function() {
             if ((typeof navigator !== 'undefined' && !navigator.onLine) || pending()) return queue(action);
-            return send(action).catch(function(err) { if (transient(err)) return queue(action); throw err; });
+            return send(action).catch(function(err) {
+                if (transient(err)) return queue(action);
+                if (typeof root.pestovoLogScores === 'function') {
+                    root.pestovoLogScores('score.fail', (root.currentLang === 'en' ? 'Score was not saved: ' : 'Счёт не сохранён: ') +
+                        String((err && (err.code || err.message)) || err),
+                        { roundId: action.roundId || action.tournamentId || '', hole: action.hole || '', code: String((err && err.code) || '') });
+                }
+                throw err;
+            });
         });
         tail = result.then(function() {}, function() {});
         return result;

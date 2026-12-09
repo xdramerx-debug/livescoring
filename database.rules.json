@@ -267,6 +267,18 @@
       ".read": "auth != null && (root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now))",
       ".write": false
     },
+    "appLogs": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now))",
+      "$cat": {
+        ".indexOn": ["at"],
+        ".write": "auth != null && newData.exists() && !data.exists() && newData.child('uid').val() === auth.uid",
+        "$id": {
+          ".validate": "newData.hasChildren(['at','cat','action','msg']) && newData.child('at').isNumber() && newData.child('at').val() > 1700000000000 && newData.child('cat').isString() && newData.child('cat').val().length <= 24 && newData.child('action').isString() && newData.child('action').val().length <= 60 && newData.child('msg').isString() && newData.child('msg').val().length > 0 && newData.child('msg').val().length <= 500 && (!newData.child('uid').exists() || newData.child('uid').isString()) && (!newData.child('actorName').exists() || newData.child('actorName').isString()) && (!newData.child('page').exists() || newData.child('page').isString())",
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    
     "errorReports":
     {
       ".read": "auth != null && (root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin' || (auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now))",

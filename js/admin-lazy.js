@@ -13,6 +13,7 @@
         scores: ['scoreedit'],
         scoreaudit: ['scoreaudit'],
         hcplog: ['hcplog'],
+        applog: ['applog'],
         groups: ['groups'],
         // Пин-позиции лунок: данные и панель игрока (pin-position) + редактор.
         pinpositions: ['pinpositions'],

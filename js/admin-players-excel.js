@@ -212,6 +212,11 @@ function handlePlayersFileSelect(input) {
                 return;
             }
             impParsedRows = validRows.concat(invalidRows);
+            if (typeof pestovoLogPlayers === 'function') {
+                pestovoLogPlayers('player.import.parse', (en ? 'Excel file parsed: ' : 'Разобран Excel-файл: ') + (file && file.name ? file.name : '') +
+                    ' — ' + validRows.length + (en ? ' valid' : ' корректных') + ', ' + invalidRows.length + (en ? ' with errors' : ' с ошибками'),
+                    { file: (file && file.name) || '', valid: validRows.length, invalid: invalidRows.length });
+            }
             impRenderPreview(validRows, invalidRows);
             if (statusEl) statusEl.innerHTML = '';
         } catch (err) {
@@ -443,6 +448,12 @@ function confirmPlayersImport() {
                   (currentLang === 'en' ? created + ' created, ' : created + ' создано, ') +
                   (currentLang === 'en' ? updated + ' updated' : updated + ' обновлено') +
                   (failed ? (currentLang === 'en' ? ', ' + failed + ' failed' : ', ' + failed + ' ошибок') : '');
+        if (typeof pestovoLogPlayers === 'function') {
+            pestovoLogPlayers('player.import.apply', (currentLang === 'en' ? 'Excel import applied: ' : 'Применён импорт Excel: ') +
+                (currentLang === 'en' ? created + ' created, ' + updated + ' updated' : created + ' создано, ' + updated + ' обновлено') +
+                (failed ? (currentLang === 'en' ? ', ' + failed + ' failed' : ', ошибок: ' + failed) : ''),
+                { created: created, updated: updated, failed: failed });
+        }
         toast(msg, failed ? 'error' : 'success');
         if (typeof vib === 'function') vib([50, 30, 50]);
         impCancelPreview();

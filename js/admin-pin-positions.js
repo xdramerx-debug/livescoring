@@ -907,6 +907,9 @@ function pinAdminSave() {
     if (typeof vib === 'function') vib(20);
     db.ref(PIN_POSITIONS_PATH).set(payload).then(function () {
         pinAdminDirty = false;
+        if (typeof pestovoLogSettings === 'function') {
+            pestovoLogSettings('pin.saved', pinAdminRu('Сохранены пин-позиции лунок', 'Pin positions saved'), { path: PIN_POSITIONS_PATH });
+        }
         if (typeof pestovoPinPositionsApply === 'function') pestovoPinPositionsApply(payload);
         pinAdminStatus(pinAdminRu(
             '✅ Пин-позиции сохранены — игроки увидят их на экране ввода счёта.',

@@ -236,6 +236,10 @@ var TnMgrData = (function (root) {
         if (input && input.formatsDict) payload.formatsDict = input.formatsDict;
         return write('tournaments/' + tid, payload).then(function () {
             clearDraft();
+            if (typeof root.pestovoLogTournaments === 'function') {
+                root.pestovoLogTournaments('tournament.create', (root.currentLang === 'en' ? 'Tournament created: ' : 'Создан турнир: ') + (payload.name || tid),
+                    { tournamentId: tid, name: payload.name || '', startDate: payload.startDate || '', status: payload.status || '' });
+            }
             return tid;
         });
     }
@@ -255,7 +259,16 @@ var TnMgrData = (function (root) {
         var patchValue = { status: status, lifecycleStatus: status, updatedAt: now() };
         if (status === 'active') patchValue.startedAt = now();
         if (status === 'completed') patchValue.finishedAt = now();
-        return patch('tournaments/' + tid, patchValue);
+        return patch('tournaments/' + tid, patchValue).then(function () {
+            if (typeof root.pestovoLogTournaments === 'function') {
+                var enT = root.currentLang === 'en';
+                var label = status === 'active' ? (enT ? 'Tournament started' : 'Турнир начат')
+                    : status === 'completed' ? (enT ? 'Tournament finished' : 'Турнир завершён')
+                    : status === 'cancelled' ? (enT ? 'Tournament cancelled' : 'Турнир отменён')
+                    : (enT ? 'Tournament status: ' : 'Статус турнира: ') + status;
+                root.pestovoLogTournaments('tournament.status.' + String(status || '').slice(0, 20), label, { tournamentId: tid, status: status });
+            }
+        });
     }
 
     // Стартовал ли турнир (по записи турнира, а не по времени в расписании).
@@ -292,7 +305,13 @@ var TnMgrData = (function (root) {
                 opened.push(rid);
             });
             if (!opened.length) return 0;
-            return multi(updates).then(function () { return opened.length; }).catch(function () {
+            return multi(updates).then(function () {
+                if (typeof root.pestovoLogRounds === 'function') {
+                    root.pestovoLogRounds('round.open', (root.currentLang === 'en' ? 'Scheduled rounds opened: ' : 'Открыты запланированные раунды: ') + opened.length,
+                        { tournamentId: tid, rounds: opened.length });
+                }
+                return opened.length;
+            }).catch(function () {
                 // Раунд — не главное: турнир уже стартовал, а статус раунда
                 // пересчитается у других клиентов по времени (utils.js).
                 return 0;
@@ -500,6 +519,11 @@ var TnMgrData = (function (root) {
             return multi(updates);
         }).catch(function () {
             return remove('tournaments/' + tid);
+        }).then(function () {
+            if (typeof root.pestovoLogTournaments === 'function') {
+                root.pestovoLogTournaments('tournament.delete', (root.currentLang === 'en' ? 'Tournament deleted with its rounds and start sheets' : 'Турнир удалён вместе с раундами и стартовыми листами'),
+                    { tournamentId: tid });
+            }
         });
     }
 

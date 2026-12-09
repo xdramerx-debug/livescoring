@@ -702,6 +702,11 @@ function clearRounds() {
     if (!wipeHasServerSession()) { wipeNoSessionToast(); return Promise.resolve(); }
 
     return wipeDatabase('rounds').then(function(res) {
+        if (typeof pestovoLogData === 'function') {
+            pestovoLogData('data.clear.rounds', (en ? 'All rounds and history cleared' : 'Удалены все раунды и история') +
+                (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
+                { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'rounds' });
+        }
         // Сбрасываем игровые сессии на всех устройствах.
         safeAfterWipeStep(function() { if (typeof pestovoWipeLocalSessions === 'function') pestovoWipeLocalSessions(); });
         safeAfterWipeStep(function() { db.ref('settings/sessions_reset_ts').set(Date.now()).catch(function() {}); });
@@ -742,6 +747,11 @@ function clearAllData() {
     if (!wipeHasServerSession()) { wipeNoSessionToast(); return Promise.resolve(); }
 
     return wipeDatabase('all').then(function(res) {
+        if (typeof pestovoLogData === 'function') {
+            pestovoLogData('data.clear.all', (en ? 'All players and rounds cleared' : 'Удалены все игроки и раунды') +
+                (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
+                { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'all' });
+        }
         // Локальные кэши и «прячем» игроков: каждый шаг в своём try/catch,
         // чтобы сбой локального кэша не выглядел как неудачное удаление.
         safeAfterWipeStep(function() { if (typeof wipeLocalPlayerCaches === 'function') wipeLocalPlayerCaches(); });
@@ -816,6 +826,11 @@ function wipeEverything() {
     }
 
     var finish = function(res) {
+        if (typeof pestovoLogData === 'function') {
+            pestovoLogData('data.clear.everything', (en ? 'EVERYTHING cleared: tournaments, players, rounds, history' : 'Удалено АБСОЛЮТНО ВСЁ: турниры, игроки, раунды, история') +
+                (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
+                { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'everything' });
+        }
         safeAfterWipeStep(function() { wipeAllLocalData(); });
         // Сбрасываем локальные сессии на всех устройствах после полной очистки.
         safeAfterWipeStep(function() {
@@ -833,7 +848,13 @@ function wipeEverything() {
         if (res.ok) setTimeout(function() { location.reload(); }, 1200);
     };
 
-    if (typeof db === 'undefined' || !db) { finish({ ok: true, via: 'offline', failures: [], keptSelf: false }); return Promise.resolve(); }
+    if (typeof db === 'undefined' || !db) {
+        if (typeof pestovoLogData === 'function') {
+            pestovoLogData('data.clear.everything', (en ? 'Wipe-all was done without a database (local caches only)' : 'Полная очистка без базы (только локальные кэши)'), { via: 'offline' });
+        }
+        finish({ ok: true, via: 'offline', failures: [], keptSelf: false });
+        return Promise.resolve();
+    }
     if (!wipeHasServerSession()) { wipeNoSessionToast(); return Promise.resolve(); }
 
     return wipeDatabase('all').then(finish).catch(function(err) {

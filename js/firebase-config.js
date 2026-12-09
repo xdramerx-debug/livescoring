@@ -184,6 +184,14 @@ function reportError(err, context) {
             pestovoErrRep.inFlight = false;
             try { console.warn('[reportError] upload skipped', e && e.code || e); } catch (_) {}
         });
+        // Та же ошибка — в общий журнал приложения, чтобы её видели рядом с
+        // действиями игрока, а не отдельным списком. Запись необязательная:
+        // reportError уже отработал, поэтому здесь только проглатываем сбой.
+        try {
+            if (typeof pestovoLog === 'function') {
+                pestovoLog('system', 'error', msg, { ctx: pestovoErrClip(context || '', 200), n: times + 1 });
+            }
+        } catch (_) { /* журнал не должен мешать репортингу */ }
     } catch (_) { /* репортинг никогда не роняет приложение */ }
 }
 

@@ -283,6 +283,10 @@ function sendClubBroadcast() {
             if (tInp) tInp.value = '';
             if (bInp) bInp.value = '';
             try { bcRefreshAudienceCount(); } catch (eR) { console.warn("[silent]", eR); }
+            if (typeof pestovoLogPush === 'function') {
+                pestovoLogPush('push.broadcast', (currentLang === 'en' ? 'Announcement sent: ' : 'Отправлен анонс: ') + title + ' → ' + who,
+                    { title: title, audience: type, link: link || '' });
+            }
             toast('📢 ' + (currentLang === 'en' ? 'Announcement sent to ' : 'Анонс отправлен: ') + who);
             if (typeof showPushNotification === 'function') showPushNotification(rec0.title, rec0.body, rec0.link);
         }).catch(function(err) {
@@ -343,6 +347,10 @@ function bcSendBroadcast(title, body, link, audience, res) {
         if (titleInp) titleInp.value = '';
         if (bodyInp) bodyInp.value = '';
         try { bcRefreshAudienceCount(); } catch (eRef) { console.warn("[silent]", eRef); }
+        if (typeof pestovoLogPush === 'function') {
+            pestovoLogPush('push.broadcast', bcT('Отправлен анонс: ', 'Announcement sent: ') + rec.title + ' → ' + who,
+                { title: rec.title, audience: type, link: rec.link || '' });
+        }
         toast('📢 ' + bcT('Анонс отправлен: ', 'Announcement sent to ') + who);
         if (typeof loadBroadcastAudienceOptions === 'function') { try { loadBroadcastAudienceOptions(); } catch (e) { console.warn("[silent]", e); } }
         if (typeof showPushNotification === 'function') {
@@ -392,7 +400,11 @@ function deleteBroadcast(id) {
         return;
     }
     if (!confirm(currentLang === 'en' ? 'Delete announcement?' : 'Удалить анонс?')) return;
-    db.ref('broadcasts/' + id).remove().catch(function(err) {
+    db.ref('broadcasts/' + id).remove().then(function() {
+        if (typeof pestovoLogPush === 'function') {
+            pestovoLogPush('push.delete', currentLang === 'en' ? 'Announcement deleted' : 'Анонс удалён', { broadcastId: id });
+        }
+    }).catch(function(err) {
         toast('❌ ' + (err && err.message ? err.message : err), 'error');
     });
 }

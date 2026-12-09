@@ -23,7 +23,8 @@
         if (cache[day]) return Promise.resolve(cache[day]);
         return root.db.ref('scoreAudit/' + day).once('value').then(function(sn) { return (cache[day] = sn.val() || {}); });
     }
-    function render(list) {
+    function render(list, opts) {
+        opts = opts || {};
         var q = name(el('sa-search') && el('sa-search').value);
         var selected = el('sa-date') && el('sa-date').value;
         var entries = list.filter(function(e) {
@@ -36,21 +37,34 @@
         var labels = en() ? { score:'Player score',marker:'Marker confirmation',studio:'Tournament score',entered:'Entered',corrected:'Corrected',cleared:'Cleared',saved_again:'Saved again' }
             : { score:'Счёт игрока',marker:'Счёт маркера',studio:'Счёт турнира',entered:'Ввёл',corrected:'Исправил',cleared:'Удалил',saved_again:'Повторно сохранил' };
         if (!entries.length) {
-            // Пустой журнал счёта — это два разных случая, и их нельзя
-            // показывать одинаково. Серверный аудит (узел scoreAudit) пишут
-            // только Cloud Functions; если они не задеплоены, узел пуст
-            // всегда. Тогда честный ответ — «смотрите журнал событий», где
-            // правки лунок пишутся с устройства, — а не «действий нет»,
-            // из-за которого кажется, что счёт никто не менял.
+            // Пустой список — это несколько разных случаев, и их нельзя
+            // показывать одинаково. Главный теперь такой: серверный аудит
+            // (scoreAudit) пишут только Cloud Functions, а их на проде нет —
+            // значит смотреть надо в appLogs/scores, откуда мы УЖЕ читаем.
+            // Поэтому «пусто» означает либо «за эту дату правок не было»,
+            // либо «нет прав на чтение журнала», и это разные тексты.
+            var hint;
+            if (opts.readFailed) {
+                hint = en()
+                    ? 'Could not read the score events from the app log — reading appLogs/scores requires an administrator session and deployed database rules.'
+                    : 'Не удалось прочитать события счёта из журнала приложения — для чтения appLogs/scores нужна сессия администратора и развёрнутые правила БД.';
+            } else if (opts.fromAppLogs) {
+                hint = en()
+                    ? 'Score events are read from the app log (appLogs/scores), where every hole change is written from the device. No changes for the chosen filters — try «All 30 days» or clear the search.'
+                    : 'События счёта читаются из журнала приложения (appLogs/scores), куда каждая правка лунки пишется с устройства. За выбранные условия правок нет — попробуйте «Все 30 дней» или очистите поиск.';
+            } else {
+                hint = en()
+                    ? 'No actions found for these filters.'
+                    : 'По выбранным условиям действий не найдено.';
+            }
             target.innerHTML = '<p class="empty">' + (en() ? 'No actions found for these filters.' : 'По выбранным условиям действий не найдено.') + '</p>' +
-                '<p style="color:var(--muted);font-size:12px;margin:0;">' +
-                (en()
-                    ? 'This journal is filled by the server score function (scoreAudit) and keeps 30 days of confirmed actions. If it stays empty while scores are being entered, the Cloud Functions are not deployed — every hole change is still recorded in «Event log» (scores category) with the old and new value.'
-                    : 'Этот журнал наполняет серверная функция счёта (scoreAudit) и хранит подтверждённые действия за 30 дней. Если он остаётся пустым, а счёт вводят, значит Cloud Functions не задеплоены — каждая правка лунки всё равно пишется в «Журнал событий» (категория «Счёт») со старым и новым значением.') +
-                '</p>';
+                '<p style="color:var(--muted);font-size:12px;margin:0;">' + hint + '</p>';
             return;
         }
-        target.innerHTML = '<p style="color:var(--muted);font-size:12px;">' + entries.length + (en() ? ' actions (server confirmed)' : ' действий (подтверждены сервером)') + '</p>' + entries.slice(0, 1000).map(function(e) {
+        var sourceNote = opts.fromAppLogs
+            ? (en() ? ' actions (from the app log, written on the device)' : ' действий (из журнала приложения, записаны с устройства)')
+            : (en() ? ' actions (server confirmed)' : ' действий (подтверждены сервером)');
+        target.innerHTML = '<p style="color:var(--muted);font-size:12px;">' + entries.length + sourceNote + '</p>' + entries.slice(0, 1000).map(function(e) {
             var when = new Date(e.at).toLocaleString(en() ? 'en-GB' : 'ru-RU');
             var value = e.oldScore == null ? '—' : esc(e.oldScore);
             var next = e.newScore == null ? '—' : esc(e.newScore);
@@ -68,6 +82,56 @@
         }).join('') + (entries.length > 1000 ? '<p>Показана первая 1000 записей. Уточните дату и поиск.</p>' : '');
     }
     var last = [];
+    // ── События счёта из журнала приложения (узел appLogs/scores) ─────────
+    // Почему это нужно. Узел scoreAudit наполняют ТОЛЬКО Cloud Functions. На
+    // проде они не задеплоены (сознательное решение: всё работает без
+    // функций), поэтому журнал счёта был пуст всегда — даже когда счёт
+    // вводят. События при этом писались: js/score-write.js на каждую правку
+    // лунки вызывает pestovoLogScores → appLogs/scores со старым и новым
+    // значением. Просто эта вкладка туда не смотрела.
+    //
+    // Приводим запись appLogs к тому же виду, что и scoreAudit, чтобы
+    // отрисовать тем же render(): игрок, лунка, было → стало, кто и когда.
+    var SCORE_ACTIONS = {
+        'score.entered': 'entered', 'score.corrected': 'corrected',
+        'score.cleared': 'cleared', 'score.saved_again': 'saved_again'
+    };
+    function fromAppLogs() {
+        if (!root.db || typeof root.db.ref !== 'function') return Promise.resolve([]);
+        // Берём последние события категории «Счёт». Ограничиваем по времени
+        // в render() так же, как серверные: журнал счёта — про 30 дней.
+        return root.db.ref('appLogs/scores').limitToLast(500).once('value').then(function(sn) {
+            var val = sn.val() || {};
+            return Object.keys(val).map(function(id) {
+                var e = val[id];
+                if (!e || typeof e.at !== 'number') return null;
+                var action = SCORE_ACTIONS[e.action] || null;
+                // Интересуют только правки счёта, а не служебные записи
+                // очереди/синхронизации — у них нет игрока и лунки.
+                if (!action || !e.playerId) return null;
+                return {
+                    id: id,
+                    at: e.at,
+                    action: action,
+                    kind: e.kind || 'score',
+                    playerId: e.playerId,
+                    playerName: e.playerName || e.playerId,
+                    hole: e.hole,
+                    oldScore: e.oldScore,
+                    newScore: e.newScore,
+                    roundId: e.roundId || '',
+                    tournamentDayId: e.tournamentId || '',
+                    actorLabel: e.actorName || (e.actorType === 'qr' ? (en() ? 'QR access' : 'доступ по QR') : '—'),
+                    actorType: e.actorType || 'account'
+                };
+            }).filter(Boolean);
+        }).catch(function() {
+            // Нет прав на чтение appLogs — это не повод показать пустоту:
+            // возвращаем null, чтобы вызывающий код сказал об этом прямо.
+            return null;
+        });
+    }
+
     root.saLoad = function() {
         var date = el('sa-date'), result = el('sa-results');
         if (!date || !result) return;
@@ -80,8 +144,15 @@
             if (token !== seq) return;
             var found = {};
             snaps.forEach(function(s) { Object.keys(s || {}).forEach(function(id) { found[id] = s[id]; }); });
-            last = Object.keys(found).map(function(id) { return found[id]; }).filter(function(e) { return e && typeof e.at === 'number'; });
-            render(last);
+            var serverEntries = Object.keys(found).map(function(id) { return found[id]; }).filter(function(e) { return e && typeof e.at === 'number'; });
+            // Серверные записи есть — показываем их. Нет — берём события из
+            // журнала приложения, где правки лунок пишутся с устройства.
+            if (serverEntries.length) { last = serverEntries; render(last); return; }
+            return fromAppLogs().then(function(local) {
+                if (token !== seq) return;
+                last = local || [];
+                render(last, { fromAppLogs: true, readFailed: local === null });
+            });
         }).catch(function(err) { if (token === seq) result.textContent = '❌ ' + (err && err.message || err); });
     };
     root.saFilter = function() { render(last); };

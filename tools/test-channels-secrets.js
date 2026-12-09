@@ -103,8 +103,14 @@ ok(!markers['.write'], '/markers: нет записи на уровне ветк
 const holeRule = ((((markers['$rid'] || {})['$pid'] || {})['$hole']) || {});
 ok(typeof holeRule['.write'] === 'string' && holeRule['.write'].length > 0,
     '/markers/$rid/$pid/$hole.write: запись только на листе');
-ok(/auth\.uid === \$pid|createdBy|markedBy|markerAssignments|tournamentMaster/.test(holeRule['.write'] || ''),
-    '/markers: лист пишут только участники раунда, админ или мастер');
+// Запись счёта маркером идёт ОДНИМ мультипатчем сразу в шесть узлов карточки
+// и в markers/… . Правила по роли («участник раунда») на этом листе роняли
+// ВСЮ пачку: QR-сессия анонимна, её uid никогда не бывает в players, поэтому
+// счёт не сохранялся вообще. Теперь лист пускает любого вошедшего — как и
+// остальные узлы пачки. Защита от перезаписи чужих маркеров — на уровне
+// раунда (rounds/.write), а не отдельным ролевым условием здесь.
+ok(typeof holeRule['.write'] === 'string' && /auth != null/.test(holeRule['.write']),
+    '/markers/$rid/$pid/$hole: пускает вошедших (QR-сессия анонимна)');
 ok(!rules.reactions['.write'] || !/^auth != null$/.test(String(rules.reactions['.write']).trim()),
     '/reactions.write: больше не "auth != null"');
 ok(/admin/.test(String(rules.reactions['.write'])) && /tournamentMaster/.test(String(rules.reactions['.write'])),

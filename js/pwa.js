@@ -1,18 +1,6 @@
-// URL воркера несёт версию сайта: без него браузер держит sw.js в своём
-// HTTP-кэше до суток, и игрок после релиза ещё долго работает на старом
-// воркере со старым кэшем. Версия берётся из <span class="version-number">
-// (тот же источник, что у tools/rev-assets.js), при отсутствии — без метки.
-function pestovoServiceWorkerUrl() {
-    try {
-        var el = document.querySelector('.version-number');
-        var v = el ? (el.textContent || '').trim() : '';
-        if (/^[0-9][0-9.]*$/.test(v)) return 'sw.js?v=' + v;
-    } catch (e) { /* версия не критична */ }
-    return 'sw.js';
-}
 if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
-        navigator.serviceWorker.register(pestovoServiceWorkerUrl()).then(function(reg){
+        navigator.serviceWorker.register('sw.js').then(function(reg){
             console.log('[PWA] SW registered');
             initBackgroundAlertListener();
             // Периодически проверяем наличие новой версии (для долго открытых вкладок)

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.185.1-4f6defbb';
+const CACHE_NAME = 'pestovo-v1.185.1-cff558f1';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin
@@ -95,7 +95,7 @@ const STATIC_ASSETS = [
     'js/players.js?v=e5973d18',
     'js/product-ux.js?v=7e3a34bc',
     'js/protocol.js?v=404b09d0',
-    'js/pwa.js?v=f59902ff',
+    'js/pwa.js?v=ac9c44fd',
     'js/qr-code.js?v=2a26e819',
     'js/qr-start.js?v=6550e4f4',
     'js/qr-url.js?v=fb4a1649',
@@ -244,17 +244,7 @@ self.addEventListener('fetch', function(event) {
                 event.waitUntil(network.catch(function() {}));
                 return cached;
             }
-            // Сеть недоступна и в кэше файла нет. Раньше здесь отдавался пустой
-            // ответ со статусом 408: для <script> он не выглядит ошибкой загрузки,
-            // файл «успешно» загружается нулевой длины, и страница тихо теряет
-            // обработчики (так форма входа перестаёт перехватывать submit и
-            // просто перезагружает auth.html). Пустой скрипт — это не ошибка,
-            // а молчаливая поломка, поэтому отвечаем настоящим сетевым сбоем.
-            return new Response('Service worker: network error, resource not cached', {
-                status: 504,
-                statusText: 'Gateway Timeout',
-                headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-            });
+            return network.catch(function() { return new Response('', { status: 408 }); });
         })
     );
 });

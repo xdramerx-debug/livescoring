@@ -983,6 +983,16 @@
         if (typeof toast === 'function') {
             toast(t('⏳ Читаю реестр АГР…', '⏳ Reading AGR registry…'), 'info');
         }
+        // Журнал «Автоматическое обновление гандикапов»: запись о старте
+        // ручного обновления. Пишем сразу, а не только по итогу: если вкладку
+        // закрыть посреди обхода, в журнале всё равно останется след, что
+        // обновление началось (и не закончилось).
+        var runStartedAt = Date.now();
+        logAutoRun({
+            status: 'running',
+            message: t('Обновление базы клуба по запросу — запрошено из админки.',
+                'Club base refresh on demand — requested from the admin panel.')
+        });
 
         refreshClubBase(currentKey, {
             onProgress: function (pct, label, meta) {
@@ -1015,6 +1025,16 @@
                             ' / HI ' + d.hcpChanged.length + ')' : ''), 'success');
                 }
                 if (typeof vib === 'function') vib([40, 30, 40]);
+                logAutoRun({
+                    status: d ? 'ok' : 'no-changes',
+                    total: payload.players.length,
+                    added: (d && d.added) || [],
+                    removed: (d && d.removed) || [],
+                    hcpChanged: (d && d.hcpChanged) || [],
+                    durationMs: Date.now() - runStartedAt,
+                    message: t('База клуба обновлена из реестра АГР по запросу.',
+                        'Club base refreshed from the AGR registry on demand.')
+                }).then(function () { loadAutoLog(); });
             })
             .catch(function (err) {
                 var msg = (err && err.message) || String(err);
@@ -1026,6 +1046,15 @@
                 if (typeof toast === 'function') {
                     toast('⚠️ ' + t('Не удалось обновить базу клуба', 'Failed to update club base'), 'error');
                 }
+                // Ошибка — тоже запись журнала: «молча не обновилось» больше
+                // не бывает, причина видна в карточке и переживает перезагрузку.
+                logAutoRun({
+                    status: 'error',
+                    error: msg,
+                    durationMs: Date.now() - runStartedAt,
+                    message: t('Обновление по запросу не удалось.',
+                        'The on-demand refresh failed.')
+                }).then(function () { loadAutoLog(); });
             })
             .then(function () {
                 refreshing = false;
@@ -1209,6 +1238,552 @@
         wrap.innerHTML = html;
     }
 
+    // ─────────────── журнал «Автоматическое обновление гандикапов» ───────────────
+    //
+    // Отвечает на вопросы «когда обновилось», «что поменялось» и «почему не
+    // обновилось». Три источника, сливаем в один список по убыванию времени:
+    //
+    //   autoLog/{pushId} — главный журнал. Пишут обе стороны:
+    //       · сервер (tools/build-agr-club-registry.js в GitHub Actions) —
+    //         при каждом запуске: ok / no-changes / skipped / error;
+    //       · админка (эта карточка) — запуск «по запросу» со старта, а не
+    //         только по факту изменений: тогда видно и пустые обновления,
+    //         и сбои (не открылась страница АГР, нет доступа к базе).
+    //   history клуба — журнал внутри файла/снимка базы. Он копится вечно и
+    //       на него опираются ночные сборки, поэтому используется как запасной
+    //       источник (если autoLog пуст или БД недоступна) и источники не
+    //       задваиваются: запись сервера узнаём по дате и счётчикам.
+    //
+    // Журнал живёт в settings/rusgolf/autoLog: чтение уже разрешено правилами
+    // (settings читают все), запись — только администраторам. Поэтому писать
+    // ошибки в него может и админ, и сборщик с сервисным токеном (см. workflow).
+
+    var AUTO_LOG_PATH = 'settings/rusgolf/autoLog';
+    var AUTO_LOG_LIMIT = 40;
+
+    // Москва = UTC+3 без перехода на летнее время: и расписание, и отчёты
+    // сервера показываем в одном часовом поясе, иначе ночная сборка в 00:00
+    // МСК выглядела бы «вчера в 21:00».
+    var MSK_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+    /** Дата МСК в русском и английском видах: '09.12.2026' и '9 Dec 2026'. */
+    function logDate(ts) {
+        var d = new Date(Number(ts) + MSK_OFFSET_MS);
+        if (isNaN(d.getTime())) return '';
+        var dd = d.getUTCDate(), mo = d.getUTCMonth();
+        if (isEn()) {
+            return dd + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][mo] + ' ' + d.getUTCFullYear();
+        }
+        return (dd < 10 ? '0' : '') + dd + '.' + (mo < 10 ? '0' : '') + (mo + 1) + '.' + d.getUTCFullYear();
+    }
+
+    /** Дата-строка из файла базы ('2026-12-09') → отметка времени (полдень UTC). */
+    function dateOnlyMs(value) {
+        var m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(value || '').trim());
+        if (!m) return 0;
+        // Полдень UTC = 15:00 МСК того же дня: дата при печати не съедет.
+        return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+    }
+
+    /** Время запуска: '09.12.2026, 08:16 МСК'. */
+    function fmtLogWhen(entry) {
+        if (entry && entry.dateOnly) return logDate(entry.atMs);
+        var ms = Number(entry && entry.atMs);
+        if (!ms || !isFinite(ms)) {
+            var d0 = String((entry && entry.at) || '').trim();
+            if (!d0) return '—';
+            var dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d0);
+            if (!dm) return d0;
+            ms = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), 12, 0, 0);
+            // У старой записи известна только дата — время не выдумываем.
+            return logDate(ms);
+        }
+        var d = new Date(ms + MSK_OFFSET_MS);
+        var hh = d.getUTCHours(), mm = d.getUTCMinutes();
+        return logDate(ms) + ', ' + (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm +
+            ' ' + t('МСК', 'MSK');
+    }
+
+    /** Длительность запуска словами: '4 с', '1 мин 12 с', '6 мин'. */
+    function fmtLogDuration(ms) {
+        var n = Number(ms);
+        if (!n || !isFinite(n) || n < 0) return '';
+        var sec = Math.round(n / 1000);
+        if (sec < 1) return '';
+        if (sec < 60) return sec + ' ' + t('с', 's');
+        var min = Math.floor(sec / 60);
+        var rest = sec % 60;
+        if (min < 60) {
+            return rest
+                ? min + ' ' + t('мин', 'min') + ' ' + rest + ' ' + t('с', 's')
+                : min + ' ' + t('мин', 'min');
+        }
+        return Math.round(min / 60) + ' ' + t('ч', 'h');
+    }
+
+    /** Сколько записей в записи журнала разных типов. */
+    function logCounts(entry) {
+        return {
+            added: ((entry && entry.added) || []).length,
+            removed: ((entry && entry.removed) || []).length,
+            hcp: ((entry && entry.hcpChanged) || []).length,
+            failed: ((entry && entry.failedPages) || []).length
+        };
+    }
+
+    /**
+     * Запись журнала → сообщение. status приходит с сервера:
+     *   ok — сборка прошла; no-changes — обход пустой; skipped — клуб в
+     *   настройках выключен; error — сборка упала (текст в error).
+     * Итогу с сервера соответствует ключ i18n, иначе — текст.
+     */
+    function logStatusText(entry) {
+        var c = logCounts(entry);
+        var total = c.added + c.removed + c.hcp;
+        if (entry.status === 'error') {
+            return t('Ошибка обновления', 'Update failed');
+        }
+        if (entry.status === 'skipped') {
+            return t('Пропущено: клуб выключен в настройках', 'Skipped: the club is off in settings');
+        }
+        if (entry.status === 'running') {
+            return t('Выполняется…', 'Running…');
+        }
+        var partial = c.failed
+            ? t('Не полностью: страницы АГР не открылись', 'Partial: some AGR pages did not open')
+            : '';
+        if (entry.status === 'no-changes' || (total === 0 && entry.source !== 'manual')) {
+            return partial ? partial : t('Без изменений', 'No changes');
+        }
+        var base = (entry.source === 'manual' || entry.source === 'on-demand')
+            ? t('Обновлено по запросу', 'Updated on demand')
+            : t('Обновлено автоматически', 'Updated automatically');
+        return partial ? base + ' · ' + partial : base;
+    }
+
+    function logSourceLabel(entry) {
+        if (entry.source === 'manual' || entry.source === 'on-demand') {
+            return t('по запросу', 'on demand');
+        }
+        if (entry.trigger === 'push' || entry.trigger === 'schedule' || entry.trigger === 'workflow_dispatch'
+            || entry.source === 'ci' || entry.source === 'auto') {
+            return t('сервер', 'server');
+        }
+        return t('файл базы', 'base file');
+    }
+
+    /** Повод запуска серверной сборки (пишет workflow в поле trigger). */
+    function triggerText(trigger) {
+        if (!trigger) return '';
+        if (trigger === 'schedule') return t('по расписанию', 'by schedule');
+        if (trigger === 'workflow_dispatch') return t('запуск вручную', 'manual run');
+        if (trigger === 'push') return t('при сборке', 'on build');
+        return String(trigger);
+    }
+
+    /**
+     * Одна запись на запуск: сервер перезаписывает autoLog/<key> по ходу
+     * работы (running → ok / error), поэтому в общем списке оставляем самую
+     * свежую версию клуба, а не все промежуточные шаги.
+     */
+    function collapseAutoLog(entries) {
+        var byKey = {};
+        var order = [];
+        entries.forEach(function (e) {
+            var k = e.key || e.id || '?';
+            if (!byKey[k]) order.push(k);
+            var prev = byKey[k];
+            if (!prev || (e.atMs || 0) >= (prev.atMs || 0)) byKey[k] = e;
+        });
+        return order.map(function (k) { return byKey[k]; });
+    }
+
+    /** Свежие записи RTDB (autoLog) в общем формате журнала. */
+    function autoLogFromDb() {
+        if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') return Promise.resolve(null);
+        return new Promise(function (resolve) {
+            var done = false;
+            var timer = (typeof setTimeout === 'function') ? setTimeout(function () {
+                if (done) return;
+                done = true;
+                resolve(null);
+            }, 8000) : null;
+            var finish = function (value) {
+                if (done) return;
+                done = true;
+                if (timer) clearTimeout(timer);
+                resolve(value);
+            };
+            db.ref(AUTO_LOG_PATH).once('value').then(function (sn) {
+                var v = (sn && typeof sn.val === 'function') ? sn.val() : null;
+                finish(v || {});
+            }).catch(function () { finish(null); });
+        });
+    }
+
+    function autoLogFromDbMap(map) {
+        if (!map || typeof map !== 'object') return [];
+        var list = [];
+        Object.keys(map).forEach(function (id) {
+            var raw = map[id];
+            if (!raw || typeof raw !== 'object') return;
+            var msNum = Number(raw.atMs);
+            var ms = msNum || dateOnlyMs(raw.at) || Number(raw.at) || 0;
+            var counts = raw.counts || null;
+            var patch = raw.patch || {};
+            list.push({
+                id: id,
+                key: raw.key || '',
+                dateOnly: !msNum,
+                atMs: ms,
+                source: raw.source || 'server',
+                trigger: raw.trigger || '',
+                club: raw.club || '',
+                status: raw.status || '',
+                error: raw.error || '',
+                message: raw.message || '',
+                total: raw.total === undefined ? null : raw.total,
+                actorName: raw.by || '',
+                counts: counts,
+                // Изменения и упавшие страницы: по ним считается статус и
+                // рисуется раскрытый список. Без них запись «ok» выглядела
+                // бы как «без изменений».
+                added: raw.added || [],
+                removed: raw.removed || [],
+                hcpChanged: raw.hcpChanged || [],
+                failedPages: raw.failedPages || [],
+                durationMs: raw.durationMs || 0,
+                pages: raw.pages || 0,
+                patch: Object.keys(patch).length ? patch : null
+            });
+        });
+        return list;
+    }
+
+    /** Изменения из history клуба → записи журнала (запасной источник). */
+    function autoLogFromHistory() {
+        var info = registryInfo();
+        var hist = info.history || [];
+        return hist.map(function (h, index) {
+            // Точное время есть только у новых записей (atMs). У старых —
+            // одна дата: время запуска не выдумываем, показываем день.
+            var exact = Number(h.atMs) || 0;
+            var atMs = exact || dateOnlyMs(h.at);
+            return {
+                dateOnly: !exact,
+                id: 'hist_' + index,
+                key: currentKey,
+                // history пишется только с расширенным статусом у нового
+                // сборщика; у старых записей статуса нет — его выведет
+                // logStatusText по отдельным полям.
+                status: h.status || '',
+                failedPages: h.failedPages || [],
+                atMs: atMs,
+                source: h.source === 'auto' ? 'ci' : 'manual',
+                club: info.club || '',
+                error: h.error || '',
+                total: h.total,
+                added: h.added || [],
+                removed: h.removed || [],
+                hcpChanged: h.hcpChanged || [],
+                fromHistory: true
+            };
+        });
+    }
+
+    /** Дополнить запись журнала изменениями из history при совпадении. */
+    function attachHistory(list) {
+        var hist = autoLogFromHistory();
+        if (!hist.length) return list;
+        var used = {};
+        list.forEach(function (item) {
+            if ((item.added || []).length || (item.removed || []).length || (item.hcpChanged || []).length) return;
+            var day = Math.floor(item.atMs / 86400000);
+            for (var i = 0; i < hist.length; i++) {
+                if (used[i]) continue;
+                if (hist[i].atMs && Math.floor(hist[i].atMs / 86400000) !== day) continue;
+                used[i] = true;
+                item.added = hist[i].added;
+                item.removed = hist[i].removed;
+                item.hcpChanged = hist[i].hcpChanged;
+                return;
+            }
+        });
+        return list;
+    }
+
+    var autoLogState = { loading: false, error: '', entries: [], localOnly: false };
+
+    /** Собрать журнал из всех источников и отрисовать. */
+    function loadAutoLog() {
+        var body = document.getElementById('rg-auto-log-body');
+        if (!body) return Promise.resolve(autoLogState.entries);
+        if (autoLogState.loading) return Promise.resolve(autoLogState.entries);
+        autoLogState.loading = true;
+        autoLogState.error = '';
+        if (!autoLogState.entries.length) {
+            body.innerHTML = '<p style="font-size:13px;color:var(--muted);">' +
+                esc(t('Читаю журнал обновлений…', 'Reading the update log…')) + '</p>';
+        }
+        return autoLogFromDb().then(function (map) {
+            var entries;
+            if (map === null) {
+                autoLogState.localOnly = true;
+                entries = autoLogFromHistory();
+            } else {
+                autoLogState.localOnly = false;
+                entries = attachHistory(collapseAutoLog(autoLogFromDbMap(map)));
+                if (!entries.length) entries = autoLogFromHistory();
+            }
+            // Карточка — про один клуб: записи других клубов и без ключа
+            // (старые версии) не примешиваем, иначе «обновление Пестово»
+            // висело бы в карточке чужого клуба.
+            entries = entries.filter(function (e) {
+                return !e.key || e.key === currentKey;
+            });
+            entries.sort(function (a, b) { return (b.atMs || 0) - (a.atMs || 0); });
+            autoLogState.entries = entries.slice(0, AUTO_LOG_LIMIT);
+            autoLogState.loading = false;
+            renderAutoLog();
+            return autoLogState.entries;
+        });
+    }
+
+    function renderAutoLog() {
+        var body = document.getElementById('rg-auto-log-body');
+        var sched = document.getElementById('rg-auto-log-sched');
+        if (sched) {
+            var cfg = getSettings();
+            sched.textContent = cfg.enabled
+                ? t('расписание: ежедневно в ', 'schedule: every day at ') + cfg.time + ' ' + t('МСК', 'MSK')
+                : t('автообновление выключено', 'auto-update is off');
+        }
+        if (!body) return;
+        var list = autoLogState.entries || [];
+        if (autoLogState.error) {
+            body.innerHTML = '<p style="font-size:13px;color:var(--red);">' +
+                esc(t('Не удалось прочитать журнал: ', 'Could not read the update log: ')) +
+                esc(autoLogState.error) + '</p>';
+            return;
+        }
+        var head = '';
+        if (autoLogState.localOnly) {
+            head = '<p style="font-size:12px;color:var(--yellow);margin:0 0 10px;">' +
+                '<i class="fas fa-triangle-exclamation"></i> ' +
+                esc(t('Нет связи с базой — показываю только записи из файла базы. Нажмите «Обновить журнал», когда появится сеть.',
+                    'The database is unreachable — showing only entries stored in the base file. Press “Refresh the log” once online.')) +
+                '</p>';
+        }
+        if (!list.length) {
+            body.innerHTML = head + '<p style="font-size:13px;color:var(--muted);">' +
+                esc(t('Журнал пуст: сервер ещё не присылал отчёт об обновлении. Ночная сборка добавит сюда запись при следующем запуске.',
+                    'The log is empty: the server has not reported an update yet. The nightly build will add an entry on its next run.')) + '</p>';
+            return;
+        }
+        var html = head;
+        list.forEach(function (entry) {
+            html += renderAutoLogEntry(entry);
+        });
+        body.innerHTML = html;
+    }
+
+    function renderAutoLogEntry(entry) {
+        var c = logCounts(entry);
+        var isError = entry.status === 'error' || !!entry.error;
+        var isRunning = entry.status === 'running';
+        var color = isError ? 'var(--red)'
+            : (isRunning ? 'var(--muted)' : ((c.added || c.removed || c.hcp) ? 'var(--gold)' : 'var(--muted)'));
+        var icon = isError ? 'fa-triangle-exclamation'
+            : (isRunning ? 'fa-hourglass-half'
+                : (c.added || c.removed || c.hcp ? 'fa-rotate' : 'fa-check'));
+        var total = c.added + c.removed + c.hcp;
+        var delta = '';
+        if (total) {
+            delta = ' <span style="color:#2ecc71;">+' + c.added + '</span>' +
+                ' <span style="color:var(--red);">−' + c.removed + '</span>' +
+                ' <span style="color:var(--gold);">HI ' + c.hcp + '</span>';
+        }
+        var players = (entry.total !== null && entry.total !== undefined && !isNaN(Number(entry.total)))
+            ? ' · ' + esc(String(entry.total)) + ' ' + esc(t('игроков', 'players'))
+            : '';
+        var trig = triggerText(entry.trigger);
+        var who = entry.actorName ? ' · ' + esc(entry.actorName) : '';
+        var took = fmtLogDuration(entry.durationMs);
+        var tookText = took ? ' · ' + esc(t('за ', 'in ')) + esc(took) : '';
+        var head = '<span style="color:' + color + ';font-weight:700;">' +
+            esc(fmtLogWhen(entry)) + '</span>' +
+            ' · ' + esc(logSourceLabel(entry)) +
+            (trig ? ' (' + esc(trig) + ')' : '') +
+            who +
+            ' · <b style="color:' + color + ';">' + esc(logStatusText(entry)) + '</b>' +
+            players + delta + tookText;
+
+        var bodyHtml = '';
+        if (entry.message) {
+            bodyHtml += '<p style="font-size:12px;color:var(--muted);margin:0 0 8px;">' + esc(entry.message) + '</p>';
+        }
+        if (entry.error) {
+            bodyHtml += '<p style="font-size:12px;color:var(--red);margin:0 0 8px;white-space:pre-wrap;">' +
+                '<i class="fas fa-circle-exclamation"></i> ' + esc(entry.error) + '</p>';
+        }
+        if (entry.patch) {
+            // Что закоммитил сервер: +2 −0 в js/agr-registry.js — полезно, когда
+            // правки пришли, а счётчиков изменений в записи нет.
+            bodyHtml += '<p style="font-size:12px;color:var(--muted);margin:0 0 8px;">' +
+                esc(t('Коммит: ', 'Commit: ')) +
+                Object.keys(entry.patch).map(function (file) {
+                    return esc(file) + ' ' + esc(String(entry.patch[file]));
+                }).join(', ') + '</p>';
+        }
+        bodyHtml += fmtChangeList(entry.hcpChanged, function (it) {
+            return '🎯 <b>' + esc(it.fio) + '</b>: ' +
+                '<span style="color:var(--muted);">' + esc(it.from) + '</span> → ' +
+                '<span style="color:var(--gold);font-weight:700;">' + esc(it.to) + '</span>' +
+                (it.hcpDate ? '<span style="color:var(--muted);font-size:11px;"> (' + esc(it.hcpDate) + ')</span>' : '');
+        });
+        bodyHtml += fmtChangeList(entry.added, function (it) {
+            return '<span style="color:#2ecc71;">＋</span> <b>' + esc(it.fio) + '</b>' +
+                (it.hcp && it.hcp !== '-' ? ' · HI ' + esc(it.hcp) : '') +
+                '<span style="color:var(--muted);font-size:11px;"> ' + esc(it.number || '') + '</span>';
+        });
+        bodyHtml += fmtChangeList(entry.failedPages, function (it) {
+            var page = it && typeof it === 'object' ? it.page : it;
+            var reason = it && typeof it === 'object' ? it.error : '';
+            return '<span style="color:var(--yellow);">⚠</span> ' +
+                esc(t('Страница АГР ', 'AGR page ') + page + t(' не открылась', ' did not open')) +
+                (reason ? '<span style="color:var(--muted);font-size:11px;"> — ' + esc(reason) + '</span>' : '');
+        });
+        bodyHtml += fmtChangeList(entry.removed, function (it) {
+            return '<span style="color:var(--red);">－</span> <b>' + esc(it.fio) + '</b>' +
+                '<span style="color:var(--muted);font-size:11px;"> ' + esc(it.number || '') + '</span>';
+        });
+
+        var hasDetails = !!bodyHtml;
+        return '<details style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;"' +
+                (hasDetails ? '' : ' open') + '>' +
+            '<summary style="cursor:pointer;font-size:13px;color:var(--white);">' +
+                '<i class="fas ' + icon + '" style="color:' + color + ';margin-right:6px;"></i>' + head +
+            '</summary>' +
+            '<div style="margin-top:10px;">' + bodyHtml + '</div>' +
+        '</details>';
+    }
+
+    /** «Обновить журнал» — перечитать все источники. */
+    function rgClubAutoLogRefresh() {
+        autoLogState.entries = [];
+        return loadAutoLog();
+    }
+
+    /**
+     * «Проверить журнал ошибкой» — пишем тестовую запись об ошибке.
+     *
+     * Зачем: сбой обновления иначе нечем проверить до реальной аварии —
+     * хочется видеть, что ошибка действительно попадает в журнал и читается
+     * на всех устройствах. Запись помечена test: true и в тексте написано,
+     * что она тестовая.
+     */
+    function rgClubAutoLogTestError() {
+        var payload = {
+            atMs: Date.now(),
+            at: new Date().toISOString(),
+            source: 'manual',
+            status: 'error',
+            club: currentMeta().club || DEFAULTS.club,
+            key: currentKey,
+            by: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || '',
+            error: t('Тестовая запись: проверка журнала обновлений. Это не настоящая ошибка.',
+                'Test entry: update log check. This is not a real error.'),
+            test: true
+        };
+        if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') {
+            if (typeof toast === 'function') {
+                toast('⚠️ ' + t('Нет базы — запись не сохранена', 'No database — the entry was not saved'), 'error');
+            }
+            return Promise.resolve(false);
+        }
+        return db.ref(AUTO_LOG_PATH).push(payload).then(function () {
+            if (typeof toast === 'function') {
+                toast('✅ ' + t('Тестовая запись добавлена в журнал', 'Test entry added to the log'), 'success');
+            }
+            return rgClubAutoLogRefresh();
+        }).catch(function (e) {
+            if (typeof toast === 'function') {
+                toast('⚠️ ' + t('Запись не сохранилась: ', 'The entry was not saved: ') +
+                    ((e && e.message) || String(e)), 'error');
+            }
+            return false;
+        });
+    }
+
+    /** «Скачать журнал (CSV)» — всё, что видно в журнале, в файл. */
+    function rgClubAutoLogExport() {
+        var rows = [['when', 'source', 'status', 'club', 'total', 'added', 'removed', 'hcpChanged', 'error']];
+        (autoLogState.entries || []).forEach(function (e) {
+            var c = logCounts(e);
+            rows.push([fmtLogWhen(e), logSourceLabel(e), logStatusText(e), e.club || '',
+                e.total === null || e.total === undefined ? '' : e.total,
+                c.added, c.removed, c.hcp, e.error || '']);
+        });
+        var csv = rows.map(function (r) {
+            return r.map(function (v) {
+                var s = String(v === null || v === undefined ? '' : v).replace(/"/g, '""');
+                return /[",\n]/.test(s) ? '"' + s + '"' : s;
+            }).join(',');
+        }).join('\r\n');
+        var stamp = new Date().toISOString().slice(0, 10);
+        var name = 'handicap-update-log-' + (currentKey || 'club') + '-' + stamp + '.csv';
+        var url = '';
+        var a = null;
+        try {
+            if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
+                url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+                a = document.createElement('a');
+                a.href = url;
+                a.download = name;
+                if (document.body) document.body.appendChild(a);
+                a.click();
+                if (a.parentNode) a.parentNode.removeChild(a);
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+                return true;
+            }
+        } catch (e) { console.warn('[auto log] csv', e); }
+        if (typeof toast === 'function') {
+            toast(t('Скачивание недоступно в этом браузере', 'Download is not available in this browser'), 'warn');
+        }
+        return false;
+    }
+
+    /** Запись в журнал из админки (старт/итог/ошибка обновления по запросу). */
+    function logAutoRun(entry) {
+        if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') return Promise.resolve(false);
+        var payload = {
+            atMs: Date.now(),
+            at: new Date().toISOString(),
+            source: 'manual',
+            club: currentMeta().club || DEFAULTS.club,
+            key: currentKey,
+            by: (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.name) || ''
+        };
+        Object.keys(entry || {}).forEach(function (k) { payload[k] = entry[k]; });
+        var write;
+        try {
+            var ref = db.ref(AUTO_LOG_PATH);
+            // push есть у настоящего RTDB; в урезанных окружениях (тесты,
+            // старые SDK) его нет — журнал не должен ломать обновление базы.
+            if (!ref || typeof ref.push !== 'function') return Promise.resolve(false);
+            write = ref.push(payload);
+        } catch (error) {
+            console.warn('[auto log]', (error && error.message) || error);
+            return Promise.resolve(false);
+        }
+        return Promise.resolve(write).then(function () { return true; })
+            .catch(function (error) {
+                console.warn('[auto log]', (error && error.message) || error);
+                return false;
+            });
+    }
+
     // ──────────────────────── настройки автообновления ────────────────────────
 
     function replaceAll(text, search, value) {
@@ -1332,6 +1907,10 @@
         renderPlayers();
         renderChanges();
         rgClubShowTab(clubTab);
+        // Журнал «Автоматическое обновление гандикапов» — рядом с настройками:
+        // видно и расписание, и что произошло в прошлые запуски.
+        autoLogState.entries = [];
+        loadAutoLog();
         if (typeof db === 'undefined') return;
         db.ref(autoPath()).once('value').then(function (sn) {
             var v = sn && typeof sn.val === 'function' ? sn.val() : null;
@@ -1438,6 +2017,10 @@
         // Клубы: выбор активного и создание нового (несколько баз на сайте).
         pestovoOnAction('rgClubSwitch', rgClubSwitch);
         pestovoOnAction('rgClubCreate', rgClubCreate);
+        // Журнал обновления гандикапов: перечитать, проверить ошибкой, скачать.
+        pestovoOnAction('rgClubAutoLogRefresh', rgClubAutoLogRefresh);
+        pestovoOnAction('rgClubAutoLogTestError', rgClubAutoLogTestError);
+        pestovoOnAction('rgClubAutoLogExport', rgClubAutoLogExport);
     }
 
     root.rgClubRefreshNow = rgClubRefreshNow;
@@ -1450,6 +2033,11 @@
     root.rgClubRenderPlayers = renderPlayers;
     root.rgClubRenderChanges = renderChanges;
     root.rgClubReloadRegistry = reloadRegistry;
+    root.rgClubAutoLogLoad = loadAutoLog;
+    root.rgClubAutoLogRefresh = rgClubAutoLogRefresh;
+    root.rgClubAutoLogTestError = rgClubAutoLogTestError;
+    root.rgClubAutoLogExport = rgClubAutoLogExport;
+    root.rgClubAutoLogState = function () { return autoLogState; };
     root.rgClubRegistryInfo = registryInfo;
     root.rgClubSwitch = rgClubSwitch;
     root.rgClubCreate = rgClubCreate;

@@ -50,14 +50,28 @@ jobs:
           node-version: '22'
 
       - name: Собрать состав клубов из АГР
+        id: build
+        env:
+          # Журнал «Автоматическое обновление гандикапов»
+          # (settings/rusgolf/autoLog в RTDB): сборщик пишет отчёт по каждому
+          # клубу — время, статус, изменения, ошибки. Токен базы в секретах
+          # (полный ключ из консоли Firebase → Настройки → Сервисные аккаунты).
+          # Без него сборка работает как раньше, журнал пополняется только
+          # записями из админки.
+          FIREBASE_DB_TOKEN: ${{ secrets.FIREBASE_DB_TOKEN }}
+          RTDB_URL: ${{ vars.RTDB_URL || 'https://livescore-b77e4-default-rtdb.firebaseio.com' }}
         run: |
           set +e
           # Лог — во временный каталог раннера, а не в репозиторий: он нужен
           # только для аннотации ошибки, и раньше попадал в коммит бота.
           # --all: все клубы из tools/clubs.json. Клубы, добавленные кнопкой в
           # админке, в очередь не попадают и обновляются по требованию.
+          # --force: выключенный переключатель в админке игнорируем, иначе
+          # после «Run workflow» в журнале была бы только запись «пропущено».
           LOG="$RUNNER_TEMP/agr-club-build.log"
-          node tools/build-agr-club-registry.js --all 2>&1 | tee "$LOG"
+          ARGS="--all --report $RUNNER_TEMP/agr-club-report.json"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then ARGS="$ARGS --force"; fi
+          node tools/build-agr-club-registry.js $ARGS 2>&1 | tee "$LOG"
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" -ne 0 ]; then
             MSG=$(tail -c 900 "$LOG" | tr '\n' '~')
@@ -70,6 +84,19 @@ jobs:
 
       - name: Проверить собранный реестр
         run: node tools/check-agr-club-registry.js
+
+      # Сборка упала (пришло <10 игроков, прокси не ответил): в журнале должна
+      # остаться ошибка, иначе в админке «всё тихо», а база на самом деле не
+      # обновляется неделями. Сборщик уже пишет такие записи сам; здесь —
+      # страховка на момент, когда он упал ещё до отчёта (например, упал
+      # вообще весь процесс).
+      - name: Записать ошибку сборки в журнал
+        if: failure() && steps.build.outcome == 'failure'
+        env:
+          FIREBASE_DB_TOKEN: ${{ secrets.FIREBASE_DB_TOKEN }}
+          RTDB_URL: ${{ vars.RTDB_URL || 'https://livescore-b77e4-default-rtdb.firebaseio.com' }}
+        run: |
+          node tools/agr-log-error.js "$RUNNER_TEMP/agr-club-build.log"
 
       - name: Закоммитить реестр
         run: |

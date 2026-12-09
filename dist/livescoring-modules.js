@@ -21,19 +21,19 @@ const Z = "Пестово", xe = 72, ee = "МО, г. Мытищи, Николь�
   men: { bk: { cr: 76, sr: 144 }, bl: { cr: 73.8, sr: 137 }, wh: { cr: 72, sr: 135 }, rd: { cr: 69.2, sr: 134 } },
   women: { bl: { cr: 80.8, sr: 153 }, wh: { cr: 78.6, sr: 143 }, rd: { cr: 75.2, sr: 136 } }
 };
-function ne(e) {
+function oe(e) {
   return w[e] ? w[e].p : 4;
 }
-function ie(e, a) {
+function ne(e, a) {
   return a = a || "wh", w[e] && w[e][a] || 0;
 }
-function oe(e) {
+function ie(e) {
   return w[e] ? w[e].hcp : e;
 }
 function se(e) {
   return O[e] || 15;
 }
-typeof window < "u" && Object.assign(window, { CLUB: Z, TOTAL_PAR: 72, ADDR: ee, HOLES: w, TIMINGS: O, TEES: ae, TEE_ORDER: te, COURSE_RATINGS: re, holePar: ne, holeDist: ie, holeHcp: oe, holeTiming: se });
+typeof window < "u" && Object.assign(window, { CLUB: Z, TOTAL_PAR: 72, ADDR: ee, HOLES: w, TIMINGS: O, TEES: ae, TEE_ORDER: te, COURSE_RATINGS: re, holePar: oe, holeDist: ne, holeHcp: ie, holeTiming: se });
 function _e(e) {
   return e == null || isNaN(e) ? "—" : e === 0 ? "E" : e > 0 ? "+" + e : "" + e;
 }
@@ -76,13 +76,13 @@ function pe(e) {
   if (e == null || e === "") return "—";
   var a = /^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(String(e).trim());
   if (a) {
-    var r = parseInt(a[1], 10), n = parseInt(a[2], 10);
-    if (r >= 0 && r < 24 && n >= 0 && n < 60) return (r < 10 ? "0" : "") + r + ":" + (n < 10 ? "0" : "") + n;
+    var r = parseInt(a[1], 10), o = parseInt(a[2], 10);
+    if (r >= 0 && r < 24 && o >= 0 && o < 60) return (r < 10 ? "0" : "") + r + ":" + (o < 10 ? "0" : "") + o;
   }
-  var i = typeof k == "function" ? k(e) : Number(e);
-  if (!i || !isFinite(i)) return "—";
+  var n = typeof k == "function" ? k(e) : Number(e);
+  if (!n || !isFinite(n)) return "—";
   try {
-    var o = new Date(i), s = o.getHours(), f = o.getMinutes();
+    var i = new Date(n), s = i.getHours(), f = i.getMinutes();
     return isNaN(s) || isNaN(f) ? "—" : (s < 10 ? "0" : "") + s + ":" + (f < 10 ? "0" : "") + f;
   } catch {
     return "—";
@@ -94,11 +94,11 @@ function fe(e) {
   if (!a) return NaN;
   var r = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a);
   if (r) {
-    var n = new Date(Number(r[1]), Number(r[2]) - 1, Number(r[3]), 12, 0, 0, 0).getTime();
-    return isNaN(n) ? NaN : n;
+    var o = new Date(Number(r[1]), Number(r[2]) - 1, Number(r[3]), 12, 0, 0, 0).getTime();
+    return isNaN(o) ? NaN : o;
   }
-  var i = Date.parse(a);
-  return isNaN(i) ? NaN : i;
+  var n = Date.parse(a);
+  return isNaN(n) ? NaN : n;
 }
 function k(e) {
   if (e instanceof Date) return e.getTime() || 0;
@@ -108,8 +108,8 @@ function k(e) {
 function be(e, a) {
   var r = k(e);
   if (!r) return !1;
-  var n = new Date(k(a || Date.now())), i = new Date(r);
-  return !isNaN(i.getTime()) && !isNaN(n.getTime()) && i.getFullYear() === n.getFullYear() && i.getMonth() === n.getMonth() && i.getDate() === n.getDate();
+  var o = new Date(k(a || Date.now())), n = new Date(r);
+  return !isNaN(n.getTime()) && !isNaN(o.getTime()) && n.getFullYear() === o.getFullYear() && n.getMonth() === o.getMonth() && n.getDate() === o.getDate();
 }
 var R = ["today", "7d", "30d", "month", "year", "all"];
 function B(e) {
@@ -126,42 +126,42 @@ function V(e) {
 }
 function E(e) {
   if (!e) return "";
-  var a = new Date(e), r = a.getMonth() + 1, n = a.getDate();
-  return a.getFullYear() + "-" + (r < 10 ? "0" : "") + r + "-" + (n < 10 ? "0" : "") + n;
+  var a = new Date(e), r = a.getMonth() + 1, o = a.getDate();
+  return a.getFullYear() + "-" + (r < 10 ? "0" : "") + r + "-" + (o < 10 ? "0" : "") + o;
 }
 function U(e) {
   return !e || typeof e != "object" ? 0 : Number(e.startTime) || Number(e.createdAt) || 0;
 }
 function I(e) {
-  var a = /* @__PURE__ */ new Date(), r = new Date(a.getFullYear(), a.getMonth(), a.getDate()), n = null;
-  return e === "today" ? n = r : e === "7d" ? n = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 6) : e === "30d" ? n = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 29) : e === "month" ? n = new Date(r.getFullYear(), r.getMonth(), 1) : e === "year" && (n = new Date(r.getFullYear(), 0, 1)), n ? { from: E(n.getTime()), to: E(r.getTime()) } : { from: "", to: "" };
+  var a = /* @__PURE__ */ new Date(), r = new Date(a.getFullYear(), a.getMonth(), a.getDate()), o = null;
+  return e === "today" ? o = r : e === "7d" ? o = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 6) : e === "30d" ? o = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 29) : e === "month" ? o = new Date(r.getFullYear(), r.getMonth(), 1) : e === "year" && (o = new Date(r.getFullYear(), 0, 1)), o ? { from: E(o.getTime()), to: E(r.getTime()) } : { from: "", to: "" };
 }
 function C(e, a) {
-  var r = e && e.value || "", n = a && a.value || "", i = r ? B(r) : null, o = n ? V(n) : null, s = i !== null && o !== null && i > o;
+  var r = e && e.value || "", o = a && a.value || "", n = r ? B(r) : null, i = o ? V(o) : null, s = n !== null && i !== null && n > i;
   return {
-    from: i,
-    to: o,
+    from: n,
+    to: i,
     fromValue: r,
-    toValue: n,
+    toValue: o,
     invalid: s,
-    active: !s && (i !== null || o !== null)
+    active: !s && (n !== null || i !== null)
   };
 }
 function he(e, a) {
   return !a || !a.active ? e.slice() : e.filter(function(r) {
-    var n = U(r && r[1]);
-    return !(!n || a.from !== null && n < a.from || a.to !== null && n > a.to);
+    var o = U(r && r[1]);
+    return !(!o || a.from !== null && o < a.from || a.to !== null && o > a.to);
   });
 }
-function q(e, a, r, n, i) {
+function q(e, a, r, o, n) {
   if (e) {
-    var o = typeof currentLang < "u" && currentLang === "en", s = '<i class="fas fa-calendar-check"></i> ';
+    var i = typeof currentLang < "u" && currentLang === "en", s = '<i class="fas fa-calendar-check"></i> ';
     if (a && a.active) {
-      var f = a.from !== null ? fmtDate(a.from) : o ? "the beginning" : "с начала", c = a.to !== null ? fmtDate(a.to) : o ? "today" : "сегодня";
-      s += '<span class="rs-period">' + escapeHtml(f + " — " + c) + '</span><span class="rs-sep">·</span>' + t("rounds_found_label") + ": <b>" + r + "</b>", typeof n == "number" && n !== r && (s += ' <span class="rs-dim">' + (o ? "of" : "из") + " " + n + "</span>");
+      var f = a.from !== null ? fmtDate(a.from) : i ? "the beginning" : "с начала", c = a.to !== null ? fmtDate(a.to) : i ? "today" : "сегодня";
+      s += '<span class="rs-period">' + escapeHtml(f + " — " + c) + '</span><span class="rs-sep">·</span>' + t("rounds_found_label") + ": <b>" + r + "</b>", typeof o == "number" && o !== r && (s += ' <span class="rs-dim">' + (i ? "of" : "из") + " " + o + "</span>");
     } else
       s += t("rounds_total_label") + ": <b>" + r + "</b>";
-    i && i.windowed && i.limit && (s += ' <span class="rs-dim">' + escapeHtml(o ? "· latest " + i.limit + " loaded" : "· загружены последние " + i.limit) + "</span>"), e.innerHTML = s;
+    n && n.windowed && n.limit && (s += ' <span class="rs-dim">' + escapeHtml(i ? "· latest " + n.limit + " loaded" : "· загружены последние " + n.limit) + "</span>"), e.innerHTML = s;
   }
 }
 var P = /* @__PURE__ */ Object.create(null);
@@ -169,7 +169,7 @@ function me(e) {
   if (!e) return null;
   var a = document.getElementById(e.fromId), r = document.getElementById(e.toId);
   if (!a || !r) return null;
-  var n = e.presetsId ? document.getElementById(e.presetsId) : null, i = e.resetId ? document.getElementById(e.resetId) : null, o = e.hintId ? document.getElementById(e.hintId) : null, s = "pestovo_date_filter_" + e.key;
+  var o = e.presetsId ? document.getElementById(e.presetsId) : null, n = e.resetId ? document.getElementById(e.resetId) : null, i = e.hintId ? document.getElementById(e.hintId) : null, s = "pestovo_date_filter_" + e.key;
   function f() {
     try {
       localStorage.setItem(s, JSON.stringify({ from: a.value || "", to: r.value || "" }));
@@ -180,8 +180,8 @@ function me(e) {
   function c() {
     var p = C(a, r);
     if (!p.fromValue && !p.toValue) return "all";
-    for (var y = 0; y < R.length; y++) {
-      var v = R[y];
+    for (var g = 0; g < R.length; g++) {
+      var v = R[g];
       if (v !== "all") {
         var S = I(v);
         if (S.from === p.fromValue && S.to === p.toValue) return v;
@@ -190,10 +190,10 @@ function me(e) {
     return "";
   }
   function d() {
-    if (n) {
+    if (o) {
       var p = c();
-      n.innerHTML = R.map(function(y) {
-        return '<button type="button" class="date-chip' + (p === y ? " active" : "") + '" data-preset="' + y + '">' + t("date_preset_" + y) + "</button>";
+      o.innerHTML = R.map(function(g) {
+        return '<button type="button" class="date-chip' + (p === g ? " active" : "") + '" data-preset="' + g + '">' + t("date_preset_" + g) + "</button>";
       }).join("");
     }
   }
@@ -202,7 +202,7 @@ function me(e) {
   }
   function l() {
     var p = C(a, r).invalid;
-    a.classList.toggle("is-invalid", p), r.classList.toggle("is-invalid", p), o && (o.textContent = p ? t("date_filter_invalid") : "", o.classList.toggle("hidden", !p));
+    a.classList.toggle("is-invalid", p), r.classList.toggle("is-invalid", p), i && (i.textContent = p ? t("date_filter_invalid") : "", i.classList.toggle("hidden", !p));
   }
   function m() {
     l(), typeof e.onChange == "function" && e.onChange(u.getRange());
@@ -214,16 +214,16 @@ function me(e) {
     },
     renderPresets: d,
     lastSummary: null,
-    renderSummary: function(p, y, v) {
-      u.lastSummary = { count: p, total: y, opts: v || null }, q(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, y, v);
+    renderSummary: function(p, g, v) {
+      u.lastSummary = { count: p, total: g, opts: v || null }, q(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, g, v);
     },
     rerenderSummary: function() {
       u.lastSummary && u.renderSummary(u.lastSummary.count, u.lastSummary.total, u.lastSummary.opts);
     }
   };
   try {
-    var g = JSON.parse(localStorage.getItem(s) || "null");
-    g && typeof g == "object" && (g.from && (a.value = g.from), g.to && (r.value = g.to));
+    var y = JSON.parse(localStorage.getItem(s) || "null");
+    y && typeof y == "object" && (y.from && (a.value = y.from), y.to && (r.value = y.to));
   } catch (p) {
     console.warn("[silent]", p);
   }
@@ -231,41 +231,41 @@ function me(e) {
     _(), f(), d(), m();
   }), r.addEventListener("change", function() {
     _(), f(), d(), m();
-  }), n && n.addEventListener("click", function(p) {
-    var y = p.target && p.target.closest ? p.target.closest(".date-chip") : null, v = y && y.getAttribute("data-preset");
+  }), o && o.addEventListener("click", function(p) {
+    var g = p.target && p.target.closest ? p.target.closest(".date-chip") : null, v = g && g.getAttribute("data-preset");
     if (v) {
       var S = I(v);
       a.value = S.from, r.value = S.to, _(), f(), d(), m();
     }
-  }), i && i.addEventListener("click", function() {
+  }), n && n.addEventListener("click", function() {
     a.value = "", r.value = "", _(), f(), d(), m();
   }), _(), d(), l(), P[u.key] = u, u;
 }
-function ye(e) {
+function ge(e) {
   return P[e] || null;
 }
-function ge() {
+function ye() {
   Object.keys(P).forEach(function(e) {
     var a = P[e];
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: he, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ye, refreshDateRangeFilters: ge });
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: he, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
 function j(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
 function ve() {
-  for (var e = arguments[0], a = Array.prototype.slice.call(arguments, 1), r = "", n = 0; n < e.length; n++)
-    r += e[n], n < a.length && (r += j(a[n]));
+  for (var e = arguments[0], a = Array.prototype.slice.call(arguments, 1), r = "", o = 0; o < e.length; o++)
+    r += e[o], o < a.length && (r += j(a[o]));
   return r;
 }
 function we(e, a) {
   e && (e.innerHTML = a == null ? "" : String(a));
 }
 typeof window < "u" && Object.assign(window, { esc: j, html: ve, setSafeHtml: we });
-var L = 3e3;
+var M = 3e3;
 function z() {
   if (typeof document > "u" || !document.body) return null;
   var e = document.getElementById("toast-root");
@@ -276,23 +276,23 @@ function K(e) {
 }
 function H(e, a, r) {
   a = a || "success", r = r || {};
-  var n = parseInt(r.duration) > 0 ? parseInt(r.duration) : L;
+  var o = parseInt(r.duration) > 0 ? parseInt(r.duration) : M;
   try {
     if (typeof document > "u" || !document.body) return null;
-    var i = z();
-    if (!i) return null;
-    for (; i.children.length >= 3; )
+    var n = z();
+    if (!n) return null;
+    for (; n.children.length >= 3; )
       try {
-        var o = i.firstChild;
-        if (!o) break;
-        o._pestovoDismiss && o._pestovoDismiss(!0), i.removeChild(o);
+        var i = n.firstChild;
+        if (!i) break;
+        i._pestovoDismiss && i._pestovoDismiss(!0), n.removeChild(i);
       } catch {
         break;
       }
     var s = document.createElement("div");
     s.className = "toast t-" + a + (r.clubNotification ? " t-club" : ""), s.setAttribute("role", "status");
     var f = r.html ? e == null ? "" : String(e) : Q(e);
-    s.innerHTML = '<span class="toast-ico">' + K(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + n + 'ms"></span></span>';
+    s.innerHTML = '<span class="toast-ico">' + K(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + o + 'ms"></span></span>';
     var c = !1, d = function(_) {
       if (!c) {
         c = !0;
@@ -320,14 +320,14 @@ function H(e, a, r) {
         d(!1);
       } else
         d(!1);
-    }), i.appendChild(s), setTimeout(function() {
+    }), n.appendChild(s), setTimeout(function() {
       try {
         s.classList.add("t-show");
       } catch {
       }
     }, 10), setTimeout(function() {
       d(!1);
-    }, n), s;
+    }, o), s;
   } catch {
     return null;
   }
@@ -336,11 +336,11 @@ function Se(e, a) {
   a = a || {};
   var r = (e || []).slice();
   if (r.length) {
-    var n = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, i = L + n;
-    r.forEach(function(o, s) {
+    var o = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, n = M + o;
+    r.forEach(function(i, s) {
       setTimeout(function() {
-        typeof o == "string" ? H(o, a.type || "warn", a.toastOpts || {}) : H(o.msg || o.html || "", o.type || a.type || "warn", o.opts || a.toastOpts || {});
-      }, s * i);
+        typeof i == "string" ? H(i, a.type || "warn", a.toastOpts || {}) : H(i.msg || i.html || "", i.type || a.type || "warn", i.opts || a.toastOpts || {});
+      }, s * n);
     });
   }
 }
@@ -354,8 +354,8 @@ function W(e) {
 function ke(e) {
   if (navigator.vibrate) {
     var a = e ?? 50;
-    W("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, n) {
-      return n % 2 === 0 ? Math.min(650, Math.max(35, Math.round((parseInt(r) || 0) * 1.45))) : Math.min(260, Math.max(20, Math.round((parseInt(r) || 0) * 0.9)));
+    W("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, o) {
+      return o % 2 === 0 ? Math.min(650, Math.max(35, Math.round((parseInt(r) || 0) * 1.45))) : Math.min(260, Math.max(20, Math.round((parseInt(r) || 0) * 0.9)));
     }) : a = Math.min(650, Math.max(70, Math.round((parseInt(a) || 50) * 1.5))));
     try {
       navigator.vibrate(a);
@@ -368,7 +368,7 @@ function Q(e) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: M, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
 var b = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
@@ -1352,6 +1352,36 @@ var b = function() {
     rg_club_refresh: "Обновить базу по запросу",
     rg_club_add_all: "Добавить игроков клуба на сайт",
     rg_auto_title: "Настройки автообновления",
+    rg_auto_log_card_title: "Автоматическое обновление гандикапов",
+    rg_auto_log_card_sub: "— журнал ниже показывает, когда база обновилась (по расписанию или по запросу), что изменилось и какие были ошибки.",
+    rg_auto_log_title: "Автоматическое обновление гандикапов — журнал",
+    rg_auto_log_hint: "Когда обновилась база (по расписанию или по запросу) и что изменилось. Сюда же попадают ошибки — молчаливый сбой сборки не останется незамеченным.",
+    rg_auto_log_loading: "Читаю журнал обновлений…",
+    rg_auto_log_never: "Журнал пуст: сервер ещё не присылал отчёт об обновлении. Ночная сборка добавит сюда запись при следующем запуске.",
+    rg_auto_log_none: "Записей ещё нет.",
+    rg_auto_log_fail: "Не удалось прочитать журнал: ",
+    rg_auto_log_no_fb: "Firebase недоступен — журнал читается только из файла базы.",
+    rg_auto_log_local_only: "Нет связи с базой — показываю только записи из файла базы. Нажмите «Обновить журнал», когда появится сеть.",
+    rg_auto_log_btn_refresh: "Обновить журнал",
+    rg_auto_log_btn_fail: "Проверить журнал ошибкой",
+    rg_auto_log_src: "сервер · расписание",
+    rg_auto_log_manual: "по запросу",
+    rg_auto_log_src_manual: "по запросу",
+    rg_auto_log_nochanges: "без изменений",
+    rg_auto_log_players_unit: "игроков",
+    rg_auto_log_new: "Добавились",
+    rg_auto_log_gone: "Ушли из клуба",
+    rg_auto_log_hcp: "Изменения гандикапа (HI)",
+    rg_auto_log_hcp_short: "HI",
+    rg_auto_log_plus: "Добавились",
+    rg_auto_log_minus: "Ушли",
+    rg_auto_log_download: "Скачать журнал (CSV)",
+    rg_auto_log_ok_toast: "Тестовая запись добавлена в журнал",
+    rg_auto_log_fail_toast: "Тестовая запись не сохранилась",
+    rg_auto_log_sched: "Расписание:",
+    rg_auto_log_sched_off: "автообновление выключено",
+    rg_auto_log_sched_on: "ежедневно в",
+    rg_auto_log_error: "Ошибка",
     rg_auto_enable: "Обновлять базу клуба автоматически",
     rg_auto_enable_hint: "Сервер ежедневно пересобирает состав клуба из реестра АГР. По умолчанию включено.",
     rg_auto_time: "Время обновления (МСК)",
@@ -2502,6 +2532,36 @@ Catalina = Natalia`,
     rg_auto_enable: "Update the club base automatically",
     rg_auto_enable_hint: "The server rebuilds the club roster from the AGR registry every day. On by default.",
     rg_auto_time: "Update time (Moscow)",
+    rg_auto_log_card_title: "Automatic handicap updates",
+    rg_auto_log_card_sub: "— the log below shows when the base refreshed (by schedule or on demand), what changed and what failed.",
+    rg_auto_log_title: "Automatic handicap updates — log",
+    rg_auto_log_hint: "When the base refreshed — by schedule or on demand — and what changed. Errors are kept too, so a silent failure is visible.",
+    rg_auto_log_loading: "Reading the update log…",
+    rg_auto_log_never: "No automatic update has been recorded yet. The server rebuilds the base on schedule; the first run will appear here.",
+    rg_auto_log_none: "No runs recorded yet.",
+    rg_auto_log_fail: "Could not read the update log: ",
+    rg_auto_log_no_fb: "Firebase is not available — the log is read from the base file only.",
+    rg_auto_log_local_only: "Could not reach the database — showing only the schedule runs that are stored in the base file. Refresh to try again.",
+    rg_auto_log_btn_refresh: "Refresh the log",
+    rg_auto_log_btn_fail: "Log a test error entry",
+    rg_auto_log_src: "Server · schedule",
+    rg_auto_log_manual: "On demand",
+    rg_auto_log_src_manual: "On demand",
+    rg_auto_log_nochanges: "no changes",
+    rg_auto_log_players_unit: "players",
+    rg_auto_log_new: "Added",
+    rg_auto_log_gone: "Left the club",
+    rg_auto_log_hcp: "Handicap (HI) changes",
+    rg_auto_log_hcp_short: "HI",
+    rg_auto_log_plus: "Added",
+    rg_auto_log_minus: "Gone",
+    rg_auto_log_download: "Download log (CSV)",
+    rg_auto_log_ok_toast: "Test entry written to the update log",
+    rg_auto_log_fail_toast: "Test entry was not saved",
+    rg_auto_log_sched: "Schedule:",
+    rg_auto_log_sched_off: "auto-update is off",
+    rg_auto_log_sched_on: "every day at",
+    rg_auto_log_error: "Error",
     rg_auto_club: "Club",
     rg_auto_note: "The server (GitHub Actions) rebuilds the base — the admin tab does not need to stay open. The time is converted to UTC automatically. If the site has no GitHub access, the time is stored and applied on the next schedule edit.",
     rg_title: "Handicap Lookup — RGA Database",
@@ -2718,8 +2778,8 @@ function Pe() {
   }
   try {
     document.documentElement.setAttribute("lang", b);
-  } catch (i) {
-    console.warn("[silent]", i);
+  } catch (n) {
+    console.warn("[silent]", n);
   }
   if (x(), J(), typeof updateSunModeButtons == "function" && updateSunModeButtons(), typeof applyPlayerModes == "function" && applyPlayerModes(), typeof refreshOfficialCallBindings == "function" && refreshOfficialCallBindings(), typeof renderAdmGroups == "function" && renderAdmGroups(), typeof loadAdmRounds == "function" && typeof hasAdminPanelAccess == "function" && hasAdminPanelAccess()) {
     var e = document.getElementById("admin-content");
@@ -2731,12 +2791,12 @@ function Pe() {
   }
   if (typeof initP0MobileEnhancements == "function") try {
     initP0MobileEnhancements();
-  } catch (i) {
-    console.warn("[silent]", i);
+  } catch (n) {
+    console.warn("[silent]", n);
   }
   if (typeof toast == "function" && toast(b === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
-    var n = document.getElementById("group-setup") || document.getElementById("setup");
-    n && !n.classList.contains("hidden") && showGroupSetup();
+    var o = document.getElementById("group-setup") || document.getElementById("setup");
+    o && !o.classList.contains("hidden") && showGroupSetup();
   }
   typeof initRoundView == "function" && typeof curRid < "u" && curRid && initRoundView(), typeof initSoloView == "function" && initSoloView(), typeof updateHcpTable == "function" && updateHcpTable(), typeof loadClubStats == "function" && loadClubStats(), typeof loadMyActiveRounds == "function" && loadMyActiveRounds("my-active-rounds-container");
 }
@@ -2783,28 +2843,28 @@ function N() {
 }
 N();
 typeof window < "u" && Object.assign(window, { currentLang: b, I18N: h, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
-function D(e, a, r, n, i) {
-  var o = !!i, s = o ? escapeHtml : function(u) {
+function D(e, a, r, o, n) {
+  var i = !!n, s = i ? escapeHtml : function(u) {
     return String(u);
-  }, f = typeof fmtTime == "function" ? fmtTime(Date.now()) : (/* @__PURE__ */ new Date()).toLocaleTimeString("ru-RU"), c = e === "referee" ? "🚨 Вызов Судьи" : "🚨 Вызов Маршала", d = o ? "<b>" : "", _ = o ? "</b>" : "", l = [];
-  l.push(o ? "<b>" + c + "</b>" : c), l.push(d + "Кто вызвал:" + _ + " " + s(r || "Игрок")), l.push(d + "Лунка:" + _ + " №" + a), l.push(d + "Время:" + _ + " " + f);
-  var m = (n || []).map(function(u) {
+  }, f = typeof fmtTime == "function" ? fmtTime(Date.now()) : (/* @__PURE__ */ new Date()).toLocaleTimeString("ru-RU"), c = e === "referee" ? "🚨 Вызов Судьи" : "🚨 Вызов Маршала", d = i ? "<b>" : "", _ = i ? "</b>" : "", l = [];
+  l.push(i ? "<b>" + c + "</b>" : c), l.push(d + "Кто вызвал:" + _ + " " + s(r || "Игрок")), l.push(d + "Лунка:" + _ + " №" + a), l.push(d + "Время:" + _ + " " + f);
+  var m = (o || []).map(function(u) {
     return String(u || "").trim();
   }).filter(Boolean);
   return m.length && l.push(d + "Состав флайта:" + _ + " " + s(m.join(", "))), l.join(`
 `);
 }
 function A(e) {
-  var a = A._state || (A._state = { at: 0, cfg: null, promise: null }), r = 5 * 60 * 1e3, n = { telegram: {}, vk: {}, mode: "client", readAt: 0 };
-  return !e && a.cfg && Date.now() - a.at < r ? Promise.resolve(a.cfg) : !e && a.promise ? a.promise : typeof db > "u" || !db ? Promise.resolve(n) : (a.promise = Promise.all([
-    db.ref("channels").once("value").catch(function(i) {
-      return console.warn("[alerts] channels read failed", i && i.message), null;
+  var a = A._state || (A._state = { at: 0, cfg: null, promise: null }), r = 5 * 60 * 1e3, o = { telegram: {}, vk: {}, mode: "client", readAt: 0 };
+  return !e && a.cfg && Date.now() - a.at < r ? Promise.resolve(a.cfg) : !e && a.promise ? a.promise : typeof db > "u" || !db ? Promise.resolve(o) : (a.promise = Promise.all([
+    db.ref("channels").once("value").catch(function(n) {
+      return console.warn("[alerts] channels read failed", n && n.message), null;
     }),
     db.ref("settings/alert_delivery_mode").once("value").catch(function() {
       return null;
     })
-  ]).then(function(i) {
-    var o = i[0] && i[0].val() || {}, s = o.telegram || {}, f = o.vk || {}, c = String(i[1] && i[1].val() || "client"), d = String(s.groupToken || s.botToken || "").trim(), _ = String(s.groupId || s.chatId || "").trim(), l = String(s.channelId || "").trim();
+  ]).then(function(n) {
+    var i = n[0] && n[0].val() || {}, s = i.telegram || {}, f = i.vk || {}, c = String(n[1] && n[1].val() || "client"), d = String(s.groupToken || s.botToken || "").trim(), _ = String(s.groupId || s.chatId || "").trim(), l = String(s.channelId || "").trim();
     return a.cfg = {
       telegram: {
         groupToken: d,
@@ -2821,16 +2881,16 @@ function A(e) {
       mode: c === "server" ? "server" : "client",
       readAt: Date.now()
     }, a.at = Date.now(), a.promise = null, a.cfg;
-  }).catch(function(i) {
-    return a.promise = null, console.warn("[alerts] channels unavailable", i && i.message), n;
+  }).catch(function(n) {
+    return a.promise = null, console.warn("[alerts] channels unavailable", n && n.message), o;
   }), a.promise);
 }
-function Te(e, a, r, n, i, o, s) {
+function Te(e, a, r, o, n, i, s) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) {
     toast("⚠️ Укажите Bot Token и Chat ID / Username для " + (r || "Telegram"), "error");
     return;
   }
-  var f = D(n, i, o, s, !0), c = typeof AbortController < "u" ? new AbortController() : null, d = c ? setTimeout(function() {
+  var f = D(o, n, i, s, !0), c = typeof AbortController < "u" ? new AbortController() : null, d = c ? setTimeout(function() {
     try {
       c.abort();
     } catch (l) {
@@ -2860,9 +2920,9 @@ function Te(e, a, r, n, i, o, s) {
     console.error("❌ Telegram Fetch Error (" + r + "):", l), toast("❌ Ошибка сети / Таймаут Telegram: " + u, "error");
   });
 }
-function M(e, a, r, n, i, o) {
+function L(e, a, r, o, n, i) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
-  var s = D(r, n, i, o, !0), f = typeof AbortController < "u" ? new AbortController() : null, c = f ? setTimeout(function() {
+  var s = D(r, o, n, i, !0), f = typeof AbortController < "u" ? new AbortController() : null, c = f ? setTimeout(function() {
     try {
       f.abort();
     } catch (_) {
@@ -2885,13 +2945,13 @@ function M(e, a, r, n, i, o) {
     return console.warn("⚠️ Telegram silent send error (suppressed):", _ && _.message), "error: " + (l ? "таймаут (6 сек)" : _ && _.message ? _.message : "ошибка сети");
   });
 }
-function Re(e, a, r, n, i, o) {
-  return T(e, a, r, n, o);
+function Re(e, a, r, o, n, i) {
+  return T(e, a, r, o, i);
 }
-function F(e, a, r, n) {
-  return e = (e || "").trim(), a = (a || "").trim(), !e || !a ? (n || toast("⚠️ Укажите VK Access Token и Peer ID в настройках", "error"), Promise.resolve("not_configured")) : new Promise(function(i) {
-    var o = "_vkCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6), s = Math.floor(Math.random() * 2e9), f = null, c = null, d = !1, _ = function(u) {
-      d || (d = !0, i(u));
+function F(e, a, r, o) {
+  return e = (e || "").trim(), a = (a || "").trim(), !e || !a ? (o || toast("⚠️ Укажите VK Access Token и Peer ID в настройках", "error"), Promise.resolve("not_configured")) : new Promise(function(n) {
+    var i = "_vkCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6), s = Math.floor(Math.random() * 2e9), f = null, c = null, d = !1, _ = function(u) {
+      d || (d = !0, n(u));
     }, l = function() {
       try {
         c && c.parentNode && c.parentNode.removeChild(c);
@@ -2899,94 +2959,94 @@ function F(e, a, r, n) {
         console.warn("[silent]", u);
       }
       try {
-        delete window[o];
+        delete window[i];
       } catch {
-        window[o] = void 0;
+        window[i] = void 0;
       }
       f && clearTimeout(f);
     };
-    window[o] = function(u) {
+    window[i] = function(u) {
       if (l(), u && u.response !== void 0 && u.response)
-        n || (console.log("✅ VK message sent, id:", u.response), toast("✅ Сообщение ВКонтакте доставлено!", "success")), _("sent");
+        o || (console.log("✅ VK message sent, id:", u.response), toast("✅ Сообщение ВКонтакте доставлено!", "success")), _("sent");
       else {
-        var g = u && u.error && u.error.error_code, p = u && u.error && u.error.error_msg ? u.error.error_msg : "Ошибка VK API";
-        console.error("❌ VK API Error " + g + ":", p, u), n ? console.warn("⚠️ VK silent send failed (code " + g + "):", p) : toast("❌ VK API: " + p, "error"), _("error: code " + (g || "?") + ": " + p);
+        var y = u && u.error && u.error.error_code, p = u && u.error && u.error.error_msg ? u.error.error_msg : "Ошибка VK API";
+        console.error("❌ VK API Error " + y + ":", p, u), o ? console.warn("⚠️ VK silent send failed (code " + y + "):", p) : toast("❌ VK API: " + p, "error"), _("error: code " + (y || "?") + ": " + p);
       }
     };
-    var m = "https://api.vk.com/method/messages.send?access_token=" + encodeURIComponent(e) + "&peer_id=" + encodeURIComponent(a) + "&message=" + encodeURIComponent(r) + "&random_id=" + s + "&v=5.199&callback=" + o;
+    var m = "https://api.vk.com/method/messages.send?access_token=" + encodeURIComponent(e) + "&peer_id=" + encodeURIComponent(a) + "&message=" + encodeURIComponent(r) + "&random_id=" + s + "&v=5.199&callback=" + i;
     c = document.createElement("script"), c.src = m, c.onerror = function() {
-      l(), n ? console.warn("⚠️ VK JSONP network error (suppressed)") : toast("❌ Ошибка сети при отправке в VK (JSONP)", "error"), _("error: сеть/CSP (JSONP не загрузился)");
+      l(), o ? console.warn("⚠️ VK JSONP network error (suppressed)") : toast("❌ Ошибка сети при отправке в VK (JSONP)", "error"), _("error: сеть/CSP (JSONP не загрузился)");
     }, f = setTimeout(function() {
-      l(), n ? console.warn("⚠️ VK JSONP timeout (suppressed)") : toast("❌ Таймаут соединения с VK (10 сек)", "error"), _("error: таймаут (10 сек)");
+      l(), o ? console.warn("⚠️ VK JSONP timeout (suppressed)") : toast("❌ Таймаут соединения с VK (10 сек)", "error"), _("error: таймаут (10 сек)");
     }, 1e4), (document.head || document.body).appendChild(c);
   });
 }
-function G(e, a, r, n) {
-  return D(e, a, r, n, !1);
+function G(e, a, r, o) {
+  return D(e, a, r, o, !1);
 }
-function Ce(e, a, r, n, i, o) {
+function Ce(e, a, r, o, n, i) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) {
     toast("⚠️ Укажите VK Access Token и Peer ID в настройках", "error");
     return;
   }
-  var s = G(r, n, i, o);
+  var s = G(r, o, n, i);
   F(e, a, s, !1);
 }
-function $(e, a, r, n, i, o) {
+function $(e, a, r, o, n, i) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
-  var s = G(r, n, i, o);
+  var s = G(r, o, n, i);
   return F(e, a, s, !0);
 }
-function Ae(e, a, r, n, i) {
-  return T(e, a, r, n, i);
+function Ae(e, a, r, o, n) {
+  return T(e, a, r, o, n);
 }
-function T(e, a, r, n, i) {
-  var o = T._state || (T._state = { done: {} }), s = i ? "id:" + i : "k:" + [e, a, r, Math.floor(Date.now() / 5e3)].join("|");
-  if (o.done[s]) return o.done[s].promise;
+function T(e, a, r, o, n) {
+  var i = T._state || (T._state = { done: {} }), s = n ? "id:" + n : "k:" + [e, a, r, Math.floor(Date.now() / 5e3)].join("|");
+  if (i.done[s]) return i.done[s].promise;
   var f = typeof pestovoCheckGlobalNotificationsEnabled == "function" ? pestovoCheckGlobalNotificationsEnabled().catch(function() {
     return !0;
   }) : Promise.resolve(!0), c = f.then(function(d) {
     return d === !1 ? { skipped: "notifications_disabled" } : A().then(function(_) {
       if (_.mode === "server")
         return typeof console < "u" && console.debug && console.debug("[alerts] delivery mode = server, browser stays silent"), { skipped: "server_mode" };
-      var l = _.telegram || {}, m = _.vk || {}, u = {}, g = {
+      var l = _.telegram || {}, m = _.vk || {}, u = {}, y = {
         "telegram:group": !!(l.groupToken && l.groupId),
         "telegram:channel": !!(l.channelToken && l.channelId),
         vk: !!(m.token && m.peerId)
       }, p = [];
-      return g["telegram:group"] ? p.push(M(l.groupToken, l.groupId, e, a, r, n).then(function(y) {
-        u["telegram:group"] = y;
-      })) : u["telegram:group"] = "not_configured", g["telegram:channel"] ? p.push(M(l.channelToken, l.channelId, e, a, r, n).then(function(y) {
-        u["telegram:channel"] = y;
-      })) : u["telegram:channel"] = "not_configured", g.vk ? p.push($(m.token, m.peerId, e, a, r, n).then(function(y) {
-        u.vk = y;
-      })) : u.vk = "not_configured", !g["telegram:group"] && !g["telegram:channel"] && !g.vk && console.warn("[alerts] в channels/ ничего не настроено — вызов никуда не отправлен"), Promise.all(p).then(function() {
-        return X(i, u, g);
+      return y["telegram:group"] ? p.push(L(l.groupToken, l.groupId, e, a, r, o).then(function(g) {
+        u["telegram:group"] = g;
+      })) : u["telegram:group"] = "not_configured", y["telegram:channel"] ? p.push(L(l.channelToken, l.channelId, e, a, r, o).then(function(g) {
+        u["telegram:channel"] = g;
+      })) : u["telegram:channel"] = "not_configured", y.vk ? p.push($(m.token, m.peerId, e, a, r, o).then(function(g) {
+        u.vk = g;
+      })) : u.vk = "not_configured", !y["telegram:group"] && !y["telegram:channel"] && !y.vk && console.warn("[alerts] в channels/ ничего не настроено — вызов никуда не отправлен"), Promise.all(p).then(function() {
+        return X(n, u, y);
       });
     });
   }).catch(function(d) {
     return console.warn("[alerts] delivery failed", d && d.message), { skipped: "error", error: String(d && d.message || d).slice(0, 200) };
   });
-  return o.done[s] = { promise: c, at: Date.now() }, Object.keys(o.done).forEach(function(d) {
-    Date.now() - o.done[d].at > 6e4 && delete o.done[d];
+  return i.done[s] = { promise: c, at: Date.now() }, Object.keys(i.done).forEach(function(d) {
+    Date.now() - i.done[d].at > 6e4 && delete i.done[d];
   }), c;
 }
 function X(e, a, r) {
-  var n = {
+  var o = {
     by: "client",
     at: Date.now(),
     channels: a || {},
     configured: r || {}
-  }, i = 0;
-  return Object.keys(a || {}).forEach(function(o) {
-    a[o] === "sent" && i++;
-  }), n.sent = i, !e || typeof db > "u" || !db ? Promise.resolve(n) : db.ref("alerts/" + e + "/delivery").update(n).then(function() {
-    return n;
-  }).catch(function(o) {
-    return console.warn("[alerts] delivery report not saved", o && o.message), n;
+  }, n = 0;
+  return Object.keys(a || {}).forEach(function(i) {
+    a[i] === "sent" && n++;
+  }), o.sent = n, !e || typeof db > "u" || !db ? Promise.resolve(o) : db.ref("alerts/" + e + "/delivery").update(o).then(function() {
+    return o;
+  }).catch(function(i) {
+    return console.warn("[alerts] delivery report not saved", i && i.message), o;
   });
 }
-typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: M, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: G, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
+typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: L, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: G, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
 export {
   ee as ADDR,
   Z as CLUB,
@@ -2997,7 +3057,7 @@ export {
   ae as TEES,
   te as TEE_ORDER,
   O as TIMINGS,
-  L as TOAST_DURATION_MS,
+  M as TOAST_DURATION_MS,
   xe as TOTAL_PAR,
   x as applyTranslations,
   D as buildOfficialCallText,
@@ -3013,11 +3073,11 @@ export {
   ce as fmtDate,
   _e as fmtScore,
   pe as fmtTime,
-  ye as getDateRangeFilter,
+  ge as getDateRangeFilter,
   U as getRoundFilterTs,
-  ie as holeDist,
-  oe as holeHcp,
-  ne as holePar,
+  ne as holeDist,
+  ie as holeHcp,
+  oe as holePar,
   ue as holeResClass,
   de as holeResName,
   se as holeTiming,
@@ -3030,12 +3090,12 @@ export {
   A as pestovoOfficialChannels,
   X as pestovoRecordClientDelivery,
   C as readDateRange,
-  ge as refreshDateRangeFilters,
+  ye as refreshDateRangeFilters,
   q as renderRoundsPeriodSummary,
   le as scoreClass,
   Te as sendTelegramDirectAlert,
   Re as sendTelegramOfficialAlert,
-  M as sendTelegramSilentAlert,
+  L as sendTelegramSilentAlert,
   Ce as sendVKDirectAlert,
   Ae as sendVKOfficialAlert,
   $ as sendVKSilentAlert,

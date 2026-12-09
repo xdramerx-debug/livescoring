@@ -132,6 +132,28 @@
                   ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 20)"
                 }
               }
+            },
+            "verified": {
+              "$hole": {
+                ".validate": "!newData.exists() || newData.isBoolean() || newData.isString()"
+              }
+            },
+            "submitted": {
+              "$hole": {
+                ".validate": "!newData.exists() || newData.isBoolean()"
+              }
+            },
+            "markerSubmitted": {
+              "$marker": {
+                "$hole": {
+                  ".validate": "!newData.exists() || newData.isBoolean()"
+                }
+              }
+            },
+            "holeTimes": {
+              "$hole": {
+                ".validate": "!newData.exists() || newData.isNumber()"
+              }
             }
           }
         },

@@ -5,8 +5,6 @@
     function el(id) { return document.getElementById(id); }
     function en() { return root.currentLang === 'en'; }
     function esc(x) { return typeof root.escapeHtml === 'function' ? root.escapeHtml(String(x == null ? '' : x)) : String(x == null ? '' : x).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
-    function localDay(ts) { var d = new Date(ts); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
-    function name(x) { return String(x || '').toLocaleLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
     function daysFor(day) {
         var out = [];
         if (day) {
@@ -19,145 +17,263 @@
         }
         return out;
     }
-    function read(day) {
-        if (cache[day]) return Promise.resolve(cache[day]);
-        return root.db.ref('scoreAudit/' + day).once('value').then(function(sn) { return (cache[day] = sn.val() || {}); });
-    }
-    function render(list, opts) {
-        opts = opts || {};
-        var q = name(el('sa-search') && el('sa-search').value);
-        var selected = el('sa-date') && el('sa-date').value;
-        var entries = list.filter(function(e) {
-            if (e.at < Date.now() - 30 * 86400000) return false;
-            if (selected && localDay(e.at) !== selected) return false;
-            var fio = name(e.playerName), id = name(e.playerId);
-            return !q || id.indexOf(q) !== -1 || q.split(' ').every(function(part) { return fio.indexOf(part) !== -1; });
-        }).sort(function(a, b) { return b.at - a.at || String(b.id).localeCompare(String(a.id)); });
-        var target = el('sa-results'); if (!target) return;
-        var labels = en() ? { score:'Player score',marker:'Marker confirmation',studio:'Tournament score',entered:'Entered',corrected:'Corrected',cleared:'Cleared',saved_again:'Saved again' }
-            : { score:'Счёт игрока',marker:'Счёт маркера',studio:'Счёт турнира',entered:'Ввёл',corrected:'Исправил',cleared:'Удалил',saved_again:'Повторно сохранил' };
-        if (!entries.length) {
-            // Пустой список — это несколько разных случаев, и их нельзя
-            // показывать одинаково. Главный теперь такой: серверный аудит
-            // (scoreAudit) пишут только Cloud Functions, а их на проде нет —
-            // значит смотреть надо в appLogs/scores, откуда мы УЖЕ читаем.
-            // Поэтому «пусто» означает либо «за эту дату правок не было»,
-            // либо «нет прав на чтение журнала», и это разные тексты.
-            var hint;
-            if (opts.readFailed) {
-                hint = en()
-                    ? 'Could not read the score events from the app log — reading appLogs/scores requires an administrator session and deployed database rules.'
-                    : 'Не удалось прочитать события счёта из журнала приложения — для чтения appLogs/scores нужна сессия администратора и развёрнутые правила БД.';
-            } else if (opts.fromAppLogs) {
-                hint = en()
-                    ? 'Score events are read from the app log (appLogs/scores), where every hole change is written from the device. No changes for the chosen filters — try «All 30 days» or clear the search.'
-                    : 'События счёта читаются из журнала приложения (appLogs/scores), куда каждая правка лунки пишется с устройства. За выбранные условия правок нет — попробуйте «Все 30 дней» или очистите поиск.';
-            } else {
-                hint = en()
-                    ? 'No actions found for these filters.'
-                    : 'По выбранным условиям действий не найдено.';
-            }
-            target.innerHTML = '<p class="empty">' + (en() ? 'No actions found for these filters.' : 'По выбранным условиям действий не найдено.') + '</p>' +
-                '<p style="color:var(--muted);font-size:12px;margin:0;">' + hint + '</p>';
-            return;
-        }
-        var sourceNote = opts.fromAppLogs
-            ? (en() ? ' actions (from the app log, written on the device)' : ' действий (из журнала приложения, записаны с устройства)')
-            : (en() ? ' actions (server confirmed)' : ' действий (подтверждены сервером)');
-        target.innerHTML = '<p style="color:var(--muted);font-size:12px;">' + entries.length + sourceNote + '</p>' + entries.slice(0, 1000).map(function(e) {
-            var when = new Date(e.at).toLocaleString(en() ? 'en-GB' : 'ru-RU');
-            var value = e.oldScore == null ? '—' : esc(e.oldScore);
-            var next = e.newScore == null ? '—' : esc(e.newScore);
-            return '<div class="card" style="padding:12px;margin:8px 0;border-left:3px solid var(--gold);">' +
-                '<b>' + esc(e.playerName || e.playerId) + '</b> <small>' + esc(e.playerId) + '</small> · ' +
-                esc(labels[e.action] || e.action) + ': <strong>' + value + ' → ' + next + '</strong> · ' +
-                (en() ? 'Hole ' : 'Лунка ') + esc(e.hole) + '<br>' +
-                '<small>' + esc(when) + ' · ' + esc(labels[e.kind] || e.kind) + ' · ' +
-                (e.tournamentDayId ? (en() ? 'Tournament day ' : 'День турнира ') + esc(e.tournamentDayId) : (en() ? 'Round ' : 'Раунд ') + esc(e.roundId || '—')) +
-                '</small>' + (e.queuedAt && Math.abs(e.at - e.queuedAt) > 60000 ? '<br><small>' + (en() ? 'Entered offline: ' : 'Введено на устройстве: ') + esc(new Date(e.queuedAt).toLocaleString(en() ? 'en-GB' : 'ru-RU')) + '</small>' : '') +
-                '<br><small>' + (en() ? 'By: ' : 'Кто: ') + esc(e.actorLabel || '—') +
-                (e.actorType === 'qr' ? (en() ? ' · QR identity unverified' : ' · личность по QR не подтверждена') : '') +
-                (e.actorType === 'unverified-direct' ? (en() ? ' · legacy direct write, author unverified' : ' · старая прямая запись, автор не подтверждён') : '') +
-                '</small></div>';
-        }).join('') + (entries.length > 1000 ? '<p>Показана первая 1000 записей. Уточните дату и поиск.</p>' : '');
-    }
-    var last = [];
-    // ── События счёта из журнала приложения (узел appLogs/scores) ─────────
-    // Почему это нужно. Узел scoreAudit наполняют ТОЛЬКО Cloud Functions. На
-    // проде они не задеплоены (сознательное решение: всё работает без
-    // функций), поэтому журнал счёта был пуст всегда — даже когда счёт
-    // вводят. События при этом писались: js/score-write.js на каждую правку
-    // лунки вызывает pestovoLogScores → appLogs/scores со старым и новым
-    // значением. Просто эта вкладка туда не смотрела.
+    // ── Журнал счёта: список РАУНДОВ, а не плоский поток событий ──────────
+    // Как это читает администратор на разборе: «вот раунд, вот кто играл,
+    // заходим и смотрим, что правили». Плоский поток правок этого не даёт —
+    // по нему не видно ни раунда, ни состава, ни типа игры.
     //
-    // Приводим запись appLogs к тому же виду, что и scoreAudit, чтобы
-    // отрисовать тем же render(): игрок, лунка, было → стало, кто и когда.
+    // Источник — appLogs/scores. Узел scoreAudit пишут только Cloud Functions,
+    // а на проде их нет, поэтому он всегда пуст; события же пишутся с
+    // устройства на каждую правку лунки (js/score-write.js → pestovoLogScores).
+    // Если серверный аудит всё-таки появится, он тоже попадёт в общий список:
+    // события объединяются по roundId и показываются в том же раунде.
     var SCORE_ACTIONS = {
         'score.entered': 'entered', 'score.corrected': 'corrected',
         'score.cleared': 'cleared', 'score.saved_again': 'saved_again'
     };
-    function fromAppLogs() {
+    var rounds = [];       // [{roundId, at, format, mode, players:{pid:name}, events:[…]}]
+    var opened = {};       // roundId → раскрыт
+    var lastSource = '';   // 'appLogs' | 'scoreAudit' | оба
+
+    function norm(x) { return String(x || '').toLocaleLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim(); }
+
+    function actorLabel(e) {
+        if (e.actorName) return e.actorName;
+        if (e.actorType === 'qr') return en() ? 'QR access (unverified)' : 'доступ по QR (не подтверждён)';
+        if (e.actorType === 'unverified-direct') return en() ? 'legacy write (unverified)' : 'старая запись (не подтверждён)';
+        return '—';
+    }
+
+    // Событие appLogs → единый вид с событиями scoreAudit
+    function fromAppLog(id, e) {
+        var action = SCORE_ACTIONS[e.action];
+        if (!action || !e.playerId) return null;
+        return {
+            id: id, at: e.at, action: action, kind: e.kind || 'score',
+            playerId: e.playerId, playerName: e.playerName || e.playerId,
+            hole: e.hole, oldScore: e.oldScore, newScore: e.newScore,
+            roundId: e.roundId || '', tournamentId: e.tournamentId || '',
+            actorLabel: actorLabel(e), actorType: e.actorType || 'account',
+            src: 'appLogs'
+        };
+    }
+
+    function readAppLogs() {
         if (!root.db || typeof root.db.ref !== 'function') return Promise.resolve([]);
-        // Берём последние события категории «Счёт». Ограничиваем по времени
-        // в render() так же, как серверные: журнал счёта — про 30 дней.
-        return root.db.ref('appLogs/scores').limitToLast(500).once('value').then(function(sn) {
+        // Категория «Счёт» целиком: правки счёта за всё время, что есть в базе.
+        // Ограничение по времени применяется при показе, а не при чтении:
+        // иначе старые раунды никогда не попадут в список.
+        return root.db.ref('appLogs/scores').limitToLast(2000).once('value').then(function(sn) {
             var val = sn.val() || {};
-            return Object.keys(val).map(function(id) {
-                var e = val[id];
-                if (!e || typeof e.at !== 'number') return null;
-                var action = SCORE_ACTIONS[e.action] || null;
-                // Интересуют только правки счёта, а не служебные записи
-                // очереди/синхронизации — у них нет игрока и лунки.
-                if (!action || !e.playerId) return null;
-                return {
-                    id: id,
-                    at: e.at,
-                    action: action,
-                    kind: e.kind || 'score',
-                    playerId: e.playerId,
-                    playerName: e.playerName || e.playerId,
-                    hole: e.hole,
-                    oldScore: e.oldScore,
-                    newScore: e.newScore,
-                    roundId: e.roundId || '',
-                    tournamentDayId: e.tournamentId || '',
-                    actorLabel: e.actorName || (e.actorType === 'qr' ? (en() ? 'QR access' : 'доступ по QR') : '—'),
-                    actorType: e.actorType || 'account'
-                };
-            }).filter(Boolean);
-        }).catch(function() {
-            // Нет прав на чтение appLogs — это не повод показать пустоту:
-            // возвращаем null, чтобы вызывающий код сказал об этом прямо.
-            return null;
+            return Object.keys(val).map(function(k) { return fromAppLog(k, val[k]); }).filter(Boolean);
+        }).catch(function() { return null; }); // null = нет прав, это не «пусто»
+    }
+
+    function readScoreAudit() {
+        if (!root.db || typeof root.db.ref !== 'function') return Promise.resolve([]);
+        // Серверный аудит разложен по дням. Читаем последние 31 день, но
+        // каждый день отдельно: отсутствие прав на ОДИН день не должно
+        // ронять весь журнал (раньше Promise.all падал целиком).
+        var days = daysFor('');
+        return Promise.all(days.map(function(d) {
+            return root.db.ref('scoreAudit/' + d).once('value')
+                .then(function(sn) { return sn.val() || {}; })
+                .catch(function() { return null; });
+        })).then(function(snaps) {
+            var out = [];
+            snaps.forEach(function(s) {
+                Object.keys(s || {}).forEach(function(id) {
+                    var e = s[id];
+                    if (!e || typeof e.at !== 'number') return;
+                    out.push({
+                        id: id, at: e.at, action: e.action || 'entered', kind: e.kind || 'score',
+                        playerId: e.playerId, playerName: e.playerName || e.playerId,
+                        hole: e.hole, oldScore: e.oldScore, newScore: e.newScore,
+                        roundId: e.roundId || '', tournamentId: e.tournamentDayId || '',
+                        actorLabel: e.actorLabel || '—', actorType: e.actorType || 'account',
+                        src: 'scoreAudit'
+                    });
+                });
+            });
+            return out;
         });
     }
 
-    root.saLoad = function() {
-        var date = el('sa-date'), result = el('sa-results');
-        if (!date || !result) return;
-        if (!date.value && !date.dataset.initialized) { date.value = localDay(Date.now()); date.dataset.initialized = '1'; }
-        var days = daysFor(date.value);
-        if (!days.length) { result.textContent = en() ? 'Choose a date from the last 30 days.' : 'Выберите дату за последние 30 дней.'; return; }
-        var token = ++seq;
-        result.textContent = en() ? 'Loading actions…' : 'Загрузка действий…';
-        Promise.all(days.map(read)).then(function(snaps) {
-            if (token !== seq) return;
-            var found = {};
-            snaps.forEach(function(s) { Object.keys(s || {}).forEach(function(id) { found[id] = s[id]; }); });
-            var serverEntries = Object.keys(found).map(function(id) { return found[id]; }).filter(function(e) { return e && typeof e.at === 'number'; });
-            // Серверные записи есть — показываем их. Нет — берём события из
-            // журнала приложения, где правки лунок пишутся с устройства.
-            if (serverEntries.length) { last = serverEntries; render(last); return; }
-            return fromAppLogs().then(function(local) {
-                if (token !== seq) return;
-                last = local || [];
-                render(last, { fromAppLogs: true, readFailed: local === null });
+    // Собираем раунды: ключ — roundId. Всё, что не удалось привязать к
+    // раунду (старые турнирные записи), попадает в «без раунда», а не теряется.
+    function groupByRound(events) {
+        var map = {}, order = [];
+        events.forEach(function(e) {
+            var rid = e.roundId || '__none__';
+            if (!map[rid]) {
+                map[rid] = { roundId: rid === '__none__' ? '' : rid, at: 0, events: [], players: {}, format: '', mode: '' };
+                order.push(rid);
+            }
+            var r = map[rid];
+            r.events.push(e);
+            if (e.at > r.at) r.at = e.at;
+            if (e.playerId) r.players[e.playerId] = e.playerName || e.playerId;
+        });
+        return order.map(function(k) { return map[k]; }).sort(function(a, b) { return b.at - a.at; });
+    }
+
+    // Дополняем раунды тем, чего нет в событиях: дата начала, тип игры,
+    // полный состав. Читаем сами раунды — их видно админу.
+    function enrich(list) {
+        var ids = list.map(function(r) { return r.roundId; }).filter(Boolean);
+        if (!ids.length || !root.db) return Promise.resolve(list);
+        return Promise.all(ids.map(function(rid) {
+            return root.db.ref('rounds/' + rid).once('value')
+                .then(function(sn) { return [rid, sn.val()]; })
+                .catch(function() { return [rid, null]; });
+        })).then(function(pairs) {
+            var info = {};
+            pairs.forEach(function(p) { info[p[0]] = p[1]; });
+            list.forEach(function(r) {
+                var d = info[r.roundId];
+                if (!d) return;
+                r.format = d.format || '';
+                r.mode = d.mode || '';
+                r.startTime = d.startTime || d.createdAt || 0;
+                r.status = d.status || '';
+                // Полный состав — из раунда, а не только те, кто правил счёт.
+                Object.keys(d.players || {}).forEach(function(pid) {
+                    var p = d.players[pid] || {};
+                    r.players[pid] = p.name || [p.lastName, p.firstName].filter(Boolean).join(' ') || pid;
+                });
             });
-        }).catch(function(err) { if (token === seq) result.textContent = '❌ ' + (err && err.message || err); });
+            return list;
+        });
+    }
+
+    function fmtDate(ts) {
+        if (!ts) return '—';
+        var d = new Date(ts);
+        return d.toLocaleDateString(en() ? 'en-GB' : 'ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }) +
+            ' ' + d.toLocaleTimeString(en() ? 'en-GB' : 'ru-RU', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function roundRow(r) {
+        var players = Object.keys(r.players).map(function(pid) {
+            return esc(r.players[pid]);
+        }).join(', ') || (en() ? 'no players' : 'нет участников');
+        var type = r.format || (r.mode === 'solo' ? (en() ? 'Solo' : 'Соло') : (en() ? 'Group' : 'Группа'));
+        var isOpen = !!opened[r.roundId];
+        var changed = {};
+        r.events.forEach(function(e) { changed[e.playerId] = true; });
+        return '<div class="card" style="padding:12px;margin:8px 0;border-left:3px solid var(--gold);">' +
+            '<div style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;">' +
+                '<div style="min-width:220px;flex:1;">' +
+                    '<b>' + (r.roundId ? esc(r.roundId) : (en() ? 'No round' : 'Без раунда')) + '</b>' +
+                    '<br><small style="color:var(--muted);">' +
+                        (en() ? 'Date: ' : 'Дата: ') + esc(fmtDate(r.startTime || r.at)) +
+                        ' · ' + (en() ? 'Game: ' : 'Тип игры: ') + '<b>' + esc(type) + '</b>' +
+                        (r.status ? ' · ' + esc(r.status) : '') +
+                    '</small>' +
+                    '<br><small>' + (en() ? 'Players: ' : 'Участники: ') + players + '</small>' +
+                '</div>' +
+                '<div style="text-align:right;">' +
+                    '<small style="color:var(--muted);">' + r.events.length + (en() ? ' changes' : ' правок') +
+                        (Object.keys(changed).length ? ' · ' + Object.keys(changed).length + (en() ? ' players' : ' игроков') : '') +
+                    '</small><br>' +
+                    '<button type="button" class="btn btn-ol btn-sm" style="margin-top:6px;" data-act="saToggle" data-arg="' + esc(r.roundId || '__none__') + '">' +
+                        (isOpen ? (en() ? 'Hide log' : 'Скрыть логи') : (en() ? 'Round log' : 'Логи раунда')) +
+                    '</button>' +
+                '</div>' +
+            '</div>' +
+            (isOpen ? roundLog(r) : '') +
+        '</div>';
+    }
+
+    function roundLog(r) {
+        var labels = en()
+            ? { score: 'Player score', marker: 'Marker', studio: 'Tournament', entered: 'Entered', corrected: 'Corrected', cleared: 'Cleared', saved_again: 'Saved again' }
+            : { score: 'Счёт игрока', marker: 'Маркер', studio: 'Турнир', entered: 'Ввёл', corrected: 'Исправил', cleared: 'Удалил', saved_again: 'Повторно' };
+        var list = r.events.slice().sort(function(a, b) { return b.at - a.at; });
+        return '<div style="margin-top:10px;border-top:1px solid rgba(0,0,0,.08);padding-top:8px;">' +
+            list.slice(0, 400).map(function(e) {
+                return '<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,.05);font-size:13px;">' +
+                    '<b>' + esc(e.playerName || e.playerId) + '</b> · ' +
+                    (en() ? 'hole ' : 'лунка ') + esc(e.hole) + ': ' +
+                    '<strong>' + (e.oldScore == null ? '—' : esc(e.oldScore)) + ' → ' + (e.newScore == null ? '—' : esc(e.newScore)) + '</strong> · ' +
+                    esc(labels[e.action] || e.action) + ' · ' + esc(labels[e.kind] || e.kind) +
+                    '<br><small style="color:var(--muted);">' + esc(fmtDate(e.at)) + ' · ' +
+                    (en() ? 'by ' : 'кто: ') + esc(e.actorLabel) +
+                    (e.actorType === 'qr' ? (en() ? ' · QR unverified' : ' · QR не подтверждён') : '') +
+                    '</small></div>';
+            }).join('') +
+            (list.length > 400 ? '<p style="color:var(--muted);font-size:12px;">' + (en() ? 'First 400 changes shown.' : 'Показаны первые 400 правок.') + '</p>' : '') +
+        '</div>';
+    }
+
+    function renderRounds(list, opts) {
+        opts = opts || {};
+        var target = el('sa-results'); if (!target) return;
+        var q = norm(el('sa-search') && el('sa-search').value);
+        var range = el('sa-range') ? Number(el('sa-range').value) : 0;
+        var from = range ? Date.now() - range * 86400000 : 0;
+
+        var shown = list.filter(function(r) {
+            if (from && (r.startTime || r.at) < from) return false;
+            if (!q) return true;
+            var hay = norm(r.roundId) + ' ' + norm(r.format) + ' ' + norm(r.mode);
+            Object.keys(r.players).forEach(function(pid) { hay += ' ' + norm(r.players[pid]) + ' ' + norm(pid); });
+            return q.split(' ').every(function(part) { return hay.indexOf(part) !== -1; });
+        });
+
+        if (!shown.length) {
+            var hint;
+            if (opts.readFailed) {
+                hint = en()
+                    ? 'Could not read the score log (appLogs/scores). Reading it requires an administrator session and deployed database rules.'
+                    : 'Не удалось прочитать журнал счёта (appLogs/scores). Для чтения нужна сессия администратора и развёрнутые правила БД.';
+            } else {
+                hint = en()
+                    ? 'No rounds with score changes for these filters. Try a wider period or clear the search.'
+                    : 'Нет раундов с правками счёта за выбранные условия. Попробуйте больший период или очистите поиск.';
+            }
+            target.innerHTML = '<p class="empty">' + (en() ? 'Nothing found.' : 'Ничего не найдено.') + '</p>' +
+                '<p style="color:var(--muted);font-size:12px;margin:0;">' + hint + '</p>';
+            return;
+        }
+
+        var total = shown.reduce(function(n, r) { return n + r.events.length; }, 0);
+        target.innerHTML = '<p style="color:var(--muted);font-size:12px;">' +
+            shown.length + (en() ? ' rounds · ' : ' раундов · ') + total + (en() ? ' changes' : ' правок') +
+            (lastSource ? ' · ' + (lastSource === 'appLogs'
+                ? (en() ? 'source: app log (written on devices)' : 'источник: журнал приложения, записан с устройств')
+                : (en() ? 'source: server audit' : 'источник: серверный аудит')) : '') +
+            '</p>' + shown.map(roundRow).join('');
+    }
+
+    root.saToggle = function(rid) {
+        opened[rid] = !opened[rid];
+        renderRounds(rounds, { readFailed: lastSource === '' });
     };
-    root.saFilter = function() { render(last); };
-    // Reload clears stale cache so recent events appear without a hard reload.
-    root.saRefresh = function() { cache = {}; root.saLoad(); };
+
+    root.saLoad = function() {
+        var result = el('sa-results');
+        if (!result) return;
+        var token = ++seq;
+        result.textContent = en() ? 'Loading score rounds…' : 'Загрузка раундов…';
+        Promise.all([readAppLogs(), readScoreAudit()]).then(function(res) {
+            if (token !== seq) return;
+            var appLog = res[0], audit = res[1] || [];
+            var events = (appLog || []).concat(audit);
+            lastSource = appLog === null ? 'scoreAudit'
+                : (audit.length ? 'both' : 'appLogs');
+            var grouped = groupByRound(events);
+            rounds = grouped;
+            return enrich(grouped).then(function(list) {
+                if (token !== seq) return;
+                renderRounds(list, { readFailed: appLog === null && !audit.length });
+            });
+        }).catch(function(err) {
+            if (token === seq) result.textContent = '❌ ' + (err && err.message || err);
+        });
+    };
+    root.saFilter = function() { renderRounds(rounds, { readFailed: lastSource === '' }); };
+    root.saRefresh = function() { cache = {}; opened = {}; root.saLoad(); };
 
     // ── Ошибки клиентов (узел errorReports) ──
     // reportError() в js/firebase-config.js пишет сюда сбои с устройств игроков;

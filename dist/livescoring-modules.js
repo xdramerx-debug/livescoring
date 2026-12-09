@@ -60,7 +60,7 @@ typeof window < "u" && Object.assign(window, {
   fmtTime: pe,
   tnDateTs: fe,
   normalizeTimestampMs: k,
-  isTodayTimestamp: be
+  isTodayTimestamp: he
 });
 function ce(e) {
   if (!e) return "—";
@@ -105,7 +105,7 @@ function k(e) {
   var a = Number(e);
   return (!isFinite(a) || a <= 0) && (a = typeof e == "string" ? Date.parse(e) : 0), a > 0 && a < 1e11 && (a *= 1e3), isFinite(a) && a > 0 ? a : 0;
 }
-function be(e, a) {
+function he(e, a) {
   var r = k(e);
   if (!r) return !1;
   var o = new Date(k(a || Date.now())), n = new Date(r);
@@ -147,7 +147,7 @@ function C(e, a) {
     active: !s && (n !== null || i !== null)
   };
 }
-function he(e, a) {
+function be(e, a) {
   return !a || !a.active ? e.slice() : e.filter(function(r) {
     var o = U(r && r[1]);
     return !(!o || a.from !== null && o < a.from || a.to !== null && o > a.to);
@@ -250,7 +250,7 @@ function ye() {
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: he, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: be, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
 function j(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
@@ -369,13 +369,13 @@ function Q(e) {
   });
 }
 typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: M, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
-var b = function() {
+var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
   } catch {
     return "ru";
   }
-}(), h = {
+}(), b = {
   ru: {
     ui_bc997c1edb: "Управление клубом",
     ui_31e9780267: "Разделы админки",
@@ -487,7 +487,7 @@ var b = function() {
     ui_25f2120510: "Насколько крупно показывать введённый счёт. «Очень крупный» удобен на ярком солнце.",
     ui_0af9ddb0c8: "Порядок сверху вниз. Кнопки перемещения доступны для нажатия на телефоне.",
     ui_a832c196d4: "Изменения сохраняются глобально. Уже открытые экраны обновятся автоматически.",
-    ui_914b6f179a: "Сохранённые сервером действия за последние 30 дней. QR-доступ без входа отмечается отдельно: личность оператора не подтверждена. Время показано в часовом поясе устройства.",
+    ui_914b6f17a0: "Раунды, в которых менялся счёт: дата, тип игры, участники. Нажмите «Логи раунда», чтобы увидеть каждую правку — кто, когда, какая лунка, было → стало. QR-доступ отмечается отдельно: личность оператора не подтверждена.",
     ui_f8c420259d: "Сбои, которые приложение само отправило с устройств игроков (",
     ui_2b31c31735: "→ узел",
     ui_6b762724a8: "). Не более 20 сообщений за сессию и 3 повтора одной ошибки с устройства — список группируется по тексту. Требует правил БД с узлом",
@@ -666,9 +666,13 @@ var b = function() {
     ui_f38626436a: "⏳ Запланированный",
     ui_9d95526c14: "✅ Завершённый",
     ui_0d60c3c52a: "Загрузка раундов…",
-    ui_89bd355ac1: "Журнал действий со счётом",
+    ui_89bd355c0a: "Журнал раундов",
     ui_9cb2510ad8: "ФИО или ID игрока",
-    ui_1ba816fbaa: "Дата подтверждения",
+    ui_1ba816fba0: "Период",
+    sa_range_all: "— всё —",
+    sa_range_1: "Сутки",
+    sa_range_7: "7 дней",
+    sa_range_30: "30 дней",
     ui_d9132c1651: "Все 30 дней",
     ui_c2ddbf6168: "Ошибки клиентов",
     ui_8965271d3c: "Очистить",
@@ -1692,7 +1696,7 @@ Catalina = Natalia`,
     ui_25f2120510: "Choose how large entered scores appear. Extra large is useful in bright sunlight.",
     ui_0af9ddb0c8: "Top-to-bottom order. Move buttons are touch-friendly.",
     ui_a832c196d4: "Changes are saved globally. Screens that are already open update automatically.",
-    ui_914b6f179a: "Server-recorded actions from the last 30 days. Unsigned QR access is marked separately: the operator's identity is not verified. Times use your device's time zone.",
+    ui_914b6f17a0: "Rounds with score changes: date, game type, players. Press «Round log» to see every change — who, when, which hole, before → after. QR access is marked separately: the operator's identity is not verified.",
     ui_f8c420259d: "Errors reported automatically by player devices (",
     ui_2b31c31735: "→ node",
     ui_6b762724a8: "). Up to 20 messages per session and 3 repeats of the same error per device; grouped by message. Database rules must include the node",
@@ -1862,9 +1866,13 @@ Catalina = Natalia`,
     ui_f38626436a: "⏳ Scheduled",
     ui_9d95526c14: "✅ Completed",
     ui_0d60c3c52a: "Loading rounds…",
-    ui_89bd355ac1: "Score audit log",
+    ui_89bd355c0a: "Round log",
     ui_9cb2510ad8: "Player name or ID",
-    ui_1ba816fbaa: "Confirmation date",
+    ui_1ba816fba0: "Period",
+    sa_range_all: "— all —",
+    sa_range_1: "24 hours",
+    sa_range_7: "7 days",
+    sa_range_30: "30 days",
     ui_d9132c1651: "All 30 days",
     ui_c2ddbf6168: "Client errors",
     ui_8965271d3c: "Clear",
@@ -2788,28 +2796,28 @@ Catalina = Natalia`,
 };
 (function() {
   var e = (/* @__PURE__ */ new Date()).getFullYear();
-  h.ru && (h.ru.footer_club = "© " + e + " Пестово"), h.en && (h.en.footer_club = "© " + e + " Pestovo");
+  b.ru && (b.ru.footer_club = "© " + e + " Пестово"), b.en && (b.en.footer_club = "© " + e + " Pestovo");
 })();
 function Y(e) {
-  var a = typeof b < "u" && b ? b : "ru";
+  var a = typeof h < "u" && h ? h : "ru";
   try {
-    if (h[a] && h[a][e] !== void 0)
-      return h[a][e];
-    if (h.ru && h.ru[e] !== void 0)
-      return h.ru[e];
+    if (b[a] && b[a][e] !== void 0)
+      return b[a][e];
+    if (b.ru && b.ru[e] !== void 0)
+      return b.ru[e];
   } catch (r) {
     console.warn("[silent]", r);
   }
   return e;
 }
 function Pe() {
-  b = b === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = b);
+  h = h === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = h);
   try {
-    localStorage.setItem("pestovo_lang", b);
+    localStorage.setItem("pestovo_lang", h);
   } catch {
   }
   try {
-    document.documentElement.setAttribute("lang", b);
+    document.documentElement.setAttribute("lang", h);
   } catch (n) {
     console.warn("[silent]", n);
   }
@@ -2826,7 +2834,7 @@ function Pe() {
   } catch (n) {
     console.warn("[silent]", n);
   }
-  if (typeof toast == "function" && toast(b === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
+  if (typeof toast == "function" && toast(h === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
     var o = document.getElementById("group-setup") || document.getElementById("setup");
     o && !o.classList.contains("hidden") && showGroupSetup();
   }
@@ -2834,26 +2842,26 @@ function Pe() {
 }
 function J() {
   typeof document > "u" || document.querySelectorAll(".lang-btn").forEach(function(e) {
-    e.innerHTML = b === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
+    e.innerHTML = h === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
   });
 }
 function x() {
   typeof document > "u" || (document.querySelectorAll("[data-i18n]").forEach(function(e) {
     var a = e.getAttribute("data-i18n");
-    a && h[b] && h[b][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = h[b][a] + " — " + Y("brand_name") : e.innerHTML = h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = b[h][a] + " — " + Y("brand_name") : e.innerHTML = b[h][a]);
   }), document.querySelectorAll("[data-i18n-placeholder]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-placeholder");
-    a && h[b] && h[b][a] !== void 0 && e.setAttribute("placeholder", h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && e.setAttribute("placeholder", b[h][a]);
   }), document.querySelectorAll("[data-i18n-title]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-title");
-    a && h[b] && h[b][a] !== void 0 && e.setAttribute("title", h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && e.setAttribute("title", b[h][a]);
   }), document.querySelectorAll("[data-i18n-aria-label]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-aria-label");
-    a && h[b] && h[b][a] !== void 0 && e.setAttribute("aria-label", h[b][a]);
+    a && b[h] && b[h][a] !== void 0 && e.setAttribute("aria-label", b[h][a]);
   }), typeof refreshDateRangeFilters == "function" && refreshDateRangeFilters());
 }
 try {
-  document.documentElement && typeof document.documentElement.setAttribute == "function" && document.documentElement.setAttribute("lang", b);
+  document.documentElement && typeof document.documentElement.setAttribute == "function" && document.documentElement.setAttribute("lang", h);
 } catch (e) {
   console.warn("[silent]", e);
 }
@@ -2874,7 +2882,7 @@ function N() {
   }
 }
 N();
-typeof window < "u" && Object.assign(window, { currentLang: b, I18N: h, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
+typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
 function D(e, a, r, o, n) {
   var i = !!n, s = i ? escapeHtml : function(u) {
     return String(u);
@@ -3085,7 +3093,7 @@ export {
   re as COURSE_RATINGS,
   R as DATE_RANGE_PRESETS,
   w as HOLES,
-  h as I18N,
+  b as I18N,
   ae as TEES,
   te as TEE_ORDER,
   O as TIMINGS,
@@ -3093,7 +3101,7 @@ export {
   xe as TOTAL_PAR,
   x as applyTranslations,
   D as buildOfficialCallText,
-  b as currentLang,
+  h as currentLang,
   V as dateInputToEndTs,
   B as dateInputToStartTs,
   I as datePresetRange,
@@ -3101,7 +3109,7 @@ export {
   z as ensureToastRoot,
   j as esc,
   Q as escapeHtml,
-  he as filterEntriesByDateRange,
+  be as filterEntriesByDateRange,
   ce as fmtDate,
   _e as fmtScore,
   pe as fmtTime,
@@ -3116,7 +3124,7 @@ export {
   ve as html,
   me as initDateRangeFilter,
   W as isPlayerModeEnabled,
-  be as isTodayTimestamp,
+  he as isTodayTimestamp,
   k as normalizeTimestampMs,
   T as pestovoDeliverOfficialCall,
   A as pestovoOfficialChannels,

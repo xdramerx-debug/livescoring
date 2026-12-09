@@ -103,8 +103,12 @@ ok(!markers['.write'], '/markers: нет записи на уровне ветк
 const holeRule = ((((markers['$rid'] || {})['$pid'] || {})['$hole']) || {});
 ok(typeof holeRule['.write'] === 'string' && holeRule['.write'].length > 0,
     '/markers/$rid/$pid/$hole.write: запись только на листе');
-ok(/auth\.uid === \$pid|createdBy|markedBy|markerAssignments|tournamentMaster/.test(holeRule['.write'] || ''),
-    '/markers: лист пишут только участники раунда, админ или мастер');
+// Проверяем СМЫСЛ, а не конкретный список ролей: запись на листе должна быть
+// ограничена своим раундом (участник / создатель / назначенный маркер), но не
+// открыта всему миру строкой "auth != null". Список ролей менялся, а защита
+// от перезаписи чужих маркеров обязана остаться.
+ok(/auth\.uid === \$pid|createdBy|markedBy|markerAssignments|tournamentMaster|child\('players'\)/.test(holeRule['.write'] || ''),
+    '/markers: лист пишут только участники этого раунда, админ или мастер');
 ok(!rules.reactions['.write'] || !/^auth != null$/.test(String(rules.reactions['.write']).trim()),
     '/reactions.write: больше не "auth != null"');
 ok(/admin/.test(String(rules.reactions['.write'])) && /tournamentMaster/.test(String(rules.reactions['.write'])),

@@ -172,20 +172,59 @@
         if (info.ver) entry.ver = info.ver;
         if (info.lang) entry.lang = info.lang;
         if (info.dev) entry.dev = info.dev;
-        // Контекст — только плоские безопасные значения с ограничением длины:
-        // журнал не должен превращаться в свалку объектов и не должен падать
-        // на записи BigInt/цикла.
+        // Контекст — только ПЕРЕЧИСЛЕННЫЕ ниже поля с известным типом и
+        // ограничением длины. Почему не «любой ключ»: правила базы
+        // (database.rules.json, appLogs/$cat/$id) разрешают фиксированный набор
+        // полей и отклоняют всё остальное через $other:false. Пока клиент
+        // дописывал произвольный контекст (email, players, offline…), каждая
+        // такая запись не проходила валидацию: событие уходило в офлайн-
+        // очередь, жило там до лимита и пропадало. Снаружи это выглядело как
+        // «журнал пуст». Поэтому список полей здесь — контракт: его проверяет
+        // tools/test-app-log-rules.js, и он обязан совпадать с правилами.
+        // Поля-объекты (names, ops) сериализуются в строку — правила их не
+        // пропустят как объект.
+        var CONTEXT_FIELDS = {
+            // кто и где
+            actorType: 'str', email: 'str', role: 'str', via: 'str', scope: 'str',
+            tournamentId: 'str', tournamentDayId: 'str', roundId: 'str',
+            playerId: 'str', playerName: 'str', reason: 'str',
+            // счёт: что именно изменилось
+            hole: 'int', oldScore: 'int', newScore: 'int', kind: 'str',
+            holes: 'int', players: 'int', rounds: 'int', roundsCompleted: 'int',
+            // раунд: пауза, доверие, прогресс
+            by: 'str', pauseMs: 'int', remaining: 'int', startTime: 'int',
+            gross: 'int', forced: 'bool', isComplete: 'bool', myUid: 'str',
+            // правки игроков и импорт
+            playerUid: 'str', oldHcp: 'int', newHcp: 'int', handicap: 'int',
+            gender: 'str', name: 'str', source: 'str', file: 'str',
+            created: 'int', updated: 'int', fields: 'str',
+            // прочее
+            code: 'str', status: 'str', path: 'str', offline: 'bool', studio: 'bool',
+            n: 'int', valid: 'int', invalid: 'int',
+            names: 'str', title: 'str', audience: 'str', broadcastId: 'str', link: 'str',
+            startDate: 'str', master: 'bool', admin: 'bool', reset: 'bool',
+            ok: 'bool', failed: 'int', nodes: 'int', ctx: 'str'
+        };
         Object.keys(context).forEach(function (k) {
             if (k === 'at' || k === 'cat' || k === 'action' || k === 'msg') return;
             var v = context[k];
             if (v === null || v === undefined) return;
-            var key = clip(k, 32).replace(/[^a-z0-9_-]/gi, '') || null;
-            if (!key) return;
-            if (typeof v === 'number' || typeof v === 'boolean') entry[key] = v;
-            else if (typeof v === 'string') entry[key] = clip(v, 240);
-            else {
-                try { entry[key] = clip(JSON.stringify(v), 240); } catch (e) { /* пропускаем */ }
+            var type = CONTEXT_FIELDS[k];
+            if (!type) return; // неизвестное поле не пишем: запись отклонили бы правила
+            if (type === 'int') {
+                var num = Number(v);
+                if (isFinite(num)) entry[k] = Math.round(num);
+                return;
             }
+            if (type === 'bool') {
+                entry[k] = !!v;
+                return;
+            }
+            if (typeof v === 'object') {
+                try { entry[k] = clip(JSON.stringify(v), 200); } catch (e) { return; }
+                return;
+            }
+            entry[k] = clip(v, 200);
         });
 
         state.ai++;

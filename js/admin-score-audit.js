@@ -35,7 +35,21 @@
         var target = el('sa-results'); if (!target) return;
         var labels = en() ? { score:'Player score',marker:'Marker confirmation',studio:'Tournament score',entered:'Entered',corrected:'Corrected',cleared:'Cleared',saved_again:'Saved again' }
             : { score:'Счёт игрока',marker:'Счёт маркера',studio:'Счёт турнира',entered:'Ввёл',corrected:'Исправил',cleared:'Удалил',saved_again:'Повторно сохранил' };
-        if (!entries.length) { target.innerHTML = '<p class="empty">' + (en() ? 'No actions found for these filters.' : 'По выбранным условиям действий не найдено.') + '</p>'; return; }
+        if (!entries.length) {
+            // Пустой журнал счёта — это два разных случая, и их нельзя
+            // показывать одинаково. Серверный аудит (узел scoreAudit) пишут
+            // только Cloud Functions; если они не задеплоены, узел пуст
+            // всегда. Тогда честный ответ — «смотрите журнал событий», где
+            // правки лунок пишутся с устройства, — а не «действий нет»,
+            // из-за которого кажется, что счёт никто не менял.
+            target.innerHTML = '<p class="empty">' + (en() ? 'No actions found for these filters.' : 'По выбранным условиям действий не найдено.') + '</p>' +
+                '<p style="color:var(--muted);font-size:12px;margin:0;">' +
+                (en()
+                    ? 'This journal is filled by the server score function (scoreAudit) and keeps 30 days of confirmed actions. If it stays empty while scores are being entered, the Cloud Functions are not deployed — every hole change is still recorded in «Event log» (scores category) with the old and new value.'
+                    : 'Этот журнал наполняет серверная функция счёта (scoreAudit) и хранит подтверждённые действия за 30 дней. Если он остаётся пустым, а счёт вводят, значит Cloud Functions не задеплоены — каждая правка лунки всё равно пишется в «Журнал событий» (категория «Счёт») со старым и новым значением.') +
+                '</p>';
+            return;
+        }
         target.innerHTML = '<p style="color:var(--muted);font-size:12px;">' + entries.length + (en() ? ' actions (server confirmed)' : ' действий (подтверждены сервером)') + '</p>' + entries.slice(0, 1000).map(function(e) {
             var when = new Date(e.at).toLocaleString(en() ? 'en-GB' : 'ru-RU');
             var value = e.oldScore == null ? '—' : esc(e.oldScore);

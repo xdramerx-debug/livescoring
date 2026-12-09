@@ -94,21 +94,27 @@ function boot(opts) {
 (function () {
     const sb = boot();
     const long = 'я'.repeat(2000);
+    // Поля контекста теперь строго по контракту (CONTEXT_FIELDS): правила
+    // базы разрешают фиксированный набор и отклоняют всё остальное через
+    // $other:false. Произвольные ключи обязаны отбрасываться на клиенте —
+    // иначе запись уйдёт на сервер и будет отклонена, а событие потеряется.
     sb.win.pestovoLog('system', 'long', long, {
-        big: 'x'.repeat(2000),
-        nested: { a: 1 },
-        zero: 0,
-        flag: true,
-        empty: '',
-        bad: null
+        name: 'x'.repeat(2000),   // известное строковое поле
+        players: '42',            // известное числовое поле, пришло строкой
+        offline: 1,               // булево поле, пришло числом
+        zeroPlayers: 0,
+        bad: null,
+        someUnknownField: 'must be dropped'
     });
     const e = sb.writes[0].value;
     assert.ok(e.msg.length <= 501, 'текст обрезан: ' + e.msg.length);
-    assert.ok(e.big.length <= 241, 'строковое поле обрезано: ' + e.big.length);
-    assert.strictEqual(e.nested, '{"a":1}', 'объект сериализован');
-    assert.strictEqual(e.zero, 0, 'нуль сохраняется как число');
-    assert.strictEqual(e.flag, true, 'true сохраняется');
+    assert.ok(e.name.length <= 201, 'строковое поле обрезано: ' + e.name.length);
+    assert.strictEqual(e.players, 42, 'числовое поле приводится к числу');
+    assert.strictEqual(e.offline, true, 'булево поле приводится к boolean');
     assert.ok(!('bad' in e), 'null/undefined не попадают в запись');
+    assert.ok(!('someUnknownField' in e),
+        'неизвестное поле обязано отбрасываться: правила его отклонили бы');
+    assert.ok(!('zeroPlayers' in e), 'поле вне контракта не пишется даже с числом');
 
     // Категория не может вывести за пределы appLogs: только [a-z0-9_-].
     sb.win.pestovoLog('../../users', 'x', 'y', {});

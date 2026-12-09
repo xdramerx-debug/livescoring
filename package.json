@@ -1,6 +1,6 @@
 {
     "name": "pestovo-livescoring",
-    "version": "1.185.1",
+    "version": "1.186.0",
     "private": true,
     "description": "Pestovo Live Scoring — static web app + Firebase Cloud Functions",
     "scripts": {

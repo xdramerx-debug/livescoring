@@ -121,9 +121,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         auth.signInWithEmailAndPassword(em, pw).then(function(cred) {
-            var loginUid = cred && cred.user && cred.user.uid;
             if (typeof pestovoLogAuth === 'function') {
-                pestovoLogAuth('login', (currentLang === 'en' ? 'Sign-in: ' : 'Вход в систему: ') + em, { email: em, uid: loginUid || '' });
+                // uid записи журнал берёт сам из текущего пользователя; в
+                // контексте он игнорируется — не дублируем.
+                pestovoLogAuth('login', (currentLang === 'en' ? 'Sign-in: ' : 'Вход в систему: ') + em, { email: em });
             }
             window.location.href = getSafeAuthRedirect();
         }).catch(function(err) {

@@ -69,10 +69,14 @@
         var q = norm(el('al-search') && el('al-search').value);
         var catsSel = selectedCats();
         var range = selectedRange();
+        var roundFilter = norm(el('al-round') && el('al-round').value);
         var from = range ? Date.now() - range * 86400000 : 0;
         return entries.filter(function (e) {
             if (catsSel && catsSel.indexOf(e.cat) === -1) return false;
             if (from && (e.at || 0) < from) return false;
+            // Отдельный фильтр по раунду: на разборе спрашивают «что было в
+            // этом раунде», а не «что делали за неделю».
+            if (roundFilter && norm(e.roundId).indexOf(roundFilter) === -1 && norm(e.tournamentId).indexOf(roundFilter) === -1) return false;
             if (!q) return true;
             var hay = norm(e.msg) + ' ' + norm(e.actorName) + ' ' + norm(e.uid) + ' ' + norm(e.action) + ' ' +
                 norm(e.playerName) + ' ' + norm(e.roundId) + ' ' + norm(e.tournamentId);
@@ -128,6 +132,19 @@
         if (e.roundId) details.push('<code>' + esc(String(e.roundId).slice(0, 24)) + '</code>');
         if (e.playerName) details.push(esc(e.playerName));
         if (e.hole) details.push((en() ? 'hole ' : 'лунка ') + esc(e.hole));
+        // Счёт: самое важное — что именно изменилось. Без этой пары запись
+        // «счёт исправлен» бесполезна при разборе спора на поле.
+        if ('oldScore' in e || 'newScore' in e) {
+            var was = (e.oldScore === null || e.oldScore === undefined) ? '—' : esc(e.oldScore);
+            var now = (e.newScore === null || e.newScore === undefined) ? '—' : esc(e.newScore);
+            details.push('<b>' + was + ' → ' + now + '</b>');
+        }
+        if (e.kind) {
+            var kindRu = { score: 'карта игрока', marker: 'карта маркера', studio: 'турнир' };
+            var kindEn = { score: 'player card', marker: 'marker card', studio: 'tournament' };
+            details.push(esc(en() ? (kindEn[e.kind] || e.kind) : (kindRu[e.kind] || e.kind)));
+        }
+        if (e.actorType === 'qr') details.push(en() ? 'QR identity unverified' : 'личность по QR не подтверждена');
         if (e.tournamentId) details.push(esc(String(e.tournamentId).slice(0, 24)));
         if (e.reason) details.push((en() ? 'reason: ' : 'причина: ') + esc(e.reason));
         if (e.page) details.push('<span style="color:var(--muted);">' + esc(e.page) + '</span>');
@@ -250,12 +267,15 @@
     root.alExportCsv = function () {
         var list = visibleEntries();
         if (!list.length) return;
-        var head = ['Время', 'Категория', 'Действие', 'Событие', 'Кто (имя)', 'UID', 'Страница', 'Раунд', 'Турнир', 'Игрок', 'Лунка', 'Причина'];
-        if (en()) head = ['Time', 'Category', 'Action', 'Event', 'Who (name)', 'UID', 'Page', 'Round', 'Tournament', 'Player', 'Hole', 'Reason'];
+        var head = ['Время', 'Категория', 'Действие', 'Событие', 'Кто (имя)', 'UID', 'Страница', 'Раунд', 'Турнир', 'Игрок', 'Лунка', 'Было', 'Стало', 'Причина'];
+        if (en()) head = ['Time', 'Category', 'Action', 'Event', 'Who (name)', 'UID', 'Page', 'Round', 'Tournament', 'Player', 'Hole', 'Old', 'New', 'Reason'];
         var rows = list.map(function (e) {
             return [
                 when(e.at), catLabel(e.cat), e.action || '', e.msg || '', e.actorName || '', e.uid || '',
-                e.page || '', e.roundId || '', e.tournamentId || '', e.playerName || '', e.hole || '', e.reason || ''
+                e.page || '', e.roundId || '', e.tournamentId || '', e.playerName || '', e.hole || '',
+                (e.oldScore === null || e.oldScore === undefined ? '' : e.oldScore),
+                (e.newScore === null || e.newScore === undefined ? '' : e.newScore),
+                e.reason || ''
             ].map(csvCell).join(';');
         });
         var csv = '\ufeff' + head.map(csvCell).join(';') + '\r\n' + rows.join('\r\n');

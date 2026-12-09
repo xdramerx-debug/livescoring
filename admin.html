@@ -544,6 +544,7 @@
                 <p style="color:var(--muted);font-size:13px;" data-i18n="applog_sub">Что происходит в приложении: входы игроков, создание и завершение раундов, правка счёта, турниры, игроки, настройки, очистка данных, ошибки. В отличие от журнала счёта здесь виден весь поток действий, а не только подтверждённые сервером удары по лункам.</p>
                 <div class="form-row" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
                     <label class="form-group" style="flex:1;min-width:190px;"><span data-i18n="applog_search">Поиск по событию, имени, раунду</span><input id="al-search" class="form-input" type="search" placeholder="Иванов / round / создан" data-act="alRender" data-i18n-placeholder="applog_search_ph"></label>
+                    <label class="form-group"><span data-i18n="applog_round">Раунд или турнир</span><input id="al-round" class="form-input" type="search" placeholder="ID раунда" data-act="alRender" data-i18n-placeholder="applog_round_ph"></label>
                     <label class="form-group"><span data-i18n="applog_period">Период</span>
                         <select id="al-range" class="form-input" data-act="alRender">
                             <option value="0" data-i18n="applog_range_all">— всё —</option>
@@ -1505,12 +1506,12 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.185.1</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.186.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=189c307d"></script>
-<script defer src="js/log-center.js?v=abdb5276"></script>
+<script defer src="js/log-center.js?v=23b8d34c"></script>
 <script type="module" src="dist/livescoring-modules.js?v=0370b727"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=97f1bb2c"></script>
@@ -1520,7 +1521,7 @@
 <script defer src="js/admin.js?v=cc139566"></script>
 <script defer src="js/admin-channels.js?v=e1c74f92"></script>
 <script defer src="js/admin-alerts.js?v=47469903"></script>
-<script defer src="js/score-write.js?v=a29630a0"></script>
+<script defer src="js/score-write.js?v=9ce99678"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script type="text/plain" data-admin-lazy="xlsx" data-admin-src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/agr-registry.js?v=e391bcce"></script>
@@ -1537,9 +1538,9 @@
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-round.js?v=a180a2a2"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr.js?v=59cc04f5"></script>
 <script type="text/plain" data-admin-lazy="scoreedit" data-admin-src="js/admin-scoreedit.js?v=703b7abe"></script>
-<script type="text/plain" data-admin-lazy="scoreaudit" data-admin-src="js/admin-score-audit.js?v=006f6f0e"></script>
+<script type="text/plain" data-admin-lazy="scoreaudit" data-admin-src="js/admin-score-audit.js?v=d48a7392"></script>
 <script type="text/plain" data-admin-lazy="hcplog" data-admin-src="js/admin-hcp-log.js?v=792ec69e"></script>
-<script type="text/plain" data-admin-lazy="applog" data-admin-src="js/admin-app-log.js?v=9d77c2d0"></script>
+<script type="text/plain" data-admin-lazy="applog" data-admin-src="js/admin-app-log.js?v=34134a11"></script>
 <script type="text/plain" data-admin-lazy="groups" data-admin-src="js/admin-groups.js?v=4857359d"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/name-variants.js?v=2b58f796"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-players.js?v=22cf8de0"></script>

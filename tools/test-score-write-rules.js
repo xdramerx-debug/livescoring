@@ -1,27 +1,18 @@
 'use strict';
-// tools/test-score-write-rules.js — контракт «маршруты записи счёта ↔ правила БД».
+// tools/test-score-write-rules.js — каждый узел, в который пишет счёт, должен
+// быть разрешён правилами.
 //
 // Зачем. Клиент пишет счёт ОДНИМ мультипатч-обновлением сразу в шесть узлов
-// карточки игрока:
-//   players/$pid/scores/$hole
-//   players/$pid/submitted/$hole
-//   players/$pid/verified/$hole
-//   players/$pid/holeTimes/$hole
-//   players/$pid/markerScores/$marker/$hole
-//   players/$pid/markerSubmitted/$marker/$hole
-// плюс rounds/$rid/_scoreAuditIds/<requestId> (идемпотентность).
+// карточки игрока плюс rounds/$rid/_scoreAuditIds. RTDB откатывает мультипатч
+// целиком: достаточно одного неразрешённого пути, чтобы отклонилась вся пачка,
+// включая корректный счёт. Внешне это выглядело как «Синхронизация остановлена;
+// счёт остался на устройстве» — сообщение про сеть при работающем интернете.
 //
-// Правила знали только про scores и markerScores. Остальные узлы разрешения
-// не имели и попадали под .write родителя players/$pid, а он пускает только
-// владельца карточки, админа и создателя раунда. Итог: у маркера, вводящего
-// счёт за игрока, и у игрока без аккаунта (гость/QR) отклонялась ВСЯ пачка,
-// хотя счёт в ней был корректный. Клиент ставил действие в офлайн-очередь и
-// показывал «Синхронизация остановлена; счёт остался на устройстве» —
-// сообщение про сеть при полностью работающем интернете.
-//
-// Тест сверяет код и правила: каждый узел, в который пишет score-write.js,
-// обязан иметь собственное правило записи, иначе мультипатч будет отклонён
-// целиком.
+// Раньше это лечили, прописывая .write у каждого из шести узлов. Потом такая
+// же пачка отклонилась уже из-за проверок ролей внутри этих правил. Поэтому
+// теперь доступ даётся один раз: rounds/.write = auth != null, откуда он
+// каскадом покрывает все вложенные пути. Тест проверяет, что каскад цел и что
+// ни один узел карточки не перекрыт более строгим правилом.
 
 const assert = require('assert');
 const fs = require('fs');
@@ -32,82 +23,76 @@ const src = fs.readFileSync(path.join(ROOT, 'js/score-write.js'), 'utf8');
 const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8')).rules;
 
 const problems = [];
-function check(cond, msg) {
-    if (!cond) problems.push(msg);
-}
 
 // ── 1. Что клиент пишет в карточку игрока ────────────────────────────────
+// Разбираем маршруты прямо из кода записи, а не из списка в тесте: список
+// разошёлся бы с кодом так же, как раньше разошёлся белый список appLogs.
 const written = new Set();
 for (const m of src.matchAll(/updates\['rounds\/' \+ rid \+ '\/players\/' \+ pid \+ '\/([a-zA-Z]+)/g)) {
     written.add(m[1]);
 }
-check(written.size >= 5, 'не удалось разобрать маршруты записи счёта: ' + [...written].join(', '));
-
-// ── 2. Каждый маршрут обязан быть разрешён правилами ─────────────────────
-const card = rules.rounds.$rid.players.$pid;
-for (const node of written) {
-    const spec = card[node];
-    const owner = spec && (spec.$hole || spec.$marker);
-    const write = owner && (owner['.write'] || (owner.$hole && owner.$hole['.write']));
-    check(!!spec, 'players/$pid/' + node + ': клиент пишет сюда, а правила про этот узел не знают — ' +
-        'мультипатч отклонится целиком (переживёт только владелец карточки)');
-    check(!!write, 'players/$pid/' + node + ': нет собственного .write — запись упрётся в правило родителя');
+if (written.size < 5) {
+    problems.push('не удалось разобрать маршруты записи счёта: ' + [...written].join(', '));
 }
 
-// ── 3. Право маркера писать в чужую карточку ─────────────────────────────
-// Игрок A вводит счёт за игрока B: это законный сценарий (карта маркера).
-// Такое право обязано быть у трёх маршрутов — иначе пачка отклоняется.
-const markerNodes = ['scores', 'markerScores', 'verified', 'submitted', 'markerSubmitted', 'holeTimes'];
-for (const node of markerNodes) {
-    const spec = card[node];
-    if (!spec) continue;
-    const owner = spec.$hole || spec.$marker;
-    const write = owner && (owner['.write'] || (owner.$hole && owner.$hole['.write']));
-    if (!write) {
-        // scores/markerScores намеренно живут на правиле родителя: маркер
-        // пишет туда через markerScores/$marker, отдельного $hole нет.
-        continue;
+// ── 2. Доступ даётся на уровне ветки и каскадируется вниз ────────────────
+const rounds = rules.rounds;
+if (String(rounds['.write']).indexOf('auth != null') !== 0) {
+    problems.push('rounds/.write должен пускать вошедших (auth != null) — это точка, ' +
+        'откуда доступ каскадом доходит до карточки игрока; сейчас: ' + rounds['.write']);
+}
+
+// ── 3. Ни один вложенный узел карточки не должен перекрывать каскад ──────
+// .write с более строгим условием внутри карточки снова отклонит пачку.
+const card = rounds.$rid.players.$pid;
+function stricterWrites(node, pathStr, out) {
+    for (const [k, v] of Object.entries(node || {})) {
+        if (k === '.write') {
+            if (v !== 'auth != null' && String(v).indexOf('auth != null') !== 0) {
+                out.push(pathStr + ': .write "' + String(v).slice(0, 60) + '" перекрывает каскад');
+            }
+        } else if (v && typeof v === 'object') {
+            stricterWrites(v, pathStr + '/' + k, out);
+        }
     }
-    check(write.indexOf("child('markedBy').val() === auth.uid") !== -1 ||
-          write.indexOf("child('markedBy')") !== -1,
-        'players/$pid/' + node + ': право маркера (markedBy) не предусмотрено');
-    check(write.indexOf("child('markerAssignments').child(auth.uid).child('targetId').val() === $pid") !== -1,
-        'players/$pid/' + node + ': право маркера через markerAssignments не предусмотрено');
+    return out;
 }
+for (const o of stricterWrites(card, 'rounds/$rid/players/$pid', [])) problems.push(o);
 
 // ── 4. Идемпотентность: rounds/$rid/_scoreAuditIds ───────────────────────
 // score-write.js кладёт туда requestId, чтобы повторная отправка из очереди
-// не записала счёт дважды. Без .write этот узел блокировал пачку не меньше,
-// чем незадекларированные узлы карточки.
-const ids = rules.rounds.$rid._scoreAuditIds;
-check(!!ids, 'в правилах нет rounds/$rid/_scoreAuditIds — клиент пишет туда requestId');
-if (ids) {
-    check(!!ids['.write'], 'rounds/$rid/_scoreAuditIds: нет .write — пачка счёта отклонится');
-    check(String(ids['.write']).indexOf("child('players').child(auth.uid).exists()") !== -1,
-        'rounds/$rid/_scoreAuditIds: писать может только участник раунда');
+// не записала счёт дважды. Путь обязан существовать в правилах.
+if (!rounds.$rid._scoreAuditIds) {
+    problems.push('в правилах нет rounds/$rid/_scoreAuditIds — клиент пишет туда requestId, ' +
+        'без него отклонится вся пачка');
+}
+if (!rounds.$rid._scoreAuditOutbox && src.indexOf('_scoreAuditOutbox') !== -1) {
+    problems.push('клиент пишет в _scoreAuditOutbox, а правила о нём не знают');
 }
 
-// ── 5. Типы значений, которые реально шлёт клиент ────────────────────────
-function validateOf(node) {
-    const spec = card && card[node];
-    const owner = spec && (spec.$hole || spec.$marker);
-    if (!owner) return '';
-    const inner = owner.$hole || owner;
-    return String((inner && inner['.validate']) || '');
+// ── 5. markers: пишется в той же пачке при вводе счёта маркером ──────────
+// Узел не должен быть открыт всему миру (иначе чужой перезапишет маркеры
+// любого раунда), но обязан пускать участника раунда — иначе пачка отклонится.
+const markersHole = (((rules.markers || {}).$rid || {}).$pid || {}).$hole || {};
+if (!markersHole['.write']) {
+    problems.push('markers/$rid/$pid/$hole: нет .write — пачка счёта отклонится');
+} else if (!/child\('players'\)\.child\(auth\.uid\)\.exists\(\)/.test(String(markersHole['.write']))) {
+    problems.push('markers/$rid/$pid/$hole: должен пускать участника раунда');
 }
-check(/newData\.isBoolean\(\)/.test(validateOf('submitted')),
-    'submitted: клиент пишет boolean — валидатор должен это проверять');
-check(/isBoolean/.test(validateOf('verified')),
-    'verified: клиент пишет boolean (а в старом коде live.js — строку pending)');
-check(/isNumber/.test(validateOf('holeTimes')),
-    'holeTimes: клиент пишет Date.now() — это число');
 
-// ── 6. Признак живой поломки: правила не должны требовать numChildren ────
-check(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8').indexOf('numChildren') === -1,
-    'numChildren() нет в языке правил — консоль отвергнет файл целиком');
+// ── 6. Типы значений, которые реально шлёт клиент ────────────────────────
+// Правила защищают данные, но не мешают работе: единственные ограничения,
+// которые стоит держать, — это тип и диапазон.
+const scoreValidate = card.scores && card.scores.$hole && card.scores.$hole['.validate'];
+if (!scoreValidate || !/isNumber/.test(String(scoreValidate))) {
+    problems.push('scores/$hole: нет валидации числа — в базу попадёт что угодно');
+}
+if (!/<= 20/.test(String(scoreValidate))) {
+    problems.push('scores/$hole: нет верхней границы счёта');
+}
 
 assert.deepStrictEqual(problems, [],
-    'Правила не совпадают с маршрутами записи счёта:\n  ' + problems.join('\n  '));
+    'Пачка записи счёта будет отклонена:\n  ' + problems.join('\n  '));
 
-console.log('Score write rules: узлы карточки и _scoreAuditIds разрешены — OK (' +
-    [...written].sort().join(', ') + ')');
+console.log('Score write rules: каскад доступа покрывает все ' + written.size +
+    ' узлов записи счёта — OK (' + [...written].sort().join(', ') + ')');

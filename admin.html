@@ -517,12 +517,18 @@
 
         <div id="tab-scoreaudit" class="admin-section hidden">
             <div class="card">
-                <h2><i class="fas fa-clock-rotate-left"></i> <span data-i18n="ui_89bd355ac1">Журнал действий со счётом</span></h2>
-                <p style="color:var(--muted);font-size:13px;" data-i18n="ui_914b6f179a">Сохранённые сервером действия за последние 30 дней. QR-доступ без входа отмечается отдельно: личность оператора не подтверждена. Время показано в часовом поясе устройства.</p>
+                <h2><i class="fas fa-clock-rotate-left"></i> <span data-i18n="ui_89bd355c0a">Журнал раундов</span></h2>
+                <p style="color:var(--muted);font-size:13px;" data-i18n="ui_914b6f17a0">Раунды, в которых менялся счёт: дата, тип игры, участники. Нажмите «Логи раунда», чтобы увидеть каждую правку — кто, когда, какая лунка, было → стало. QR-доступ отмечается отдельно: личность оператора не подтверждена.</p>
                 <div class="form-row" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;">
-                    <label class="form-group" style="flex:1;min-width:190px;"><span data-i18n="ui_9cb2510ad8">ФИО или ID игрока</span><input id="sa-search" class="form-input" type="search" placeholder="Фамилия Имя" data-act="saFilter" data-i18n-placeholder="ui_798ff83284"></label>
-                    <label class="form-group"><span data-i18n="ui_1ba816fbaa">Дата подтверждения</span><input id="sa-date" class="form-input" type="date" data-act="saLoad"></label>
-                    <button type="button" class="btn btn-og btn-sm" data-act="pestovoClearValue" data-arg="sa-date" data-then="saLoad" data-i18n="ui_d9132c1651">Все 30 дней</button>
+                    <label class="form-group" style="flex:1;min-width:190px;"><span data-i18n="ui_9cb2510ad8">Раунд, игрок или тип игры</span><input id="sa-search" class="form-input" type="search" placeholder="Иванов / Stableford / -P8Pbb" data-act="saFilter" data-i18n-placeholder="ui_798ff83284"></label>
+                    <label class="form-group"><span data-i18n="ui_1ba816fba0">Период</span>
+                        <select id="sa-range" class="form-input" data-act="saFilter">
+                            <option value="0" data-i18n="sa_range_all">— всё —</option>
+                            <option value="1" data-i18n="sa_range_1">Сутки</option>
+                            <option value="7" data-i18n="sa_range_7">7 дней</option>
+                            <option value="30" data-i18n="sa_range_30">30 дней</option>
+                        </select>
+                    </label>
                     <button type="button" class="btn btn-ol btn-sm" data-act="saRefresh" data-i18n="refresh_btn">Обновить</button>
                 </div>
                 <div id="sa-results" aria-live="polite"></div>
@@ -1512,7 +1518,7 @@
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=189c307d"></script>
 <script defer src="js/log-center.js?v=85b44cac"></script>
-<script type="module" src="dist/livescoring-modules.js?v=67e1fd90"></script>
+<script type="module" src="dist/livescoring-modules.js?v=3df51c33"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=97f1bb2c"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
@@ -1538,7 +1544,7 @@
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-round.js?v=a180a2a2"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr.js?v=59cc04f5"></script>
 <script type="text/plain" data-admin-lazy="scoreedit" data-admin-src="js/admin-scoreedit.js?v=703b7abe"></script>
-<script type="text/plain" data-admin-lazy="scoreaudit" data-admin-src="js/admin-score-audit.js?v=f90fd452"></script>
+<script type="text/plain" data-admin-lazy="scoreaudit" data-admin-src="js/admin-score-audit.js?v=c2ce7ff6"></script>
 <script type="text/plain" data-admin-lazy="hcplog" data-admin-src="js/admin-hcp-log.js?v=792ec69e"></script>
 <script type="text/plain" data-admin-lazy="applog" data-admin-src="js/admin-app-log.js?v=34134a11"></script>
 <script type="text/plain" data-admin-lazy="groups" data-admin-src="js/admin-groups.js?v=4857359d"></script>

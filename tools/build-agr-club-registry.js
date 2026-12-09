@@ -19,6 +19,11 @@
 //   node tools/build-agr-club-registry.js --all               # все клубы из очереди
 //   node tools/build-agr-club-registry.js --from saved.html   # без сети
 //   node tools/build-agr-club-registry.js --merge             # только добавить/обновить
+//   node tools/build-agr-club-registry.js --all --force --report out.json
+//       --force  — игнорировать выключенный переключатель автообновления;
+//       --report — файл отчёта для журнала «Автоматическое обновление
+//                  гандикапов» (settings/rusgolf/autoLog в RTDB): его читает
+//                  workflow и пересылает в базу.
 //
 // Очередь клубов с включённым автообновлением: tools/clubs.json. Новые клубы
 // добавляются вручную кнопкой в админке и автосборкой не обновляются
@@ -37,6 +42,60 @@ const UA = 'Mozilla/5.0 (compatible; pestovo-livescoring/1.0; +https://github.co
 const MAX_PAGES = 40;
 const MIN_ROWS = 10;  // клуб меньше — значит сборка не удалась (клубы бывают маленькие)
 const HISTORY_LIMIT = 30;
+
+// Realtime Database по умолчанию — та же база, что в firebase-config.js.
+// Через REST пишем/читаем только settings/rusgolf/auto и autoLog; ключ API
+// известен, права решают правила базы (database.rules.json).
+const RTDB_HOST = 'https://livescore-b77e4-default-rtdb.firebaseio.com';
+const RTDB_KEY = process.env.RTDB_KEY || 'AIzaSyDPlUXzNvvhb-Lxd_1lw0sX1hNXnzvlGPM';
+
+function dbBase() {
+    return String(arg('--db', process.env.RTDB_URL || RTDB_HOST)).replace(/\/$/, '');
+}
+/**
+ * Запись в Realtime Database по REST.
+ *
+ * Принимает apiKey и токен (его просит workflow, и в секретах он у команды
+ * есть). Ошибку не бросаем: журнал — не повод ронять сборку, о неудаче
+ * сообщаем строкой в лог и в аннотацию CI.
+ */
+async function rtdbPut(pathAfterHost, body, opts) {
+    const o = opts || {};
+    let url = dbBase() + '/' + pathAfterHost;
+    if (o.apiKey) url += '?auth=' + encodeURIComponent(o.apiKey);
+    const headers = { 'Content-Type': 'application/json' };
+    if (o.token) headers.Authorization = 'Bearer ' + o.token;
+    try {
+        const res = await fetch(url, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000)
+        });
+        const text = await res.text();
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + text.slice(0, 200));
+        return { ok: true, text };
+    } catch (e) {
+        const msg = (e && e.message) || String(e);
+        console.log('::warning title=autoLog::журнал не записан: ' + msg);
+        return { ok: false, error: msg };
+    }
+}
+
+/** Запись журнала обновлений в settings/rusgolf/autoLog (один клуб = одна запись). */
+async function writeAutoLog(club, key, entry, token) {
+    const body = Object.assign({
+        at: Date.now(),
+        club: club,
+        key: key,
+        trigger: process.env.GITHUB_EVENT_NAME || 'manual',
+        sha: process.env.GITHUB_SHA || ''
+    }, entry || {});
+    return rtdbPut('settings/rusgolf/autoLog/' + key + '.json', body, {
+        token: token || process.env.FIREBASE_DB_TOKEN,
+        apiKey: RTDB_KEY
+    });
+}
 
 function arg(name, fallback) {
     const i = process.argv.indexOf(name);
@@ -287,6 +346,7 @@ async function scrapeClub(club) {
     console.log('клуб «' + club + '»: страниц по пагинации ' + pages);
     let scraped = parseRows(first);
     let failedPages = 0;
+    const failedPageList = [];
     for (let page = 2; page <= pages; page++) {
         try {
             const text = await fetchPage(base + '&page=' + page);
@@ -295,15 +355,17 @@ async function scrapeClub(club) {
             console.log('  стр. ' + page + '/' + pages + ': ' + rows.length + ', всего ' + scraped.length);
         } catch (e) {
             failedPages++;
+            failedPageList.push({ page: page, error: (e && e.message) || String(e) });
             console.log('  стр. ' + page + ': ошибка — ' + e.message);
         }
         await sleep(600);
     }
-    return { scraped, pages, failedPages, complete: failedPages === 0 };
+    return { scraped, pages, failedPages, failedPageList, complete: failedPages === 0 };
 }
 
 /** Собрать (или долить) базу одного клуба. Возвращает сводку для вывода. */
 async function buildClub(opts) {
+    const startedAt = Date.now();
     const club = opts.club || CLUB_DEFAULT;
     const out = opts.out || fileForClub(club);
     const from = opts.from || '';
@@ -312,6 +374,7 @@ async function buildClub(opts) {
     let scraped = [];
     let pagesSeen = 0;
     let failedReported = 0;
+    let failedPageList = [];
     if (from) {
         scraped = parseRows(fs.readFileSync(from, 'utf8'));
         console.log('из файла: ' + scraped.length + ' строк');
@@ -320,6 +383,7 @@ async function buildClub(opts) {
         scraped = res.scraped;
         pagesSeen = res.pages;
         failedReported = res.failedPages;
+        failedPageList = res.failedPageList || [];
     }
 
     const existing = readExistingFull(out);
@@ -364,14 +428,25 @@ async function buildClub(opts) {
     const history = existing.history.slice();
     const changed = diff.added.length || diff.removed.length || diff.hcpChanged.length;
     if (changed && !mergeOnly) {
-        history.unshift({
+        const entry = {
             at: new Date().toISOString().slice(0, 10),
+            // Точное время запуска для журнала «Автоматическое обновление
+            // гандикапов»: по одной дате два обновления не отличить, а в
+            // админке нужен порядок событий.
+            atMs: Date.now(),
             source: process.env.GITHUB_ACTIONS ? 'auto' : 'manual',
             total: rows.length,
             added: diff.added,
             removed: diff.removed,
             hcpChanged: diff.hcpChanged
-        });
+        };
+        // Неполный обход виден в журнале: «частично» — это не «без изменений»
+        // и не «ошибка», а честный статус.
+        if (failedReported) {
+            entry.status = 'partial';
+            entry.failedPages = failedPageList || [];
+        }
+        history.unshift(entry);
     }
     const key = opts.key || clubKey(club);
     const isPestovo = normalizeClub(club) === normalizeClub(CLUB_DEFAULT);
@@ -399,18 +474,130 @@ async function buildClub(opts) {
     console.log('agr-club-registry: ' + summary + ' → ' +
         path.relative(process.cwd(), out));
     if (process.env.GITHUB_ACTIONS) console.log('::notice title=agr-club-registry::' + summary);
-    return { club, key, file: out, rows: rows.length, changed, diff };
+    // Всё, что нужно журналу обновлений (settings/rusgolf/autoLog в RTDB):
+    // сборщик кладёт это в файл отчёта, а workflow пересылает в базу.
+    return {
+        club, key, file: out, rows: rows.length, changed, diff,
+        fileRel: path.relative(path.join(__dirname, '..'), out).split(path.sep).join('/'),
+        durationMs: Date.now() - startedAt,
+        pages: pagesSeen || 1,
+        scraped: scraped.length,
+        failedPages: failedPageList,
+        total: rows.length,
+        added: diff.added,
+        removed: diff.removed,
+        hcpChanged: diff.hcpChanged,
+        complete: !failedReported
+    };
 }
 
 /** Очередь клубов с автообновлением (tools/clubs.json). */
 function readQueue() {
+    let list;
     try {
         const data = JSON.parse(fs.readFileSync(QUEUE_FILE, 'utf8'));
-        const list = Array.isArray(data.clubs) ? data.clubs : [];
-        return list.map(c => (typeof c === 'string' ? { club: c } : c)).filter(c => c && c.club);
+        list = Array.isArray(data.clubs) ? data.clubs : [];
     } catch (e) {
-        return [{ club: CLUB_DEFAULT }];
+        list = [{ club: CLUB_DEFAULT }];
     }
+    return list.map(c => (typeof c === 'string' ? { club: c } : c)).filter(c => c && c.club);
+}
+
+/** Главный клуб (Пестово) — у него есть переключатель «обновлять автоматически». */
+function isMainClub(club) {
+    return normalizeClub(club) === normalizeClub(CLUB_DEFAULT);
+}
+
+/**
+ * Запись в журнал по итогам одного клуба в режиме --all.
+ *
+ * Пишем КАЖДЫЙ запуск, а не только удачный и не только с изменениями:
+ * «ночью ничего не произошло» и «ночью не запускалось» в админке должны
+ * выглядеть по-разному. Журнал ведётся по ключу клуба (autoLog/<key>),
+ * поэтому несколько запусков подряд не копят мусор — хранится последний.
+ */
+async function logBuildResult(item, result, token) {
+    let entry;
+    if (result && result.error) {
+        entry = {
+            atMs: Date.now(),
+            status: 'error',
+            total: null,
+            added: [], removed: [], hcpChanged: [], failedPages: [],
+            error: result.error
+        };
+    } else if (result && result.skipped) {
+        entry = {
+            atMs: Date.now(),
+            status: 'skipped',
+            total: null,
+            added: [], removed: [], hcpChanged: [], failedPages: []
+        };
+    } else {
+        const hasPages = (result.failedPages || []).length;
+        entry = {
+            atMs: Date.now(),
+            status: result.changed ? 'ok' : (hasPages ? 'partial' : 'no-changes'),
+            total: result.total === undefined ? null : result.total,
+            added: result.added || [],
+            removed: result.removed || [],
+            hcpChanged: result.hcpChanged || [],
+            failedPages: result.failedPages || [],
+            durationMs: result.durationMs || 0,
+            pages: result.pages || 0
+        };
+        if (result.fileRel) {
+            entry.patch = {
+                [result.fileRel]: '+' + (result.added || []).length + ' −' + (result.removed || []).length
+            };
+        }
+    }
+    console.log('журнал: «' + item.club + '» — ' + entry.status +
+        (entry.added.length ? ' (+' + entry.added.length + ' / −' + entry.removed.length +
+            ' / HI ' + entry.hcpChanged.length + ')' : ''));
+    return writeAutoLog(result && result.club || item.club,
+        (result && result.key) || item.key || clubKey(item.club), entry, token);
+}
+
+/**
+ * Выключено ли автообновление в настройках (settings/rusgolf/auto).
+ *
+ * Настройка живёт в Realtime Database, поэтому в CI её читают напрямую из
+ * REST API базы — ключ известен, а read у settings публичный (database.rules.json).
+ * Иначе переключатель в админке был бы фикцией: расписание всё равно
+ * запускало бы сборку по ночам.
+ *
+ * Возвращает { enqueued, skipped, requested }: skipped — клуб, который
+ * выключен; requested — решение прочитать настройки вообще (в ручном запуске
+ * переключатель игнорируется: нажали «Run workflow» — значит, надо).
+ */
+async function readAutoFlags(opts) {
+    const o = opts || {};
+    const out = { enqueued: false, skipped: null, requested: false };
+    if (o.force || !process.env.GITHUB_ACTIONS) return out;
+    const url = dbBase() + '/settings/rusgolf/auto.json';
+    const headers = { Accept: 'application/json' };
+    if (process.env.FIREBASE_DB_TOKEN) {
+        headers.Authorization = 'Bearer ' + process.env.FIREBASE_DB_TOKEN;
+    }
+    try {
+        const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const cfg = await res.json();
+        out.requested = true;
+        if (cfg && cfg.enabled === false && (!cfg.club || isMainClub(cfg.club))) {
+            out.enqueued = false;
+        } else {
+            out.enqueued = true;
+        }
+    } catch (e) {
+        // Настройку не прочитали — лучше обновиться, чем молча пропустить день.
+        console.log('настройки автообновления недоступны (' + ((e && e.message) || e) +
+            ') — обновляю, как раньше');
+        out.requested = false;
+        out.enqueued = true;
+    }
+    return out;
 }
 
 function listBuilt() {
@@ -444,22 +631,69 @@ async function main() {
     }
 
     if (hasFlag('--all')) {
+        const force = hasFlag('--force');
+        const flags = await readAutoFlags({ force: force });
+        const reportFile = arg('--report', process.env.AGR_REPORT_FILE || '');
         const queue = readQueue();
         const results = [];
-        for (const item of queue) {
-            try {
-                results.push(await buildClub({ club: item.club, key: item.key }));
-            } catch (e) {
-                // Один упавший клуб не должен останавливать остальные.
-                console.error('клуб «' + item.club + '»: ' + e.message);
-                if (process.env.GITHUB_ACTIONS) {
-                    console.log('::warning title=agr-club(' + item.club + ')::' + e.message);
+        if (!flags.enqueued && queue.length === 1) {
+            // Автообновление выключено в админке — не дёргаем АГР и честно
+            // пишем это в журнал, чтобы выключенный переключатель не выглядел
+            // как «сборка опять ничего не нашла».
+            const item = { club: queue[0].club, key: queue[0].key || clubKey(queue[0].club) };
+            item.skipped = true;
+            item.logResult = await logBuildResult(item, item, process.env.FIREBASE_DB_TOKEN || '');
+            results.push(item);
+            console.log('автообновление выключено в настройках — клуб «' + queue[0].club + '» пропущен');
+        } else {
+            const token = process.env.FIREBASE_DB_TOKEN || '';
+            for (const item of queue) {
+                let result;
+                try {
+                    result = await buildClub({ club: item.club, key: item.key });
+                } catch (e) {
+                    // Один упавший клуб не должен останавливать остальные.
+                    console.error('клуб «' + item.club + '»: ' + e.message);
+                    if (process.env.GITHUB_ACTIONS) {
+                        console.log('::warning title=agr-club(' + item.club + ')::' + e.message);
+                    }
+                    result = {
+                        club: item.club,
+                        key: item.key || clubKey(item.club),
+                        error: e.message,
+                        code: e.code || ''
+                    };
                 }
-                results.push({ club: item.club, error: e.message });
+                // Журнал пишем сразу после клуба: следующий клуб может идти
+                // минутами, а при таймауте job запись уже будет на месте.
+                result.logResult = await logBuildResult(item, result, token);
+                results.push(result);
             }
         }
+        // Отчёт — в журнал «Автоматическое обновление гандикапов» (по клубу,
+        // см. logBuildResult). Записи уже сделаны в цикле.
+        const logResults = results
+            .filter(r => r.logResult)
+            .map(r => ({ club: r.club, ok: !!(r.logResult && r.logResult.ok),
+                error: (r.logResult && r.logResult.error) || '' }));
         const failed = results.filter(r => r.error).length;
         console.log('итого клубов: ' + results.length + ', с ошибкой: ' + failed);
+        if (reportFile) {
+            try {
+                fs.writeFileSync(reportFile, JSON.stringify({
+                    at: Date.now(),
+                    trigger: process.env.GITHUB_EVENT_NAME || '',
+                    ref: process.env.GITHUB_REF_NAME || '',
+                    sha: process.env.GITHUB_SHA || '',
+                    committed: !!process.env.AGR_COMMITTED,
+                    log: logResults,
+                    results: results
+                }, null, 2), 'utf8');
+                console.log('отчёт журнала: ' + reportFile);
+            } catch (e) {
+                console.error('отчёт не записан: ' + ((e && e.message) || e));
+            }
+        }
         if (failed) process.exitCode = 1;
         return;
     }
@@ -473,6 +707,11 @@ async function main() {
         from: arg('--from', ''),
         merge: hasFlag('--merge')
     });
+    // Ручной одиночный прогон тоже оставляет след в журнале — по флагу, чтобы
+    // локальные прогоны во время разработки не мусорили в боевой базе.
+    if (hasFlag('--log')) {
+        res.logResult = await logBuildResult({ club, key }, res, process.env.FIREBASE_DB_TOKEN || '');
+    }
     // Машиночитаемая сводка для workflow (чтобы коммит и сообщение бота
     // знали, какой файл изменился и что в нём).
     if (hasFlag('--json')) console.log(JSON.stringify(res));
@@ -488,5 +727,6 @@ module.exports = {
     parseRows, render, lastPage, readExisting, readExistingFull, diffRows,
     clubKey, fileForClub, normalizeClub, buildClub, readQueue, listBuilt,
     searchQueryFor, clubKeyNorm,
+    readAutoFlags, writeAutoLog, logBuildResult, isMainClub, RTDB_KEY,
     MIN_ROWS, HISTORY_LIMIT
 };

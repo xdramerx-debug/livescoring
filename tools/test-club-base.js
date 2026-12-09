@@ -71,6 +71,7 @@ function makeSandbox(opts) {
     const updated = [];
     const created = [];
     const dbWrites = [];
+    const dbPushes = [];
     const listeners = {};
 
     const doc = {
@@ -122,7 +123,16 @@ function makeSandbox(opts) {
                 return {
                     set(v) { dbWrites.push([p, v]); return Promise.resolve(); },
                     update(v) { dbWrites.push([p, v]); return Promise.resolve(); },
-                    once() { return Promise.resolve({ val: () => null }); },
+                    // Журнал обновлений («Автоматическое обновление гандикапов»)
+                    // пишется через push — без него модуль молча пропускал бы
+                    // запись, и тест не заметил бы пропажи.
+                    push(v) { dbPushes.push([p, v]); return Promise.resolve({ key: 'log' + dbPushes.length }); },
+                    once() {
+                        if (opts.autoLogDataset !== undefined && p === 'settings/rusgolf/autoLog') {
+                            return Promise.resolve({ val: () => opts.autoLogDataset });
+                        }
+                        return Promise.resolve({ val: () => null });
+                    },
                     catch() { return this; },
                     then(fn) { return Promise.resolve(fn({})); }
                 };
@@ -155,17 +165,18 @@ function makeSandbox(opts) {
 
     const ctx = vm.createContext(win);
     vm.runInContext(clubSrc, ctx, { filename: 'js/admin-club-base.js' });
-    return { win, ctx, storage, toasts, players, updated, created, dbWrites, listeners, doc };
+    return { win, ctx, storage, toasts, players, updated, created, dbWrites, dbPushes, listeners, doc };
 }
 
 /* 2a. Обработчики зарегистрированы через pestovoOnAction */
 {
     const s = makeSandbox();
-    check(Object.keys(s.listeners).length === 8,
-        'модуль регистрирует 8 действий (обновить, добавить, сохранить, вкладки, поиск, ещё, выбор клуба, создание), всего: ' +
-        Object.keys(s.listeners).length);
+    check(Object.keys(s.listeners).length === 11,
+        'модуль регистрирует 11 действий (обновить, добавить, сохранить, вкладки, поиск, ещё, выбор клуба, создание, ' +
+        'журнал: перечитать/ошибка/CSV), всего: ' + Object.keys(s.listeners).length);
     ['rgClubShowTab', 'rgClubFilterPlayers', 'rgClubShowMorePlayers',
-        'rgClubSwitch', 'rgClubCreate'].forEach((act) => {
+        'rgClubSwitch', 'rgClubCreate',
+        'rgClubAutoLogRefresh', 'rgClubAutoLogTestError', 'rgClubAutoLogExport'].forEach((act) => {
         check(!!s.listeners[act], 'действие ' + act + ' зарегистрировано');
     });
 }
@@ -765,6 +776,198 @@ const back = require('./build-agr-club-registry.js').readExistingFull(tmp);
 fs.unlinkSync(tmp);
 check(back.history.length === 1 && back.history[0].hcpChanged[0].to === '11',
     'журнал читается из файла при следующей сборке (история не теряется)');
+
+/* ───── 2f. Журнал «Автоматическое обновление гандикапов» ───── */
+
+// Разметка и подключение: блок в карточке и кнопки с обработчиками.
+{
+    check(/id="rg-auto-log"/.test(adminHtml) && /id="rg-auto-log-body"/.test(adminHtml),
+        'в карточке «База клуба» есть журнал обновления (#rg-auto-log)');
+    ['rgClubAutoLogRefresh', 'rgClubAutoLogTestError', 'rgClubAutoLogExport'].forEach((act) => {
+        check(adminHtml.indexOf('data-act="' + act + '"') !== -1,
+            'кнопка ' + act + ' размечена в журнале');
+        const registered = clubSrc.indexOf("pestovoOnAction('" + act + "'") !== -1 ||
+            clubSrc.indexOf('pestovoOnAction("' + act + '"') !== -1 ||
+            clubSrc.indexOf('root.' + act + ' =') !== -1;
+        check(registered, 'действие ' + act + ' зарегистрировано в модуле');
+    });
+    check(/rg_auto_log_title/.test(adminHtml), 'заголовок журнала переводится (data-i18n)');
+}
+
+// Записи из базы: время, источник, изменения и ошибки.
+{
+    const s = makeSandbox({
+        autoLogDataset: {
+            pestovo: {
+                atMs: Date.UTC(2026, 11, 9, 5, 16),
+                at: '2026-12-09T05:16:00.000Z',
+                club: 'Пестово', key: 'pestovo', source: 'server', trigger: 'schedule',
+                status: 'ok', total: 224, durationMs: 61000,
+                added: [{ number: 'RU900001', fio: 'Новиков Николай', hcp: '30' }],
+                removed: [{ number: 'RU900002', fio: 'Ушедший Игрок', hcp: '12' }],
+                hcpChanged: [{ number: 'RU900003', fio: 'Изменившийся Игрок', from: '12,4', to: '11,8' }],
+                failedPages: [], patch: { 'js/agr-registry.js': '+1 −1' }
+            }
+        },
+        registry: { people: [], club: 'Пестово', updatedAt: '2026-12-09', history: [] }
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogRefresh();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-auto-log-body').innerHTML;
+        check(/09\.12\.2026, 08:16 МСК/.test(html), 'в журнале видно, когда обновилось (дата и время МСК)');
+        check(/Обновлено автоматически/.test(html), 'в журнале видно, что это автообновление сервера');
+        check(/Новиков Николай/.test(html) && /Ушедший Игрок/.test(html) && /11,8/.test(html),
+            'в журнале видно изменения: кто пришёл, кто ушёл, чей HI поменялся');
+        check(/224/.test(html), 'в журнале видно, сколько игроков в базе после обновления');
+        check(/\+1|Коммит/.test(html), 'в журнале видно, что закоммитил сервер');
+        check(s.doc.getElementById('rg-auto-log-sched').textContent.indexOf('00:00') !== -1,
+            'рядом с журналом написано расписание (00:00 МСК)');
+    });
+}
+
+// Ошибка сервера видна с текстом причины, а не просто «нет записей».
+{
+    const s = makeSandbox({
+        autoLogDataset: {
+            pestovo: {
+                atMs: Date.UTC(2026, 11, 8, 21, 0),
+                club: 'Пестово', key: 'pestovo', source: 'server', trigger: 'schedule',
+                status: 'error',
+                error: 'слишком мало данных (3) — файл не перезаписываю',
+                total: null
+            }
+        },
+        registry: { people: [], club: 'Пестово', updatedAt: '', history: [] }
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogRefresh();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-auto-log-body').innerHTML;
+        check(/Ошибка обновления/.test(html), 'ошибка обновления помечена как ошибка');
+        check(/слишком мало данных/.test(html), 'в журнале видна причина ошибки');
+        check(/var\(--red\)/.test(html), 'ошибка выделена цветом');
+    });
+}
+
+// Пустой autoLog: журнал не молчит, а объясняет, что будет дальше.
+{
+    const s = makeSandbox({ autoLogDataset: {}, registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogRefresh();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-auto-log-body').innerHTML;
+        check(/Журнал пуст/.test(html), 'пустой журнал объясняет, что сервер ещё не отчитался');
+    });
+}
+
+// История из файла базы — запасной источник, когда в БД записей нет.
+{
+    const s = makeSandbox({
+        autoLogDataset: {},
+        registry: {
+            people: [], club: 'Пестово', updatedAt: '2026-12-09',
+            history: [{
+                at: '2026-12-09', atMs: Date.UTC(2026, 11, 9, 12, 0), source: 'auto', total: 224,
+                added: [{ number: 'RU777001', fio: 'Новый Клубный', hcp: '5' }],
+                removed: [], hcpChanged: []
+            }]
+        }
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogRefresh();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-auto-log-body').innerHTML;
+        check(/Новый Клубный/.test(html), 'без записей в БД журнал показывает историю из файла базы');
+        check(/Обновлено автоматически/.test(html), 'история файла помечена как автообновление');
+    });
+}
+
+// Запись «по запросу»: обновление по запросу оставляет след в журнале.
+{
+    const page = 'RU000030 Иванов Иван Иванович Муж. 12,4 05.12.2026';
+    const s = makeSandbox({
+        registry: { people: [{ number: 'RU000030', fio: 'Иванов Иван Иванович', hcpRaw: '13,0', hcpDate: '01.12.2026' }],
+            club: 'Пестово', updatedAt: '2026-12-01', history: [] },
+        fetch: () => Promise.resolve({ ok: true, text: () => Promise.resolve(page) })
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubRefreshNow();
+    new Promise((resolve) => setTimeout(resolve, 500)).then(() => {
+        const logs = s.dbPushes.filter((w) => w[0] === 'settings/rusgolf/autoLog');
+        check(logs.length >= 2, 'обновление по запросу пишет в журнал и старт, и итог: ' + logs.length);
+        const final = logs[logs.length - 1][1];
+        check(final.status === 'ok' && final.source === 'manual', 'итоговая запись — «обновлено по запросу»');
+        check((final.hcpChanged || []).length === 1 && final.hcpChanged[0].to === '12,4',
+            'в журнал попали конкретные изменения HI');
+        check(logs[0][1].status === 'running', 'сначала в журнале появляется «выполняется»');
+    });
+}
+
+// Ошибка обновления по запросу — тоже запись, с причиной.
+{
+    const s = makeSandbox({
+        registry: { people: [], club: 'Пестово', updatedAt: '', history: [] },
+        fetch: () => Promise.resolve({ ok: false, status: 503, text: () => Promise.resolve('') })
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubRefreshNow();
+    new Promise((resolve) => setTimeout(resolve, 800)).then(() => {
+        const logs = s.dbPushes.filter((w) => w[0] === 'settings/rusgolf/autoLog');
+        const err = logs.find((w) => w[1] && w[1].status === 'error');
+        check(!!err, 'неудачное обновление по запросу попадает в журнал как ошибка');
+        check(err && String(err[1].error || '').length > 3, 'в записи об ошибке есть причина: ' +
+            (err && err[1].error));
+    });
+}
+
+// «Проверить журнал ошибкой» — запись помечена как тестовая.
+{
+    const s = makeSandbox({ autoLogDataset: {}, registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogTestError();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const logs = s.dbPushes.filter((w) => w[0] === 'settings/rusgolf/autoLog');
+        check(logs.some((w) => w[1] && w[1].test === true && w[1].status === 'error'),
+            'тестовая ошибка записывается в журнал и помечена test:true');
+        check(s.toasts.some((x) => /Тестовая запись/.test(x.msg)), 'пользователь видит подтверждение записи');
+    });
+}
+
+// Чужой клуб в журнал не подмешивается.
+{
+    const s = makeSandbox({
+        autoLogDataset: {
+            pestovo: { atMs: Date.UTC(2026, 11, 9, 5, 0), at: '2026-12-09T05:00:00Z',
+                club: 'Пестово', key: 'pestovo', source: 'server', trigger: 'schedule',
+                status: 'ok', total: 224, added: [{ number: 'RU1', fio: 'Пестовский Игрок' }],
+                removed: [], hcpChanged: [] },
+            'golf-x': { atMs: Date.UTC(2026, 11, 9, 6, 0), at: '2026-12-09T06:00:00Z',
+                club: 'Гольф-клуб X', key: 'golf-x', source: 'server', trigger: 'schedule',
+                status: 'ok', total: 40, added: [{ number: 'RU2', fio: 'Чужой Игрок' }],
+                removed: [], hcpChanged: [] }
+        },
+        registry: { people: [], club: 'Пестово', updatedAt: '2026-12-09', history: [] }
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogRefresh();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-auto-log-body').innerHTML;
+        check(/Пестовский Игрок/.test(html), 'в карточке Пестово видна запись своего клуба');
+        check(!/Чужой Игрок/.test(html), 'записи другого клуба в карточку не подмешиваются');
+    });
+}
+
+// Пункт «Проверить журнал ошибкой» пишет запись даже при отсутствии данных.
+{
+    const s = makeSandbox({ registry: { people: [], club: 'Пестово', updatedAt: '', history: [] } });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogTestError();
+    new Promise((resolve) => setTimeout(resolve, 150)).then(() => {
+        check(s.dbPushes.some((w) => w[0] === 'settings/rusgolf/autoLog' && w[1].test === true),
+            'тестовая ошибка уходит в settings/rusgolf/autoLog');
+    });
+}
 
 // Часть проверок выполняется в промисах (обновление по запросу): даём им
 // завершиться, прежде чем выносить вердикт.

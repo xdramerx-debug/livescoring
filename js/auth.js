@@ -1,3 +1,25 @@
+// ── Безопасные помощники страницы входа ──────────────────────────────────
+// localStorage может быть недоступен (приватный режим, запрет сторонних
+// данных) или переполнен. Раньше строки вида localStorage.setItem(...) стояли
+// прямо в обработчике submit: исключение выбрасывалось ДО вызова
+// signInWithEmailAndPassword, промис не создавался, .catch не срабатывал —
+// и кнопка «Войти» молча ничего не делала. Теперь хранилище только через
+// эти обёртки: сбой памяти браузера не должен ломать вход.
+function authStoreSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { console.warn('[auth] localStorage недоступен:', e && e.name); }
+}
+function authStoreRemove(key) {
+    try { localStorage.removeItem(key); } catch (e) { console.warn('[auth] localStorage недоступен:', e && e.name); }
+}
+function authStoreGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+// t() приходит из бандла js/i18n.js. Если бандл не загрузился, прямое
+// обращение к t() в обработчике ошибки бросало ReferenceError — сообщение об
+// ошибке входа не появлялось, кнопка оставалась в «Загрузка…».
+function authT(key) {
+    try { return typeof t === 'function' ? t(key) : key; } catch (e) { return key; }
+}
 function getSafeAuthRedirect() {
     var requested = new URLSearchParams(window.location.search).get('redirect');
     if (!requested) return 'index.html';
@@ -27,8 +49,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Миграция: удаляем пароль, если он остался со старой версии приложения.
     try { ['pestovo_saved_password'].forEach(function(k) { if (localStorage.getItem(k) !== null) localStorage.removeItem(k); }); } catch (e) { console.warn("[silent]", e); }
 
-    var savedEmail = localStorage.getItem('pestovo_saved_email');
-    var savedRem = localStorage.getItem('pestovo_saved_remember');
+    var savedEmail = authStoreGet('pestovo_saved_email');
+    var savedRem = authStoreGet('pestovo_saved_remember');
 
     var emInp = document.getElementById('login-email');
     var remChk = document.getElementById('login-remember');
@@ -91,11 +113,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Храним только e-mail (для удобства автозаполнения), пароль — никогда.
         if (remChk && remChk.checked) {
-            localStorage.setItem('pestovo_saved_email', em);
-            localStorage.setItem('pestovo_saved_remember', 'true');
+            authStoreSet('pestovo_saved_email', em);
+            authStoreSet('pestovo_saved_remember', 'true');
         } else {
-            localStorage.removeItem('pestovo_saved_email');
-            localStorage.setItem('pestovo_saved_remember', 'false');
+            authStoreRemove('pestovo_saved_email');
+            authStoreSet('pestovo_saved_remember', 'false');
         }
 
         auth.signInWithEmailAndPassword(em, pw).then(function(cred) {
@@ -112,7 +134,7 @@ document.addEventListener('DOMContentLoaded', function() {
             er.classList.remove('hidden');
             if (err.code && err.code.indexOf('user') !== -1) emInp.classList.add('is-invalid');
             if (err.code && err.code.indexOf('password') !== -1) pwInp.classList.add('is-invalid');
-            btn.textContent = t('login_btn'); btn.disabled = false;
+            btn.textContent = authT('login_btn'); btn.disabled = false;
         });
     });
 
@@ -148,8 +170,8 @@ document.addEventListener('DOMContentLoaded', function() {
         var btn = document.getElementById('register-btn');
         btn.textContent = currentLang === 'en' ? 'Loading...' : 'Загрузка...'; btn.disabled = true;
 
-        localStorage.setItem('pestovo_saved_email', em);
-        localStorage.setItem('pestovo_saved_remember', 'true');
+        authStoreSet('pestovo_saved_email', em);
+        authStoreSet('pestovo_saved_remember', 'true');
 
         auth.createUserWithEmailAndPassword(em, pw).then(function(c) {
             // Профиль + публичная копия (без email) — одним мульти-path апдейтом.
@@ -185,9 +207,14 @@ document.addEventListener('DOMContentLoaded', function() {
         }).catch(function(err) {
             er.textContent = (err && err.code) ? authErr(err.code) : ((err && err.message) ? err.message : authErr(err && err.code));
             er.classList.remove('hidden');
-            btn.textContent = t('create_account'); btn.disabled = false;
+            btn.textContent = authT('create_account'); btn.disabled = false;
         });
     });
+
+    // Отметка «обработчики входа подключены» для сторожа страницы
+    // (js/auth-guard.js): пока её нет, сторож не даёт форме уйти обычной
+    // GET-перезагрузкой и объясняет причину.
+    window.pestovoAuthReady = function () { return true; };
 });
 
 function authErr(code) {

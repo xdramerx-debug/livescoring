@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.185.0-df0c716a';
+const CACHE_NAME = 'pestovo-v1.185.1-4f6defbb';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin
@@ -73,13 +73,14 @@ const STATIC_ASSETS = [
     'dist/livescoring-modules.js?v=0370b727',
     'js/agr-registry.js?v=e391bcce',
     'js/app.js?v=477785d1',
-    'js/auth.js?v=52af57e1',
+    'js/auth-guard.js?v=d91e12ee',
+    'js/auth.js?v=084cd6a0',
     'js/clarity.js?v=2804c967',
     'js/club-page.js?v=750b5912',
     'js/club-store.js?v=c61f6394',
     'js/design-system.js?v=b78132a0',
     'js/entry-scorecard.js?v=9b8c4167',
-    'js/firebase-config.js?v=b1950478',
+    'js/firebase-config.js?v=189c307d',
     'js/handicap.js?v=7cb64b97',
     'js/kiosk-mode-detect.js?v=b6405ebe',
     'js/leaderboard.js?v=7f52cef0',
@@ -94,7 +95,7 @@ const STATIC_ASSETS = [
     'js/players.js?v=e5973d18',
     'js/product-ux.js?v=7e3a34bc',
     'js/protocol.js?v=404b09d0',
-    'js/pwa.js?v=ac9c44fd',
+    'js/pwa.js?v=f59902ff',
     'js/qr-code.js?v=2a26e819',
     'js/qr-start.js?v=6550e4f4',
     'js/qr-url.js?v=fb4a1649',
@@ -243,7 +244,17 @@ self.addEventListener('fetch', function(event) {
                 event.waitUntil(network.catch(function() {}));
                 return cached;
             }
-            return network.catch(function() { return new Response('', { status: 408 }); });
+            // Сеть недоступна и в кэше файла нет. Раньше здесь отдавался пустой
+            // ответ со статусом 408: для <script> он не выглядит ошибкой загрузки,
+            // файл «успешно» загружается нулевой длины, и страница тихо теряет
+            // обработчики (так форма входа перестаёт перехватывать submit и
+            // просто перезагружает auth.html). Пустой скрипт — это не ошибка,
+            // а молчаливая поломка, поэтому отвечаем настоящим сетевым сбоем.
+            return new Response('Service worker: network error, resource not cached', {
+                status: 504,
+                statusText: 'Gateway Timeout',
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+            });
         })
     );
 });

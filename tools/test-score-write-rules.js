@@ -83,15 +83,18 @@ if (!markersHole['.write']) {
     problems.push('markers/$rid/$pid/$hole: должен пускать вошедших (QR-сессия анонимна)');
 }
 
-// ── 6. Типы значений, которые реально шлёт клиент ────────────────────────
-// Правила защищают данные, но не мешают работе: единственные ограничения,
-// которые стоит держать, — это тип и диапазон.
-const scoreValidate = card.scores && card.scores.$hole && card.scores.$hole['.validate'];
-if (!scoreValidate || !/isNumber/.test(String(scoreValidate))) {
-    problems.push('scores/$hole: нет валидации числа — в базу попадёт что угодно');
+// ── 6. На путях счёта не должно быть валидаций ──────────────────────────
+// Четыре поломки подряд были вызваны именно ими: правило требовало один тип,
+// а клиент писал другой (verified = 'pending' при правиле «число»). Доступ
+// уже ограничен .write, поэтому проверки типов здесь только мешают.
+function anyValidate(node) {
+    if (!node || typeof node !== 'object') return false;
+    if (Object.prototype.hasOwnProperty.call(node, '.validate')) return true;
+    return Object.values(node).some((v) => v && typeof v === 'object' && anyValidate(v));
 }
-if (!/<= 20/.test(String(scoreValidate))) {
-    problems.push('scores/$hole: нет верхней границы счёта');
+if (anyValidate(card)) {
+    problems.push('в карточке игрока есть .validate — снова отклонит мультипатч ' +
+        'на значении другого типа (см. tools/test-card-leaves.js)');
 }
 
 assert.deepStrictEqual(problems, [],

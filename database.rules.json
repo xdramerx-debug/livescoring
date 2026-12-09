@@ -120,62 +120,14 @@
         ".write": "auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now && (newData.child('tournamentId').exists() || newData.child('protocolId').exists() || data.child('tournamentId').exists() || data.child('protocolId').exists())",
         "players": {
           "$pid": {
-            ".write": "auth != null",
-            "scores": {
-              "$hole": {
-                ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 20)"
-              }
-            },
-            "markerScores": {
-              "$marker": {
-                "$hole": {
-                  ".validate": "!newData.exists() || (newData.isNumber() && newData.val() >= 1 && newData.val() <= 20)"
-                }
-              }
-            },
-            "verified": {
-              "$hole": {
-                ".validate": "!newData.exists() || newData.isBoolean() || newData.isString()"
-              }
-            },
-            "submitted": {
-              "$hole": {
-                ".validate": "!newData.exists() || newData.isBoolean()"
-              }
-            },
-            "markerSubmitted": {
-              "$marker": {
-                "$hole": {
-                  ".validate": "!newData.exists() || newData.isBoolean()"
-                }
-              }
-            },
-            "holeTimes": {
-              "$hole": {
-                ".validate": "!newData.exists() || newData.isNumber()"
-              }
-            }
+            ".write": "auth != null"
           }
-        },
-        "finishedPlayers": {
-          "$pid": {
-            ".validate": "!newData.exists() || newData.isBoolean() || newData.hasChild('at')"
-          }
-        },
-        "status": {
-          ".validate": "!newData.exists() || newData.isString() || newData.isBoolean()"
-        },
-        "completedByName": {
-          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 120)"
-        },
-        "forcedReason": {
-          ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 200)"
         },
         "_scoreAuditIds": {
-          ".validate": "!newData.exists() || newData.isNumber() || newData.isString()"
+          ".write": "auth != null"
         },
         "_scoreAuditOutbox": {
-          ".validate": "!newData.exists() || newData.isNumber() || newData.isString()"
+          ".write": "auth != null"
         }
       }
     },

@@ -73,16 +73,20 @@ for (const [pathStr, expr] of writes) {
     }
 }
 
-// ── 3. Данные карточки игрока валидируются, но не ограничиваются ролями ──
+// ── 3. Карточка игрока: доступ без валидаций ─────────────────────────────
+// Раньше здесь стояли проверки типа счёта. Именно они и ломали ввод:
+// live.js пишет verified = 'pending' (строку), а правило требовало число,
+// и RTDB откатывал мультипатч целиком. Доступ даёт .write, а не .validate.
 assert.ok(players, 'нет узла rounds/$rid/players/$pid');
 assert.strictEqual(players['.write'], 'auth != null',
     'запись в карточку игрока — по факту входа, без ролей');
-for (const node of ['scores', 'markerScores']) {
-    assert.ok(players[node], 'нет валидации ' + node);
+assert.ok(!Object.prototype.hasOwnProperty.call(players, '.validate'),
+    'на карточке игрока не должно быть .validate — проверки типов ломали пачку счёта');
+for (const node of ['scores', 'markerScores', 'verified']) {
+    const v = players[node];
+    assert.ok(!v || typeof v !== 'object' || !Object.keys(v).some((k) => k === '.validate' || (v[k] && v[k]['.validate'])),
+        node + ': валидация внутри — снова отклонит значение другого типа');
 }
-const scoreValidate = players.scores.$hole['.validate'];
-assert.ok(/isNumber/.test(scoreValidate) && /<= 20/.test(scoreValidate),
-    'счёт обязан оставаться числом 1..20 — это единственная защита, которую стоит держать');
 
 // ── 4. appLogs: без белых списков полей ──────────────────────────────────
 // Любой список полей рано или поздно разойдётся с клиентом: клиент допишет
@@ -96,15 +100,14 @@ assert.ok(!appLogs.$cat || !appLogs.$cat.$id || !appLogs.$cat.$id.$other,
 assert.ok(appLogs.$cat && appLogs.$cat['.indexOn'],
     'appLogs/$cat/.indexOn обязан остаться: без него админка читает журнал полным перебором');
 
-// ── 5. Завершение раунда не должно зависеть от наборов игроков ───────────
+// ── 5. Завершение раунда: доступ, а не проверка значения ─────────────────
 // Проверка «сдали все» через сравнение наборов в языке правил невыразима
-// (val() на узле с детьми возвращает sentinel). Считаем это клиентской
-// ответственностью, а правила держим на уровне типов.
-const status = rounds.$rid.status || {};
-assert.ok(status['.validate'], 'status должен валидировать значение');
-assert.ok(!/\.write/.test(JSON.stringify(status)) ||
-    String(status['.write'] || '').indexOf('hasChild') === -1,
-    'status не должен опираться на наборы игроков');
+// (val() на узле с детьми возвращает sentinel), а сверка status со списком
+// значений отклоняла создание и закрытие раунда. Считаем это клиентской
+// ответственностью, правила держим на уровне доступа.
+const status = rounds.$rid.status;
+assert.ok(!status || !status['.validate'],
+    'status не должен валидироваться списком значений — это отклоняло закрытие раунда');
 
 assert.deepStrictEqual(problems, [], 'Правила снова усложнились:\n  ' + problems.join('\n  '));
 

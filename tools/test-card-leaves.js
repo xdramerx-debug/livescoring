@@ -1,17 +1,26 @@
 'use strict';
-// tools/test-card-leaves.js — каждый узел карточки игрока, куда пишет клиент,
-// должен быть ОПИСАН в правилах с валидацией своего типа.
+// tools/test-card-leaves.js — на путях счёта НЕ должно быть .validate.
 //
-// Зачем. Счёт пишется одним мультипатчем сразу в несколько узлов карточки.
-// Если для узла нет правила, действует родительское (.write уже даёт доступ),
-// но любая ОШИБКА В ТИПЕ на соседнем узле роняет всю пачку. Так и вышло:
+// Почему так. Ввод счёта ломался четыре раза подряд, и каждый раз причиной
+// была валидация, а не доступ:
 //
-//   live.js писал verified/<hole> = 'pending'  (строка),
-//   а правило на scores требовало число 1..20,
-//   → update at / failed: permission_denied.
+//   1. markers/$rid/$pid/$hole  — требовала «участника раунда», а QR-сессия
+//      анонимна: её uid не бывает в players;
+//   2. appLogs                  — белый список полей + $other:false, клиент
+//      дописал ver/lang/dev;
+//   3. scores/$hole             — требовала число, а live.js пишет verified =
+//      'pending' (строка);
+//   4. verified/$hole           — описана как boolean, клиент пишет 'pending'.
 //
-// Поэтому у каждого узла карточки должно быть СВОЁ правило, описывающее
-// реальный тип: verified бывает true/false/'pending', scores — только число.
+// Общий знаменатель: клиент пишет в один узел значения РАЗНЫХ типов
+// (true/false/'pending', число/null, время/строка), а правило требует один.
+// RTDB откатывает мультипатч целиком, поэтому одна такая проверка отменяет
+// корректный счёт во всех остальных узлах пачки.
+//
+// Правило, которое работает: доступ даёт .write (auth != null), а тип данных
+// не ограничивается. Счёт — это данные игрока, а не поле авторизации.
+//
+// Тест падает, если на путях счёта снова появится .validate.
 //
 // Запуск: node tools/test-card-leaves.js
 
@@ -21,95 +30,78 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const rules = JSON.parse(fs.readFileSync(path.join(ROOT, 'database.rules.json'), 'utf8')).rules;
-const card = rules.rounds.$rid.players.$pid;
 
 const problems = [];
 
-// ── 1. Состав карточки по факту записи из кода ───────────────────────────
-// Разбираем js/score-write.js и js/live.js: ищем updates['.../<node>/...'].
-const written = {}; // node -> Set(примеров значения)
-
-function scan(file) {
-    const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    // updates['rounds/' + rid + '/players/' + pid + '/NODE/...
-    const re = /updates\[[^\]]*\/players\/[^\]]*?\/([a-zA-Z]+)[/'"]/g;
-    for (const m of src.matchAll(re)) {
-        const node = m[1];
-        written[node] = written[node] || new Set();
-        written[node].add(file);
+// ── 1. Пути счёта: ни одной валидации ────────────────────────────────────
+// Собираем ВСЕ узлы под rounds/$rid и проверяем каждый на .validate.
+function collectValidates(node, where, out) {
+    if (!node || typeof node !== 'object') return out;
+    if (Object.prototype.hasOwnProperty.call(node, '.validate')) {
+        out.push({ where, expr: node['.validate'] });
     }
-    // Значения: ищем присваивания рядом, чтобы понять тип
-    const vre = /\/players\/[^\]]*?\/([a-zA-Z]+)[^\]]*\]\s*=\s*([^;\n]+)/g;
-    for (const m of src.matchAll(vre)) {
-        const node = m[1];
-        const val = m[2].trim();
-        written[node] = written[node] || new Set();
-        if (/^'pending'|^"pending"/.test(val)) written[node].add('STRING(pending)');
-        else if (/^(true|false)\b/.test(val)) written[node].add('BOOLEAN');
-        else if (/^null\b/.test(val)) written[node].add('null');
-        else if (/^(Date\.now\(\)|now|savedAt)/.test(val)) written[node].add('NUMBER(время)');
-        else if (/^\(.*===|^\(.*!==/.test(val)) written[node].add('BOOLEAN(сверка)');
-        else if (/^op\.score|^score/.test(val)) written[node].add('NUMBER(счёт)');
+    for (const [k, v] of Object.entries(node)) {
+        if (k.startsWith('.')) continue;
+        collectValidates(v, where + '/' + k, out);
     }
-}
-scan('js/score-write.js');
-scan('js/live.js');
-
-const expected = ['scores', 'markerScores', 'verified', 'submitted', 'markerSubmitted', 'holeTimes'];
-for (const node of expected) {
-    if (!card[node]) {
-        problems.push('в правилах нет узла players/$pid/' + node +
-            ' — клиент туда пишет, тип не проверяется, мультипатч может отклониться');
-    }
+    return out;
 }
 
-// ── 2. Типы должны совпадать с тем, что реально пишет клиент ─────────────
-function validateOf(node) {
-    // .validate может стоять на узле или на его $wildcard-детях
-    const n = card[node] || {};
-    let out = [];
-    if (n['.validate']) out.push(n['.validate']);
-    for (const [k, v] of Object.entries(n)) {
-        if (k.startsWith('.') || !v || typeof v !== 'object') continue;
-        if (v['.validate']) out.push(v['.validate']);
-        for (const [k2, v2] of Object.entries(v)) {
-            if (k2.startsWith('.') || !v2 || typeof v2 !== 'object') continue;
-            if (v2['.validate']) out.push(v2['.validate']);
+const rid = rules.rounds && rules.rounds.$rid;
+assert.ok(rid, 'в правилах нет rounds/$rid');
+
+for (const v of collectValidates(rid, 'rounds/$rid', [])) {
+    problems.push(v.where + ': .validate "' + String(v.expr).slice(0, 60) + '" — ' +
+        'проверка типа на пути счёта; клиент пишет сюда разные типы ' +
+        '(true/false/\'pending\'/число/null), и отказ откатит всю пачку');
+}
+
+// ── 2. Доступ к карточке игрока — по факту входа ─────────────────────────
+const card = rid.players && rid.players.$pid;
+assert.ok(card, 'в правилах нет rounds/$rid/players/$pid — карточку некуда писать');
+if (String(card['.write']).indexOf('auth != null') !== 0) {
+    problems.push('players/$pid/.write должен быть "auth != null" (QR-сессия анонимна, ' +
+        'её uid не бывает в players); сейчас: ' + card['.write']);
+}
+
+// ── 3. Ни одного ролевого условия на путях счёта ────────────────────────
+// «Участник раунда», «создатель», «маркер» — от лица анонимной сессии ложь.
+const rolePatterns = [
+    /child\('players'\)\.child\(auth\.uid\)\.exists\(\)/,
+    /child\('createdBy'\)/,
+    /child\('markedBy'\)/,
+    /child\('markerAssignments'\)/
+];
+function collectWrites(node, where, out) {
+    if (!node || typeof node !== 'object') return out;
+    if (typeof node['.write'] === 'string') out.push({ where, expr: node['.write'] });
+    for (const [k, v] of Object.entries(node)) {
+        if (k.startsWith('.')) continue;
+        collectWrites(v, where + '/' + k, out);
+    }
+    return out;
+}
+for (const w of collectWrites({ rounds: rules.rounds, markers: rules.markers }, 'x', [])) {
+    for (const re of rolePatterns) {
+        if (re.test(w.expr)) {
+            problems.push(w.where + ': ролевое условие ' + re + ' — отклонит QR-сессию');
         }
     }
-    return out.join(' && ');
 }
 
-// scores — всегда число 1..20, строка или true здесь недопустимы
-const scoresV = validateOf('scores');
-if (!/isNumber/.test(scoresV)) problems.push('scores: нет проверки на число');
-if (!/<= 20/.test(scoresV)) problems.push('scores: нет верхней границы');
-
-// verified — булево ИЛИ 'pending'. Это ровно та ошибка, что роняла пачку.
-const verifiedV = validateOf('verified');
-if (!verifiedV) {
-    problems.push('verified: НЕТ валидации — а live.js пишет туда строку \'pending\' ' +
-        'вперемешку с true/false; без своего правила тип не описан');
-} else if (!/isBoolean/.test(verifiedV) || !/isString/.test(verifiedV)) {
-    problems.push('verified: должна быть допустима строка (клиент пишет \'pending\') и булево; ' +
-        'сейчас: ' + verifiedV);
+// ── 4. Контроль: клиент действительно пишет в эти узлы ──────────────────
+// Если клиент перестанет писать в cards, тест должен об этом сказать, а не
+// молча проходить.
+const sw = fs.readFileSync(path.join(ROOT, 'js/score-write.js'), 'utf8');
+const cardNodes = new Set();
+for (const m of sw.matchAll(/\/players\/' \+ \w+ \+ '\/([a-zA-Z]+)/g)) cardNodes.add(m[1]);
+if (cardNodes.size < 4) {
+    problems.push('не удалось разобрать узлы карточки из js/score-write.js: ' +
+        [...cardNodes].join(', '));
 }
-
-// submitted/markerSubmitted — только булево
-for (const node of ['submitted', 'markerSubmitted']) {
-    const v = validateOf(node);
-    if (!v) problems.push(node + ': нет валидации (клиент пишет true/false и null)');
-    else if (!/isBoolean/.test(v)) problems.push(node + ': должна быть допустима только булево; сейчас: ' + v);
-}
-
-// holeTimes — число (метка времени)
-const ht = validateOf('holeTimes');
-if (!ht) problems.push('holeTimes: нет валидации (клиент пишет Date.now())');
-else if (!/isNumber/.test(ht)) problems.push('holeTimes: должно быть число; сейчас: ' + ht);
 
 assert.deepStrictEqual(problems, [],
-    'Типы узлов карточки не совпадают с тем, что пишет клиент:\n  ' + problems.join('\n  '));
+    'На путях счёта снова появились проверки, которые ломают ввод:\n  ' + problems.join('\n  '));
 
-const nodes = Object.keys(written).filter((k) => card[k]);
-console.log('Card leaves: ' + nodes.length + ' узлов карточки описаны с верным типом (' +
-    nodes.sort().join(', ') + ') — OK');
+console.log('Card leaves: на путях счёта нет валидаций, доступ по auth != null — OK (' +
+    cardNodes.size + ' узлов карточки: ' + [...cardNodes].sort().join(', ') + ')');

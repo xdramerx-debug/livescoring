@@ -617,23 +617,29 @@ function pestovoCreateRound() {
         var uidEl = document.getElementById('pl-uid-' + i);
         var uid = uidEl ? uidEl.value : '';
         var nameEl = document.getElementById('pl-name-' + i);
-        var name = nameEl ? sanitizeNameRaw(nameEl.value) : '';
+        var lastEl = document.getElementById('pl-last-' + i);
+        var firstName = nameEl ? sanitizeNameRaw(nameEl.value) : '';
+        var lastNameVal = lastEl ? sanitizeNameRaw(lastEl.value) : '';
         var midEl = document.getElementById('pl-mid-' + i);
         var midName = midEl ? sanitizeNameRaw(midEl.value) : '';
-        var nameParts = name ? name.split(' ') : [];
-        var fullName = name;
-        if (midName) {
-            fullName = nameParts.length >= 2
-                ? (nameParts[0] + ' ' + midName + ' ' + nameParts.slice(1).join(' '))
-                : ((name + ' ' + midName).trim());
+        // Совместимость: если фамилия в отдельном поле пустая, а в поле «Имя»
+        // введено несколько слов («Имя Фамилия» одним полем) — разбираем по
+        // первому пробелу, как до разделения на два поля.
+        if (!lastNameVal && firstName) {
+            var _np = firstName.split(/\s+/).filter(Boolean);
+            if (_np.length >= 2) {
+                firstName = _np[0];
+                lastNameVal = _np.slice(1).join(' ');
+            }
         }
+        var fullName = [firstName, midName, lastNameVal].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
         var hcpStr = document.getElementById('pl-hcp-' + i).value;
         var gender = document.getElementById('pl-gender-' + i).value;
         var playerTee = document.getElementById('pl-tee-' + i) ? document.getElementById('pl-tee-' + i).value : 'wh';
 
         if (uid) {
             if (selectedUids.indexOf(uid) !== -1) {
-                var dupName = name || uid;
+                var dupName = fullName || uid;
                 toast((currentLang === 'en' ? 'Duplicate player selected: ' : 'Выбран дублирующий игрок: ') + dupName, 'error');
                 return;
             }
@@ -641,14 +647,14 @@ function pestovoCreateRound() {
         }
 
         // Тот же контракт, что в setupValidateInline(): «12345» — не имя.
-        if (!name || !/[^\d\s.,+-]/.test(name)) { toast(t('msg_name_req') + ' #' + i, 'error'); return; }
+        if (!fullName || !/[^\d\s.,+-]/.test(fullName)) { toast(t('msg_name_req') + ' #' + i, 'error'); return; }
 
         inputs.push({
             idx: i,
             uid: uid,
             name: fullName,
-            firstName: nameParts[0] || '',
-            lastName: nameParts.slice(1).join(' ') || '',
+            firstName: firstName,
+            lastName: lastNameVal,
             middleName: midName,
             hcpStr: hcpStr,
             gender: gender,

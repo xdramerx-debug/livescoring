@@ -99,7 +99,9 @@
         try {
             if (root.currentUserData) name = clip(root.currentUserData.name || '', 120);
         } catch (e) { name = ''; }
-        if (!uid && root.currentUser && root.currentUser.isAnonymous) uid = 'anonymous';
+        // 'anonymous' — это литерал, а не uid Firebase: правила требуют
+        // uid === auth.uid, поэтому такая запись всё равно отклонялась бы.
+        // Лучше не притворяться: возвращаем пусто, и log() не пишет событие.
         return { uid: uid, name: name };
     }
 
@@ -226,6 +228,14 @@
             }
             entry[k] = clip(v, 200);
         });
+
+        // Без uid писать нельзя: правила appLogs требуют newData.uid === auth.uid,
+        // поэтому событие без сессии всё равно было бы отвергнуто (и висело бы
+        // в офлайн-очереди как «ждём сеть»). Такие события не отправляем.
+        if (!entry.uid) {
+            state.skipped = (state.skipped || 0) + 1;
+            return false;
+        }
 
         state.ai++;
         var db = database();

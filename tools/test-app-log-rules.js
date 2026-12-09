@@ -77,9 +77,23 @@ assert.deepStrictEqual(typeMismatch, [],
 // ── 5. $other:false и правило записи ─────────────────────────────────────
 assert.ok(appLogs.$cat.$id.$other && appLogs.$cat.$id.$other['.validate'] === false,
     'appLogs/$cat/$id/$other обязан оставаться .validate:false — иначе в журнал можно писать произвольные поля');
-assert.strictEqual(appLogs.$cat['.write'],
-    "auth != null && newData.exists() && !data.exists() && newData.child('uid').val() === auth.uid",
-    'запись в журнал: только новая запись и только со своим uid');
+// УРОВНИ ВАЖНЫ. push() пишет в appLogs/<cat>/<pushId>, поэтому:
+//   $cat   — here data это ВСЯ категория (список прошлых записей);
+//   $id    — here data это САМА запись.
+// Раньше проверка uid и «только новая запись» стояли на $cat: newData.child('uid')
+// там смотрит в appLogs/<cat>/uid (такого ключа нет → null), сравнение с auth.uid
+// всегда ложно, а !data.exists() означало «писать можно только в ПУСТУЮ
+// категорию». В консоли это выглядело как permission_denied на каждой записи.
+assert.strictEqual(appLogs.$cat['.write'], 'auth != null',
+    'на уровне категории разрешаем только факт входа; ограничения — на уровне записи');
+
+const idValidate = appLogs.$cat.$id['.validate'];
+assert.ok(idValidate.indexOf("newData.child('uid').val() === auth.uid") !== -1,
+    'uid записи обязан совпадать с auth.uid — но на уровне $id, где newData это сама запись');
+assert.ok(idValidate.indexOf('!data.exists()') !== -1,
+    'только новая запись: перезапись и удаление прошлых событий запрещены ($id)');
+assert.ok(idValidate.indexOf("newData.child('uid').val() !== ''") !== -1,
+    'пустой uid отклоняется явно: событие без сессии не должно висеть в очереди как «ждём сеть»');
 
 // ── 6. Реальные события приложения должны проходить валидатор ────────────
 // Мини-эмулятор правила: поддерживаем только те конструкции, которые реально

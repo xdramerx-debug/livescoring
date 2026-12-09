@@ -1305,6 +1305,23 @@
             ' ' + t('МСК', 'MSK');
     }
 
+    /** Длительность запуска словами: '4 с', '1 мин 12 с', '6 мин'. */
+    function fmtLogDuration(ms) {
+        var n = Number(ms);
+        if (!n || !isFinite(n) || n < 0) return '';
+        var sec = Math.round(n / 1000);
+        if (sec < 1) return '';
+        if (sec < 60) return sec + ' ' + t('с', 's');
+        var min = Math.floor(sec / 60);
+        var rest = sec % 60;
+        if (min < 60) {
+            return rest
+                ? min + ' ' + t('мин', 'min') + ' ' + rest + ' ' + t('с', 's')
+                : min + ' ' + t('мин', 'min');
+        }
+        return Math.round(min / 60) + ' ' + t('ч', 'h');
+    }
+
     /** Сколько записей в записи журнала разных типов. */
     function logCounts(entry) {
         return {
@@ -1592,13 +1609,15 @@
             : '';
         var trig = triggerText(entry.trigger);
         var who = entry.actorName ? ' · ' + esc(entry.actorName) : '';
+        var took = fmtLogDuration(entry.durationMs);
+        var tookText = took ? ' · ' + esc(t('за ', 'in ')) + esc(took) : '';
         var head = '<span style="color:' + color + ';font-weight:700;">' +
             esc(fmtLogWhen(entry)) + '</span>' +
             ' · ' + esc(logSourceLabel(entry)) +
             (trig ? ' (' + esc(trig) + ')' : '') +
             who +
             ' · <b style="color:' + color + ';">' + esc(logStatusText(entry)) + '</b>' +
-            players + delta;
+            players + delta + tookText;
 
         var bodyHtml = '';
         if (entry.message) {
@@ -1627,6 +1646,13 @@
             return '<span style="color:#2ecc71;">＋</span> <b>' + esc(it.fio) + '</b>' +
                 (it.hcp && it.hcp !== '-' ? ' · HI ' + esc(it.hcp) : '') +
                 '<span style="color:var(--muted);font-size:11px;"> ' + esc(it.number || '') + '</span>';
+        });
+        bodyHtml += fmtChangeList(entry.failedPages, function (it) {
+            var page = it && typeof it === 'object' ? it.page : it;
+            var reason = it && typeof it === 'object' ? it.error : '';
+            return '<span style="color:var(--yellow);">⚠</span> ' +
+                esc(t('Страница АГР ', 'AGR page ') + page + t(' не открылась', ' did not open')) +
+                (reason ? '<span style="color:var(--muted);font-size:11px;"> — ' + esc(reason) + '</span>' : '');
         });
         bodyHtml += fmtChangeList(entry.removed, function (it) {
             return '<span style="color:var(--red);">－</span> <b>' + esc(it.fio) + '</b>' +

@@ -969,6 +969,30 @@ check(back.history.length === 1 && back.history[0].hcpChanged[0].to === '11',
     });
 }
 
+// Частичное обновление: видно, какие страницы не открылись и сколько заняло.
+{
+    const s = makeSandbox({
+        autoLogDataset: {
+            pestovo: {
+                atMs: Date.UTC(2026, 11, 9, 5, 0), club: 'Пестово', key: 'pestovo',
+                source: 'server', trigger: 'schedule', status: 'partial', total: 180,
+                durationMs: 72000,
+                failedPages: [{ page: 3, error: 'HTTP 503' }],
+                added: [], removed: [], hcpChanged: []
+            }
+        },
+        registry: { people: [], club: 'Пестово', updatedAt: '2026-12-09', history: [] }
+    });
+    s.win.rgClubLoadSettings();
+    s.win.rgClubAutoLogRefresh();
+    new Promise((resolve) => setTimeout(resolve, 200)).then(() => {
+        const html = s.doc.getElementById('rg-auto-log-body').innerHTML;
+        check(/Страница АГР 3 не открылась/.test(html), 'видно, какая страница АГР не открылась');
+        check(/HTTP 503/.test(html), 'видна причина, по которой страница не открылась');
+        check(/за 1 мин 12 с/.test(html), 'видно, сколько заняло обновление');
+    });
+}
+
 // Часть проверок выполняется в промисах (обновление по запросу): даём им
 // завершиться, прежде чем выносить вердикт.
 setTimeout(() => {

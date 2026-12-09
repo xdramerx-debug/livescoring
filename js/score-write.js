@@ -29,6 +29,67 @@
         if (root.firebase && typeof root.firebase.database === 'function') return root.firebase.database();
         throw new Error('Score database is unavailable');
     }
+    // ── Журнал правок счёта ──────────────────────────────────────────────
+    // Каждая записанная, исправленная или снятая лунка должна оставлять
+    // след: кто, когда, какая лунка, было → стало. Раньше это делала только
+    // серверная функция (узел scoreAudit), но Cloud Functions на проде не
+    // деплоятся, а прямой fallback не писал аудит вообще — то есть при
+    // нормальном сохранении счёта не оставалось ничего. Теперь событие
+    // пишется здесь, на устройстве, в appLogs/scores (js/log-center.js).
+    //
+    // Автор помечается честно: actorType 'qr' — доступ по ссылке со
+    // страницы scorer/marker, личность не подтверждена (правила раунда
+    // разрешают ввод по QR без входа); 'account' — пользователь вошёл в
+    // аккаунт. Это ровно та разница, которая нужна при разборе спорного счёта.
+    function langEn() {
+        return typeof root.currentLang !== 'undefined' && root.currentLang === 'en';
+    }
+    function scoreWord(kind) {
+        if (kind === 'marker') return langEn() ? 'marker card' : 'карта маркера';
+        if (kind === 'studio') return langEn() ? 'tournament' : 'турнир';
+        return langEn() ? 'player card' : 'карта игрока';
+    }
+    function valText(v) {
+        return (v === null || v === undefined) ? '—' : String(v);
+    }
+    function logScoreEvents(events) {
+        if (typeof root.pestovoLogScores !== 'function') return;
+        (events || []).forEach(function (ev) {
+            if (!ev) return;
+            var action = ev.oldScore === null || ev.oldScore === undefined
+                ? (ev.newScore === null || ev.newScore === undefined ? 'score.saved_again' : 'score.entered')
+                : (ev.newScore === null || ev.newScore === undefined ? 'score.cleared' : 'score.corrected');
+            var who = ev.actorName || (ev.actorType === 'qr' ? (langEn() ? 'QR access' : 'доступ по QR') : (langEn() ? 'no sign-in' : 'без входа'));
+            var msg = (ev.playerName || ev.playerId) +
+                ' · ' + (langEn() ? 'hole ' : 'лунка ') + ev.hole + ': ' +
+                valText(ev.oldScore) + ' → ' + valText(ev.newScore) +
+                ' · ' + scoreWord(ev.kind) + ' · ' + who;
+            try {
+                root.pestovoLogScores(action, msg, {
+                    roundId: ev.roundId || '', tournamentId: ev.tournamentId || '',
+                    playerId: ev.playerId, playerName: ev.playerName || '',
+                    hole: ev.hole, oldScore: ev.oldScore, newScore: ev.newScore,
+                    kind: ev.kind, actorType: ev.actorType || 'account'
+                });
+            } catch (e) { /* журнал не должен ломать запись счёта */ }
+        });
+    }
+    function actorKind(action) {
+        if (action && action.qrAccess) return 'qr';
+        return (root.currentUser && root.currentUser.uid) ? 'account' : 'qr';
+    }
+    function actorName(action) {
+        try {
+            var d = root.currentUserData;
+            var nm = d && (d.name || d.displayName || d.email);
+            if (nm) return String(nm);
+        } catch (e) { /* имя необязательно */ }
+        return '';
+    }
+    function playerLabel(p, pid) {
+        if (!p) return String(pid);
+        return String(p.name || [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' ') || pid);
+    }
     function sendDirect(action) {
         var database = getDatabase();
         var now = Date.now();
@@ -39,7 +100,15 @@
             if (action.requestId) {
                 studioUpdates['tournaments/' + tid + '/_scoreAuditIds/' + action.requestId] = now;
             }
+            var studioEvents = [{
+                roundId: '', tournamentId: tid, playerId: pid, playerName: '',
+                hole: Number(action.hole), oldScore: null, newScore: action.score,
+                kind: 'studio', actorType: actorKind(action), actorName: actorName(action)
+            }];
             return database.ref().update(studioUpdates).then(function() {
+                // Старое значение турнирного счёта не читалось перед записью —
+                // поэтому в событии оно пустое (честнее, чем выдуманное).
+                logScoreEvents(studioEvents);
                 return { ok: true, fallback: true, duplicate: false, confirmedAt: now };
             });
         }
@@ -47,11 +116,23 @@
         if (!rid) return Promise.reject(new Error('Missing roundId'));
         function applyOps(players) {
             var updates = {};
+            var events = []; // журнал: что именно изменилось на каждой лунке
             (action.operations || []).forEach(function(op) {
                 if (!op || !op.playerId || !op.hole) return;
                 var pid = op.playerId;
                 var hole = String(op.hole);
                 var p = (players && players[pid]) || {};
+                // Старое значение — до правки; нужно и журналу, и проверке ниже.
+                var before = op.kind === 'marker'
+                    ? ((p.markerScores && action.actorPlayerId && p.markerScores[action.actorPlayerId] &&
+                        p.markerScores[action.actorPlayerId][hole]) != null ? p.markerScores[action.actorPlayerId][hole] : null)
+                    : (p.scores && p.scores[hole] != null ? p.scores[hole] : null);
+                events.push({
+                    roundId: rid, tournamentId: '', playerId: pid,
+                    playerName: playerLabel(p, pid), hole: Number(op.hole),
+                    oldScore: before, newScore: op.score, kind: op.kind || 'score',
+                    actorType: actorKind(action), actorName: actorName(action)
+                });
                 var pScores = p.scores || {};
                 var pMarkerScores = p.markerScores || {};
                 if (op.kind === 'marker') {
@@ -94,6 +175,7 @@
                 updates['rounds/' + rid + '/_scoreAuditIds/' + action.requestId] = now;
             }
             return database.ref().update(updates).then(function() {
+                logScoreEvents(events);
                 return { ok: true, fallback: true, duplicate: false, confirmedAt: now };
             });
         }
@@ -133,7 +215,7 @@
                     root.pestovoLogScores('score.direct', (root.currentLang === 'en'
                             ? 'Score written straight to the database — the server function is unavailable' + (code ? ' (' + code + ')' : '')
                             : 'Счёт записан напрямую в базу — серверная функция недоступна' + (code ? ' (' + code + ')' : '')),
-                        { roundId: action.roundId || action.tournamentId || '', hole: action.hole || '', code: code || 'no-code', studio: !!action.studio });
+                        { roundId: action.roundId || '', tournamentId: action.tournamentId || '', hole: Number(action.hole) || 0, code: code || 'no-code', studio: !!action.studio });
                 }
                 return sendDirect(action).catch(function() {
                     throw err;
@@ -157,7 +239,7 @@
         if (typeof root.queueOfflineScoreAction !== 'function' || !root.queueOfflineScoreAction(action)) {
             if (typeof root.pestovoLogScores === 'function') {
                 root.pestovoLogScores('score.queue.fail', (root.currentLang === 'en' ? 'Score could not be queued (storage is full or unavailable)' : 'Счёт не удалось поставить в очередь (хранилище недоступно или переполнено)'),
-                    { roundId: action.roundId || '', hole: action.hole || '', queued: false });
+                    { roundId: action.roundId || '', hole: Number(action.hole) || 0, offline: true });
             }
             return Promise.reject(new Error('Cannot store pending score'));
         }
@@ -166,7 +248,7 @@
             var what = action.studio ? ((root.currentLang === 'en' ? 'tournament · hole ' : 'турнир · лунка ') + action.hole)
                 : (ops.length + (root.currentLang === 'en' ? ' hole(s)' : ' лунк(и)'));
             root.pestovoLogScores('score.queue', (root.currentLang === 'en' ? 'Score saved on the device, waiting for the server: ' : 'Счёт сохранён на устройстве, ждём сервер: ') + what,
-                { roundId: action.roundId || action.tournamentId || '', holes: ops.length, offline: true, studio: !!action.studio });
+                { roundId: action.roundId || '', tournamentId: action.tournamentId || '', holes: ops.length, offline: true, studio: !!action.studio });
         }
         if (typeof root.toast === 'function') root.toast(root.currentLang === 'en' ? '📡 Score queued; awaiting server confirmation' : '📡 Счёт в очереди — ждём подтверждения сервера', 'warn');
         // Once a queued action exists, all later actions must be replayed in order.
@@ -186,7 +268,7 @@
                 if (typeof root.pestovoLogScores === 'function') {
                     root.pestovoLogScores('score.fail', (root.currentLang === 'en' ? 'Score was not saved: ' : 'Счёт не сохранён: ') +
                         String((err && (err.code || err.message)) || err),
-                        { roundId: action.roundId || action.tournamentId || '', hole: action.hole || '', code: String((err && err.code) || '') });
+                        { roundId: action.roundId || '', tournamentId: action.tournamentId || '', hole: Number(action.hole) || 0, code: String((err && err.code) || '') });
                 }
                 throw err;
             });

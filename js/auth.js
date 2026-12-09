@@ -98,9 +98,16 @@ document.addEventListener('DOMContentLoaded', function() {
             localStorage.setItem('pestovo_saved_remember', 'false');
         }
 
-        auth.signInWithEmailAndPassword(em, pw).then(function() {
+        auth.signInWithEmailAndPassword(em, pw).then(function(cred) {
+            var loginUid = cred && cred.user && cred.user.uid;
+            if (typeof pestovoLogAuth === 'function') {
+                pestovoLogAuth('login', (currentLang === 'en' ? 'Sign-in: ' : 'Вход в систему: ') + em, { email: em, uid: loginUid || '' });
+            }
             window.location.href = getSafeAuthRedirect();
         }).catch(function(err) {
+            if (typeof pestovoLogAuth === 'function') {
+                pestovoLogAuth('login.fail', (currentLang === 'en' ? 'Sign-in failed: ' : 'Неудачный вход: ') + em + ' — ' + authErr(err.code), { email: em, code: String(err && err.code || '') });
+            }
             er.textContent = authErr(err.code);
             er.classList.remove('hidden');
             if (err.code && err.code.indexOf('user') !== -1) emInp.classList.add('is-invalid');
@@ -170,6 +177,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 throw new Error(msg);
             });
         }).then(function() {
+            if (typeof pestovoLogAuth === 'function') {
+                pestovoLogAuth('register', (currentLang === 'en' ? 'New account: ' : 'Новый аккаунт: ') + nm + ' <' + em + '>', { email: em, name: nm, gender: gd, handicap: hc });
+            }
             toast(currentLang === 'en' ? '🎉 Account created!' : '🎉 Аккаунт создан!');
             window.location.href = getSafeAuthRedirect();
         }).catch(function(err) {

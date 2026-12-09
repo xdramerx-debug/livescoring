@@ -1564,7 +1564,7 @@ function onAuthReady(u, d) {
     }
 }
 
-function doLogout(){if(typeof auth!=='undefined'&&auth&&auth.signOut){auth.signOut().then(function(){window.location.reload();});}else{window.location.reload();}}
+function doLogout(){if(typeof pestovoLogAuth==='function'){var nm=(typeof currentUserData!=='undefined'&&currentUserData&&currentUserData.name)||'';pestovoLogAuth('logout',(typeof currentLang!=='undefined'&&currentLang==='en'?'Sign-out':'Выход из системы')+(nm?': '+nm:''),{});}if(typeof auth!=='undefined'&&auth&&auth.signOut){auth.signOut().then(function(){window.location.reload();});}else{window.location.reload();}}
 function holeOrder(sh){var o=[],h=parseInt(sh)||1;for(var i=0;i<18;i++){o.push(h);h=h>=18?1:h+1;}return o;}
 
 // ==========================================
@@ -4386,7 +4386,12 @@ function roundPause(roundId, roundData, reason, userName, userId) {
             // Раунд уже стоит на паузе: точку заморозки не передвигаем, иначе
             // уже отсчитанные минуты паузы обнулились бы.
             updates.pauseHistory = st.pauseHistory;
-            return db.ref('rounds/' + roundId).update(updates);
+            return db.ref('rounds/' + roundId).update(updates).then(function() {
+                if (typeof pestovoLogRounds === 'function') {
+                    pestovoLogRounds('round.pause.repeat', (typeof currentLang !== 'undefined' && currentLang === 'en' ? 'Round already paused, note updated' : 'Раунд уже на паузе, причина обновлена') + (reason ? ': ' + reason : ''),
+                        { roundId: roundId, reason: reason || '', by: userName || '' });
+                }
+            });
         }
         var history = st.pauseHistory.slice();
         history.push({
@@ -4397,7 +4402,12 @@ function roundPause(roundId, roundData, reason, userName, userId) {
         });
         updates.pausedAt = now;
         updates.pauseHistory = history;
-        return db.ref('rounds/' + roundId).update(updates);
+        return db.ref('rounds/' + roundId).update(updates).then(function() {
+            if (typeof pestovoLogRounds === 'function') {
+                pestovoLogRounds('round.pause', (typeof currentLang !== 'undefined' && currentLang === 'en' ? 'Round paused' : 'Раунд на паузе') + (reason ? ': ' + reason : ''),
+                    { roundId: roundId, reason: reason || '', by: userName || '' });
+            }
+        });
     });
 }
 
@@ -4442,6 +4452,11 @@ function roundResume(roundId, roundData, userName, userId) {
                 return Promise.resolve();
             }
         }).then(function() {
+            if (typeof pestovoLogRounds === 'function') {
+                pestovoLogRounds('round.resume', (typeof currentLang !== 'undefined' && currentLang === 'en' ? 'Round resumed' : 'Раунд продолжен') +
+                    (duration ? (typeof currentLang !== 'undefined' && currentLang === 'en' ? ', pause ' : ', пауза ') + Math.round(duration / 60000) + (typeof currentLang !== 'undefined' && currentLang === 'en' ? ' min' : ' мин') : ''),
+                    { roundId: roundId, pauseMs: Math.round(duration), by: userName || '' });
+            }
             return { resumed: true, durationMs: duration, totalMs: newTotal };
         });
     });
@@ -4635,6 +4650,15 @@ function roundForceFinishPlayer(roundId, a2, a3, a4, a5) {
     }
 
     return db.ref('rounds/' + roundId).update(finishUpdate).then(function() {
+        if (typeof pestovoLogRounds === 'function') {
+            var en = typeof currentLang !== 'undefined' && currentLang === 'en';
+            pestovoLogRounds(pending.length ? 'round.finish.player' : 'round.finish',
+                (en ? 'Card closed: ' : 'Закрыта карточка: ') + (p.name || pName) +
+                (pending.length ? (en ? ', remaining: ' : ', осталось: ') + pending.length : (en ? ' — round completed' : ' — раунд завершён')) +
+                (reason ? (en ? ' (reason: ' : ' (причина: ') + reason + ')' : ''),
+                { roundId: roundId, playerId: pid, playerName: p.name || pName, remaining: pending.length,
+                  gross: stats.gross, holes: stats.holesPlayed, forced: true, reason: reason || '', by: finisherName || '' });
+        }
         try {
             saveHistoryEntry(pid, roundId, roundData, p, stats);
         } catch (e) { console.warn("[silent]", e); }
@@ -4691,6 +4715,13 @@ function roundForceFinishAll(roundId, roundData, reason, finisherName) {
     });
 
     return db.ref('rounds/' + roundId).update(finishUpdate).then(function() {
+        if (typeof pestovoLogRounds === 'function') {
+            var enAll = typeof currentLang !== 'undefined' && currentLang === 'en';
+            pestovoLogRounds('round.finish.all', (enAll ? 'Round completed by admin: ' : 'Раунд завершён администратором: ') +
+                Object.keys(players).length + (enAll ? ' player(s)' : ' игрок(ов)') +
+                (reason ? (enAll ? ' (reason: ' : ' (причина: ') + String(reason).trim() + ')' : ''),
+                { roundId: roundId, players: Object.keys(players).length, reason: String(reason || '').trim(), by: finisherName || '' });
+        }
         return db.ref('rounds/' + roundId).once('value');
     }).then(function(sn) {
         var fresh = sn && sn.val();
@@ -5660,6 +5691,12 @@ function sweepStaleRounds(data) {
             pauseReason: null
         };
         db.ref('rounds/' + roundId).update(update).then(function() {
+            if (typeof pestovoLogRounds === 'function') {
+                pestovoLogRounds('round.autoclose', (typeof currentLang !== 'undefined' && currentLang === 'en'
+                        ? 'Round closed automatically (it was not finished on its start day)'
+                        : 'Раунд закрыт автоматически (не был завершён в день старта)'),
+                    { roundId: roundId, startTime: roundData.startTime || 0, tournamentId: roundData.tournamentId || '' });
+            }
             // Все раунды турнира могут оказаться завершёнными после этого
             // авто-закрытия — проверяем и закрываем сам турнир автоматически.
             if (roundData.tournamentId) {
@@ -6058,6 +6095,12 @@ function pestovoAutoFinishTournament(tnId) {
             roundsCompleted: ids.length
         }).then(function() {
             __pestovoTnAutoFinishDone[tnId] = true;
+            if (typeof pestovoLogTournaments === 'function') {
+                pestovoLogTournaments('tournament.finish.auto', (typeof currentLang !== 'undefined' && currentLang === 'en'
+                        ? 'Tournament finished automatically: all rounds are completed'
+                        : 'Турнир завершён автоматически: все раунды закрыты'),
+                    { tournamentId: tnId, rounds: ids.length, name: (tournament && tournament.name) || '', roundsCompleted: ids.length });
+            }
             // Уведомление о завершении и о доступном протоколе — ТОЛЬКО
             // администратору: игроки не должны видеть служебное сообщение
             // о протоколе завершения (он нужен судейской коллегии).

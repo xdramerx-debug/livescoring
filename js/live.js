@@ -821,6 +821,11 @@ function pestovoCreateRound() {
         // В одиночном раунде подключать некого.
         if (pOrder.length > 1) prewarmInviteQrImages(newRoundId, players);
         ref.set(data).then(function() {
+            if (typeof pestovoLogRounds === 'function') {
+                pestovoLogRounds('round.create', (typeof currentLang !== 'undefined' && currentLang === 'en' ? 'Round created: ' : 'Создан раунд: ') +
+                    (Object.keys(players).length) + (typeof currentLang !== 'undefined' && currentLang === 'en' ? ' player(s)' : ' игрок(ов)'),
+                    { roundId: newRoundId, holes: holeRange, players: pOrder.length, names: pOrder.map(function(id) { return (players[id] && players[id].name) || id; }).join(', '), tournamentId: (data && data.tournamentId) || '' });
+            }
             toast(t('msg_round_started'));
             // Флаг снимаем до перехода: страница может не уйти (jsdom/тест,
             // блокировка навигации), и повторный старт должен работать.
@@ -828,6 +833,10 @@ function pestovoCreateRound() {
             window.location.href = 'setup-round.html?round=' + newRoundId;
         }).catch(function(err) {
             groupStarting = false;
+            if (typeof pestovoLogRounds === 'function') {
+                pestovoLogRounds('round.create.fail', (currentLang === 'en' ? 'Round was not created: ' : 'Раунд не создан: ') + (err && err.message ? err.message : err),
+                    { players: pOrder.length, names: fullNamesForCheck.join(', ') });
+            }
             toast('⚠️ Ошибка запуска раунда: ' + err.message, 'error');
         });
     }).catch(function(err) {
@@ -2605,6 +2614,14 @@ function doFinishGroupRound() {
             });
         };
         return writeOwnCard().then(function() {
+            if (typeof pestovoLogRounds === 'function') {
+                var enFin = currentLang === 'en';
+                pestovoLogRounds(pending.length ? 'round.finish.player' : 'round.finish',
+                    (enFin ? 'Card handed in: ' : 'Сдана карточка: ') + (finisherName || finisherUid || '—') +
+                    (pending.length ? (enFin ? ', remaining: ' : ', осталось: ') + pending.length : (enFin ? ' — round completed' : ' — раунд завершён')),
+                    { roundId: curRid, playerId: finisherUid || '', playerName: finisherName || '', remaining: pending.length,
+                      tournamentId: (curRoundData && curRoundData.tournamentId) || '' });
+            }
             try {
                 var pObj = curRoundData && curRoundData.players && curRoundData.players[finisherUid];
                 if (pObj && typeof saveHistoryEntry === 'function') {

@@ -24,7 +24,7 @@
     <script src="js/design-system.js?v=b78132a0"></script>
     <link rel="stylesheet" href="css/fonts-local.css?v=8523462a">
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link rel="stylesheet" href="css/fontawesome-subset.css?v=d9d24dcb">
+    <link rel="stylesheet" href="css/fontawesome-subset.css?v=ba7d2972">
     <script defer src="js/clarity.js?v=2804c967"></script>
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/design-history.css?v=88bc27c1">
@@ -133,6 +133,7 @@
                 <button class="admin-tab" data-act="switchTab" data-arg="integrations" type="button" aria-pressed="false" data-i18n="ui_74fc14c766">Интеграции</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="scoreaudit" data-i18n="tab_scoreaudit" type="button" aria-pressed="false">Журнал счёта 🕒</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="hcplog" data-i18n="tab_hcplog" type="button" aria-pressed="false">Журнал гандикапов 📈</button>
+                <button class="admin-tab" data-act="switchTab" data-arg="applog" data-i18n="tab_applog" type="button" aria-pressed="false">Журнал событий 📜</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="broadcasts" data-i18n="tab_broadcasts" type="button" aria-pressed="false">Анонсы 📢</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="data" data-i18n="tab_data" type="button" aria-pressed="false">Данные</button>
             </div>
@@ -534,6 +535,38 @@
                     <button type="button" class="btn btn-danger btn-sm" data-act="erClear" data-i18n="ui_8965271d3c">Очистить</button>
                 </div>
                 <div id="er-results" aria-live="polite"></div>
+            </div>
+        </div>
+
+        <div id="tab-applog" class="admin-section hidden">
+            <div class="card">
+                <h2><i class="fas fa-scroll"></i> <span data-i18n="applog_title">Журнал событий приложения</span></h2>
+                <p style="color:var(--muted);font-size:13px;" data-i18n="applog_sub">Что происходит в приложении: входы игроков, создание и завершение раундов, правка счёта, турниры, игроки, настройки, очистка данных, ошибки. В отличие от журнала счёта здесь виден весь поток действий, а не только подтверждённые сервером удары по лункам.</p>
+                <div class="form-row" style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px;">
+                    <label class="form-group" style="flex:1;min-width:190px;"><span data-i18n="applog_search">Поиск по событию, имени, раунду</span><input id="al-search" class="form-input" type="search" placeholder="Иванов / round / создан" data-act="alRender" data-i18n-placeholder="applog_search_ph"></label>
+                    <label class="form-group"><span data-i18n="applog_period">Период</span>
+                        <select id="al-range" class="form-input" data-act="alRender">
+                            <option value="0" data-i18n="applog_range_all">— всё —</option>
+                            <option value="1" data-i18n="applog_range_1">Сутки</option>
+                            <option value="7" data-i18n="applog_range_7">7 дней</option>
+                            <option value="30" data-i18n="applog_range_30">30 дней</option>
+                        </select>
+                    </label>
+                    <label class="form-group"><span data-i18n="applog_depth">Глубина</span>
+                        <select id="al-limit" class="form-input" data-act="alLoad">
+                            <option value="200">200</option>
+                            <option value="400" selected>400</option>
+                            <option value="800">800</option>
+                            <option value="1500">1500</option>
+                        </select>
+                    </label>
+                    <button type="button" class="btn btn-og btn-sm" data-act="alRefresh"><i class="fas fa-rotate"></i> <span data-i18n="refresh_btn">Обновить</span></button>
+                    <button type="button" class="btn btn-ol btn-sm" id="al-live" data-act="alToggleLive" aria-pressed="false"><i class="fas fa-tower-broadcast"></i> <span data-i18n="applog_live">Живой режим</span></button>
+                    <button type="button" class="btn btn-ol btn-sm" id="al-csv" data-act="alExportCsv" disabled><i class="fas fa-file-csv"></i> <span data-i18n="applog_csv">CSV</span></button>
+                    <button type="button" class="btn btn-danger btn-sm" data-act="alClear"><i class="fas fa-trash"></i> <span data-i18n="applog_clear">Очистить</span></button>
+                </div>
+                <div id="al-cats" style="margin-bottom:6px;"></div>
+                <div id="al-results" aria-live="polite"></div>
             </div>
         </div>
 
@@ -1472,21 +1505,22 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.184.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.185.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
-<script defer src="js/firebase-config.js?v=715c9693"></script>
-<script type="module" src="dist/livescoring-modules.js?v=42ca968a"></script>
+<script defer src="js/firebase-config.js?v=b1950478"></script>
+<script defer src="js/log-center.js?v=abdb5276"></script>
+<script type="module" src="dist/livescoring-modules.js?v=0370b727"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
-<script defer src="js/utils.js?v=61b14756"></script>
+<script defer src="js/utils.js?v=97f1bb2c"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
 <script defer src="js/club-store.js?v=c61f6394"></script>
-<script defer src="js/admin-lazy.js?v=ce779ff5"></script>
-<script defer src="js/admin.js?v=445e57a4"></script>
+<script defer src="js/admin-lazy.js?v=da920fbe"></script>
+<script defer src="js/admin.js?v=cc139566"></script>
 <script defer src="js/admin-channels.js?v=e1c74f92"></script>
 <script defer src="js/admin-alerts.js?v=47469903"></script>
-<script defer src="js/score-write.js?v=568de45f"></script>
+<script defer src="js/score-write.js?v=a29630a0"></script>
 <script defer src="js/pwa.js?v=ac9c44fd"></script>
 <script type="text/plain" data-admin-lazy="xlsx" data-admin-src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/agr-registry.js?v=e391bcce"></script>
@@ -1495,7 +1529,7 @@
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/qr-code.js?v=2a26e819"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-core.js?v=44a79b06"></script>
-<script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-data.js?v=5318cc75"></script>
+<script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-data.js?v=7595cabb"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-io.js?v=a9001ebb"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-ui.js?v=d1d0beda"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/tn-mgr-sheet.js?v=184c2ba1"></script>
@@ -1505,25 +1539,26 @@
 <script type="text/plain" data-admin-lazy="scoreedit" data-admin-src="js/admin-scoreedit.js?v=703b7abe"></script>
 <script type="text/plain" data-admin-lazy="scoreaudit" data-admin-src="js/admin-score-audit.js?v=006f6f0e"></script>
 <script type="text/plain" data-admin-lazy="hcplog" data-admin-src="js/admin-hcp-log.js?v=792ec69e"></script>
-<script type="text/plain" data-admin-lazy="groups" data-admin-src="js/admin-groups.js?v=bffafbb3"></script>
+<script type="text/plain" data-admin-lazy="applog" data-admin-src="js/admin-app-log.js?v=9d77c2d0"></script>
+<script type="text/plain" data-admin-lazy="groups" data-admin-src="js/admin-groups.js?v=4857359d"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/name-variants.js?v=2b58f796"></script>
-<script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-players.js?v=d495f585"></script>
+<script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-players.js?v=22cf8de0"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-name-forms.js?v=c8aa11f8"></script>
-<script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=089f4c04"></script>
-<script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=b1441d0a"></script>
+<script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-exports.js?v=82422e36"></script>
+<script type="text/plain" data-admin-lazy="importexport" data-admin-src="js/admin-players-excel.js?v=de92a032"></script>
 <script type="text/plain" data-admin-lazy="rusgolf" data-admin-src="js/admin-agr.js?v=4ce8e28c"></script>
 <script type="text/plain" data-admin-lazy="clubbase" data-admin-src="js/admin-club-base.js?v=a5cb7578"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/pin-position.js?v=63d36323"></script>
-<script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=11e8152b"></script>
+<script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-positions.js?v=fafad81e"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-paste.js?v=4611c81f"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import.js?v=425789b6"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-v2.js?v=d363d104"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-excel.js?v=7f8546d4"></script>
-<script type="text/plain" data-admin-lazy="display" data-admin-src="js/admin-display.js?v=a7eae245"></script>
+<script type="text/plain" data-admin-lazy="display" data-admin-src="js/admin-display.js?v=22a230b2"></script>
 <script type="text/plain" data-admin-lazy="entry" data-admin-src="js/entry-scorecard.js?v=9b8c4167"></script>
 <script type="text/plain" data-admin-lazy="entry" data-admin-src="js/admin-entry-scorecard.js?v=9e8944c5"></script>
 <script type="text/plain" data-admin-lazy="design" data-admin-src="js/design-admin.js?v=92d8e512"></script>
-<script type="text/plain" data-admin-lazy="broadcasts" data-admin-src="js/admin-broadcasts.js?v=f76a4469"></script>
+<script type="text/plain" data-admin-lazy="broadcasts" data-admin-src="js/admin-broadcasts.js?v=106861ca"></script>
 <script type="text/plain" data-admin-lazy="designhistory" data-admin-src="js/design-history-data.js?v=deecb4d4"></script>
 <script type="text/plain" data-admin-lazy="designhistory" data-admin-src="js/admin-design-history.js?v=1c9ccfd1"></script>
 </body>

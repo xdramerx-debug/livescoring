@@ -326,6 +326,17 @@ function saveAdmPlayerEditor(event) {
         renderAdmPlayersList(admPlayersLastData);
         closeAdmPlayerEditor();
         if (typeof toast === 'function') toast(currentLang === 'en' ? '✅ Player profile updated.' : '✅ Данные игрока обновлены.', 'success');
+        if (typeof pestovoLogPlayers === 'function') {
+            var enP = currentLang === 'en';
+            var changedFields = Object.keys(patch).filter(function(k) {
+                if (k === 'profileUpdatedAt' || k === 'profileUpdatedBy') return false;
+                return String(current[k] == null ? '' : current[k]) !== String(patch[k] == null ? '' : patch[k]);
+            });
+            pestovoLogPlayers('player.edit', (enP ? 'Player profile updated: ' : 'Изменён профиль игрока: ') + name +
+                (changedFields.length ? ' (' + changedFields.join(', ') + ')' : ''),
+                { playerId: id, playerName: name, fields: changedFields.join(', '),
+                  oldHcp: prevHcpForLog == null ? '' : prevHcpForLog, newHcp: hcp.value });
+        }
         var hcpChanged = prevHcpForLog == null || !isFinite(prevHcpForLog) || Math.abs(prevHcpForLog - Number(hcp.value)) > 0.0001;
         if (hcpChanged && typeof pestovoLogHcpChange === 'function') {
             pestovoLogHcpChange({
@@ -422,6 +433,10 @@ function changeRole(id, newRole, name) {
         return;
     }
     db.ref('users/' + id + '/role').set(newRole).then(function() {
+        if (typeof pestovoLogPlayers === 'function') {
+            pestovoLogPlayers('player.role', (currentLang === 'en' ? 'New role: ' : 'Новая роль: ') + (name || id) + ' → ' + roleText,
+                { playerId: id, playerName: name || '', role: newRole });
+        }
         toast('✅ ' + (name || 'User') + (currentLang === 'en' ? ' is now ' : ' теперь ') + roleText);
     }).catch(function(err) {
         toast('❌ Error: ' + (err && err.message ? err.message : err), 'error');
@@ -597,6 +612,10 @@ function deletePlayer(id, name) {
         // поэтому нужно триггерить обновление списка в открытых формах.
         if (typeof syncKnownPlayersCache === 'function') syncKnownPlayersCache();
         if (typeof loadAdmPlayers === 'function') loadAdmPlayers();
+        if (typeof pestovoLogPlayers === 'function') {
+            pestovoLogPlayers('player.delete', (currentLang === 'en' ? 'Player deleted with all mentions: ' : 'Игрок удалён вместе с упоминаниями: ') + (name || id),
+                { playerId: id, playerName: name || '' });
+        }
         toast(currentLang === 'en' ? '🗑️ Player deleted everywhere' : '🗑️ Игрок полностью удалён');
     };
 
@@ -626,6 +645,10 @@ function clearPlayerHistory(userId, userName) {
                 bestStableford: null
             });
 
+            if (typeof pestovoLogPlayers === 'function') {
+                pestovoLogPlayers('player.history.clear', (currentLang === 'en' ? 'Round history cleared: ' : 'Очищена история раундов: ') + (userName || userId),
+                    { playerId: userId, playerName: userName || '' });
+            }
             toast(currentLang === 'en' ? 'History cleared for ' + userName : 'История раундов игрока ' + userName + ' очищена', 'success');
             if (typeof vib === 'function') vib([50, 30, 50]);
             if (typeof loadAdmPlayers === 'function') loadAdmPlayers();
@@ -732,6 +755,10 @@ function createPlayerInAdmin() {
             }
             try { localStorage.setItem('pestovo_cached_users', JSON.stringify(cachedRegisteredUsers)); } catch (e) { console.warn("[silent]", e); }
         }
+        if (typeof pestovoLogPlayers === 'function') {
+            pestovoLogPlayers('player.create.duplicate', (currentLang === 'en' ? 'Existing player updated instead of a duplicate: ' : 'Вместо дубликата обновлён игрок: ') + name + ' (HCP ' + fmtExactHcp(parsedHcp) + ')',
+                { playerId: foundDupId, playerName: name, handicap: parsedHcp });
+        }
         toast((currentLang === 'en' ? '🔄 Player ' : '🔄 Игрок ') + name + (currentLang === 'en' ? ' updated (HCP ' : ' обновлён (HCP ') + fmtExactHcp(parsedHcp) + ') — ' + (currentLang === 'en' ? 'duplicate avoided' : 'дубликат предотвращён'), 'success');
         if (typeof loadAdmPlayers === 'function') loadAdmPlayers();
         nameInp.value = '';
@@ -771,6 +798,10 @@ function createPlayerInAdmin() {
         try { localStorage.setItem('pestovo_cached_users', JSON.stringify(cachedRegisteredUsers)); } catch (e) { console.warn("[silent]", e); }
     }
 
+    if (typeof pestovoLogPlayers === 'function') {
+        pestovoLogPlayers('player.create', (currentLang === 'en' ? 'Player created in admin: ' : 'Создан игрок в админке: ') + name,
+            { playerId: newId, playerName: name, handicap: parsedHcp, role: role, gender: gender });
+    }
     toast(currentLang === 'en' ? '🎉 Player ' + name + ' created!' : '🎉 Игрок ' + name + ' создан!', 'success');
     if (typeof vib === 'function') vib([50, 30, 50]);
     nameInp.value = '';

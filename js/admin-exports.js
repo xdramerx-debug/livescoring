@@ -70,6 +70,10 @@ function exportAllRoundsCSV() {
         document.body.appendChild(link);
         link.click();
         link.remove();
+        if (typeof pestovoLogData === 'function') {
+            pestovoLogData('data.export.csv', (currentLang === 'en' ? 'Rounds exported to CSV: ' : 'Экспорт раундов в CSV: ') + rounds.length,
+                { rounds: rounds.length });
+        }
         toast('📄 Full CSV archive exported!', 'success');
     }).catch(function(err) {
         toast('❌ ' + (currentLang === 'en' ? 'Export failed: ' : 'Ошибка экспорта: ') + (err && err.message || err), 'error');
@@ -90,7 +94,7 @@ function downloadJSONBackup() {
     var nodes = ['users', 'settings', 'rounds', 'tournaments', 'protocols', 'markers',
                  'markerAssignments', 'alerts', 'broadcasts', 'leaderboard', 'reactions',
                  'tnTemplates', 'tnDrafts', 'push_subscriptions', 'scoreAudit',
-                 'hcpLog', 'errorReports'];
+                 'hcpLog', 'errorReports', 'appLogs'];
     var result = {};
     var failed = [];
     var chain = Promise.resolve();
@@ -104,6 +108,11 @@ function downloadJSONBackup() {
         });
     });
     chain.then(function() {
+        if (typeof pestovoLogData === 'function') {
+            pestovoLogData('data.backup', (currentLang === 'en' ? 'JSON backup downloaded: ' : 'Скачан бэкап JSON: ') + nodes.length +
+                (currentLang === 'en' ? ' node(s)' : ' веток') + (failed.length ? (currentLang === 'en' ? ', failed: ' : ', не удалось: ') + failed.join(', ') : ''),
+                { nodes: nodes.length, failed: failed.join(', ') });
+        }
         var jsonStr = JSON.stringify(result, null, 2);
         var blob = new Blob([jsonStr], { type: 'application/json' });
         var url = URL.createObjectURL(blob);

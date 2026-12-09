@@ -193,6 +193,9 @@ function adminLogin(evt) {
             }
         } catch (e) {}
         grantMasterAdminAccess();
+        if (typeof pestovoLogAuth === 'function') {
+            pestovoLogAuth('master.login', currentLang === 'en' ? 'Master password sign-in (tournament master) succeeded' : 'Вход по мастер-паролю (мастер турнира) выполнен', { via: 'server' });
+        }
         if (passInp) passInp.value = '';
         // Открываем админку даже если hasAdminPanelAccess ещё false из-за
         // не подгруженного currentUserData — fallback внутри openAdminPanel.
@@ -238,6 +241,11 @@ function adminLogin(evt) {
                 } catch (e) {
                     openAdminPanel();
                 }
+                if (typeof pestovoLogAuth === 'function') {
+                    pestovoLogAuth('master.login.offline', currentLang === 'en'
+                        ? 'Master password accepted locally (server unavailable, no server rights)'
+                        : 'Мастер-пароль принят локально (сервер недоступен, без серверных прав)', { via: 'local-fallback' });
+                }
                 toast(currentLang === 'en'
                     ? '⚠️ Server unavailable (internal), opened admin panel locally. Deploy functions to get full rights.'
                     : '⚠️ Сервер недоступен (internal), админка открыта локально. Задеплойте функции для полных прав.', 'info');
@@ -251,6 +259,11 @@ function adminLogin(evt) {
         var messages = currentLang === 'en'
             ? { 'functions/failed-precondition': (msg || 'Master password is not configured on the server.') + ' Set the secret TOURNAMENT_MASTER_PASSWORD_HASH and redeploy functions.', 'functions/permission-denied': 'Incorrect master password.', 'functions/resource-exhausted': 'Too many attempts. Try again in 15 minutes.', 'functions/internal': 'Server error (internal). Try again or deploy functions. Password 55555 opens a local fallback without server rights.' }
             : { 'functions/failed-precondition': (msg || 'Мастер-пароль не настроен на сервере.') + ' Установите секрет TOURNAMENT_MASTER_PASSWORD_HASH и задеплойте функции заново.', 'functions/permission-denied': 'Неверный мастер-пароль.', 'functions/resource-exhausted': 'Слишком много попыток. Повторите через 15 минут.', 'functions/internal': 'Ошибка сервера (internal). Попробуйте ещё раз или задеплойте функции. Пароль 55555 откроет локальный fallback без серверных прав.' };
+        if (typeof pestovoLogAuth === 'function') {
+            pestovoLogAuth('master.login.fail', currentLang === 'en'
+                ? 'Master password sign-in failed: ' + (code || 'no-code')
+                : 'Неудачный вход по мастер-паролю: ' + (code || 'без кода'), { code: code || '' });
+        }
         showAdminLoginError(messages[code] || (currentLang === 'en' ? 'Login error: ' : 'Ошибка входа: ') + msg);
     });
 }
@@ -275,6 +288,9 @@ function adminLogout() {
     if (contentEl) contentEl.classList.add('hidden');
     if (logoutBtn) logoutBtn.classList.add('hidden');
 
+    if (typeof pestovoLogAuth === 'function') {
+        pestovoLogAuth('admin.logout', currentLang === 'en' ? 'Signed out of the admin panel' : 'Выход из админки', { master: !!masterSession });
+    }
     toast(currentLang === 'en' ? 'Logged out of admin panel' : 'Вышли из админки', 'info');
     if (typeof applyPageVisibilitySettings === 'function') applyPageVisibilitySettings();
 }
@@ -308,6 +324,10 @@ function openAdminPanel() {
     if (contentEl) contentEl.classList.remove('hidden');
     if (logoutBtn) logoutBtn.classList.remove('hidden');
 
+    if (typeof pestovoLogAuth === 'function') {
+        pestovoLogAuth('admin.open', currentLang === 'en' ? 'Admin panel opened' : 'Открыта админка',
+            { admin: !!isFirebaseAdmin(), master: !isFirebaseAdmin() });
+    }
     if (typeof loadAdmRounds === 'function') loadAdmRounds(); // js/admin-groups.js
     if (typeof loadAdmGroups === 'function') loadAdmGroups(); // js/admin-groups.js
     if (typeof loadAdmPlayers === 'function') loadAdmPlayers(); // js/admin-players.js
@@ -448,6 +468,9 @@ function switchTabApply(t, b) {
     // Ошибки клиентов живут в той же вкладке диагностики (узел errorReports).
     if (t === 'scoreaudit' && typeof erLoad === 'function') erLoad();
     if (t === 'hcplog' && typeof hcpLogLoad === 'function') hcpLogLoad();
+    // Журнал событий приложения (js/admin-app-log.js, узел appLogs):
+    // весь поток действий — входы, раунды, счёт, турниры, настройки.
+    if (t === 'applog' && typeof alLoad === 'function') alLoad();
     // Менеджер турниров (js/tn-mgr*.js): монтируем лениво, когда вкладка
     // открыта впервые, далее просто перерисовываем текущий вид.
     if (t === 'tnmanager' && typeof TnMgr !== 'undefined') {

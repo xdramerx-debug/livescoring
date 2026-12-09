@@ -1168,6 +1168,10 @@ function savePestovoDisplaySettings(scope) {
     renderPestovoDisplayAdmin(scope);
     if (status) status.textContent = currentLang === 'en' ? 'Saving shared settings…' : 'Сохраняем общие настройки…';
     db.ref(PESTOVO_DISPLAY_CONFIGS[scope].firebase).set(payload).then(function() {
+        if (typeof pestovoLogSettings === 'function') {
+            pestovoLogSettings('display.save', (currentLang === 'en' ? 'Display settings saved for: ' : 'Сохранены настройки отображения: ') + scope,
+                { scope: scope, reset: !!resetToGlobal, path: PESTOVO_DISPLAY_CONFIGS[scope].firebase });
+        }
         setPestovoDisplaySettings(scope, payload);
         pestovoDisplayEditorDrafts[scope] = null;
         pestovoDisplayEditorDirty[scope] = false;

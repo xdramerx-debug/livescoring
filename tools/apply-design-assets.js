@@ -20,7 +20,7 @@ var NEW_VERSION = '1.35.0';
 var OLD_VERSION = '1.34.0';
 
 var BUMPS = [
-    ['js/utils.js?v=39', 'js/utils.js?v=40'],
+    ['js/utils.js?v=a1e64690', 'js/utils.js?v=a1e64690'],
     ['js/admin.js?v=25', 'js/admin.js?v=26']
 ];
 

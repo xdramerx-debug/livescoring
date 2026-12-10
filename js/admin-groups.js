@@ -817,7 +817,7 @@ function clearRounds() {
         toast(en ? 'No database connection: local sessions cleared' : 'Нет соединения с базой: локальные сессии очищены', 'info');
         return Promise.resolve();
     }
-    return wipeEnsureServerSession().then(function(sessionErr) {
+    return wipeSessionProblem().then(function(sessionErr) {
         if (sessionErr) { wipeSessionToast(sessionErr); return; }
 
         return wipeDatabase('rounds').then(function(res) {
@@ -864,7 +864,7 @@ function clearAllData() {
         toast(en ? 'All data deleted (offline caches)' : 'Все данные удалены (локальные кэши)', 'info');
         return Promise.resolve();
     }
-    return wipeEnsureServerSession().then(function(sessionErr) {
+    return wipeSessionProblem().then(function(sessionErr) {
         if (sessionErr) { wipeSessionToast(sessionErr); return; }
 
         return wipeDatabase('all').then(function(res) {
@@ -984,7 +984,7 @@ function wipeEverything() {
         finish({ ok: true, via: 'offline', failures: [], keptSelf: false });
         return Promise.resolve();
     }
-    return wipeEnsureServerSession().then(function(sessionErr) {
+    return wipeSessionProblem().then(function(sessionErr) {
         if (sessionErr) { wipeSessionToast(sessionErr); return; }
         return wipeDatabase('all').then(finish).catch(function(err) {
             toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +

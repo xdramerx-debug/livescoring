@@ -5488,9 +5488,18 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
     function writeEntry() {
         db.ref('users/'+userId+'/history').push(entry);
         db.ref('users/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;});
+        // Статистика в usersPublic (карточка/профиль игрока читают её оттуда)
+        // должна обновиться сразу, а не ждать админского зеркалировщика.
+        try {
+            db.ref('usersPublic/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;});
+        } catch (e) {}
         if(stats.holesPlayed===getRoundHoleCount(rd)){
             db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
             db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;});
+            try {
+                db.ref('usersPublic/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
+                db.ref('usersPublic/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;});
+            } catch (e) {}
         }
         // Гостевой профиль: гарантируем имя в users/<id>, чтобы админский
         // зеркалировщик (syncPublicProfilesMirror) не счёл запись «без имени» и

@@ -2628,15 +2628,23 @@ function doFinishGroupRound() {
                     { roundId: curRid, playerId: finisherUid || '', playerName: finisherName || '', remaining: pending.length,
                       tournamentId: (curRoundData && curRoundData.tournamentId) || '' });
             }
+            var historyPromise = Promise.resolve();
             try {
                 var pObj = curRoundData && curRoundData.players && curRoundData.players[finisherUid];
-                if (pObj && typeof saveHistoryEntry === 'function') {
+                if (pObj) {
                     var order = getRoundOrder(curRoundData);
                     var st = calcRoundStats(pObj.scores || {}, pObj.fieldHcp || 0, pObj.exactHcp || 0, order);
-                    saveHistoryEntry(finisherUid, curRid, curRoundData, pObj, st);
+                    if (typeof savePlayerRoundHistory === 'function') {
+                        historyPromise = savePlayerRoundHistory(finisherUid, curRid, curRoundData, pObj, st);
+                    } else if (typeof saveHistoryEntry === 'function') {
+                        // Fallback: старая логика без резолва гостя.
+                        saveHistoryEntry(finisherUid, curRid, curRoundData, pObj, st);
+                    }
                 }
             } catch (e) { console.warn('[silent]', e); }
-            return db.ref('rounds/' + curRid).once('value');
+            return Promise.resolve(historyPromise).catch(function(e) { console.warn('[silent]', e); }).then(function() {
+                return db.ref('rounds/' + curRid).once('value');
+            });
         }).then(function(sn) {
             var fresh = sn && sn.val();
             if (!fresh || (finisherUid && fresh.status !== 'completed' && !(fresh.finishedPlayers && fresh.finishedPlayers[finisherUid]))) {
@@ -2652,16 +2660,21 @@ function doFinishGroupRound() {
 
             // Дедупликацию истории выполняем при полном завершении, но ошибка
             // истории не должна скрывать уже сохранённую счётную карточку.
+            // saveHistory() возвращает Promise (резолв гостей + запись истории) —
+            // дожидаемся, иначе навигация после завершения может оборвать создание
+            // игрока, которого не было в справочнике (players.html).
             if (fresh.status !== 'completed' || typeof pestovoClaimRoundHistory !== 'function') return fresh;
             return pestovoClaimRoundHistory(curRid).then(function(claimed) {
                 if (claimed && typeof saveHistory === 'function') {
-                    try { saveHistory(curRid, fresh); } catch (e) { console.warn('[silent]', e); }
+                    try {
+                        return Promise.resolve(saveHistory(curRid, fresh)).catch(function(e) { console.warn('[silent]', e); });
+                    } catch (e) { console.warn('[silent]', e); }
                 }
-                return fresh;
+                return null;
             }).catch(function(err) {
                 console.warn('[silent]', err);
-                return fresh;
-            });
+                return null;
+            }).then(function() { return fresh; });
         });
     };
 

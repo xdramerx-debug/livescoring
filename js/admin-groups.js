@@ -512,7 +512,47 @@ function wipeIsEn() {
 
 // Есть ли серверная Firebase-сессия. В «локальном» входе по 55555 (когда
 // callable недоступна) auth.currentUser пуст, и любая запись в базу будет
-// отклонена правилами — честно сообщаем об этом до начала очистки.
+// отклонена правилами. Отдельный случай: мастер залогинен, но custom-token
+// уже истёк (tournamentMasterUntil в прошлом) — панель ещё открыта, а вот
+// серверная функция и правила БД удаление отклонят, из-за чего игроки/раунды
+// останутся. Поэтому для мастера проверяем срок токена до попытки очистки.
+function wipeSessionProblem() {
+    return new Promise(function(resolve) {
+        try {
+            if (typeof auth === 'undefined' || !auth) { resolve(null); return; }
+            var user = auth.currentUser;
+            if (!user) {
+                resolve({
+                    reason: 'no-session',
+                    en: 'No server session: sign in again (master password or an admin account) — nothing was deleted.',
+                    ru: 'Нет серверной сессии: войдите в админку заново (мастер-пароль или аккаунт администратора) — данные НЕ удалены.'
+                });
+                return;
+            }
+            if (user.uid !== 'tournament-master') { resolve(null); return; }
+            user.getIdTokenResult().then(function(result) {
+                var claims = (result && result.claims) || {};
+                var until = Number(claims.tournamentMasterUntil || 0);
+                if (claims.tournamentMaster === true && until > Date.now()) {
+                    resolve(null);
+                    return;
+                }
+                resolve({
+                    reason: 'master-expired',
+                    en: 'Master session expired: sign in again with the master password, then press delete again. Nothing was deleted.',
+                    ru: 'Сессия мастера истекла: войдите в админку заново по мастер-паролю, затем нажмите удаление ещё раз. Данные НЕ удалены.'
+                });
+            }).catch(function() {
+                // Не удалось проверить (сеть и т.п.) — даём реальной попытке
+                // удаления самой вернуть понятную ошибку.
+                resolve(null);
+            });
+        } catch (e) {
+            resolve(null);
+        }
+    });
+}
+
 function wipeHasServerSession() {
     try {
         if (typeof auth !== 'undefined' && auth && !auth.currentUser) return false;
@@ -542,10 +582,19 @@ function wipeKeepSelfUid() {
     return isAdmin ? uid : null;
 }
 
+function wipeSessionToast(problem) {
+    var en = wipeIsEn();
+    var msg = problem && (en ? problem.en : problem.ru);
+    if (!msg) {
+        msg = en
+            ? '⚠️ No server session: sign in again (master password or admin account) — nothing was deleted'
+            : '⚠️ Нет серверной сессии: войдите в админку заново (мастер-пароль или аккаунт администратора) — данные НЕ удалены';
+    }
+    toast('⚠️ ' + msg, 'error');
+}
+
 function wipeNoSessionToast() {
-    toast(wipeIsEn()
-        ? '⚠️ No server session: log in again (master password or admin account) — nothing was deleted'
-        : '⚠️ Нет серверной сессии: войдите в админку заново (мастер-пароль или аккаунт администратора) — данные НЕ удалены', 'error');
+    wipeSessionToast(null);
 }
 
 // ── Удаление из браузера (когда Cloud Function недоступна) ─────────────────
@@ -579,8 +628,46 @@ function wipeBranchChildren(path, chunkSize, keepKeys) {
     });
 }
 
+// Глубокое удаление (для веток, где правила разрешают запись только на
+// глубоких листьях, напр. markers/<rid>/<pid>/<hole>). Читает ветку,
+// собирает пути листьев и обнуляет их чанками.
+function wipeBranchDeep(path, maxDepth, chunkSize) {
+    var chunk = chunkSize || 200;
+    return db.ref(path).once('value').then(function(sn) {
+        var val = sn.val();
+        if (!val || typeof val !== 'object') return { path: path, ok: true, mode: 'deep-empty', count: 0 };
+        var paths = [];
+        function walk(node, prefix, depth) {
+            if (node === null || typeof node !== 'object' || Array.isArray(node) || depth >= maxDepth) {
+                paths.push(prefix);
+                return;
+            }
+            var keys = Object.keys(node);
+            if (!keys.length) { paths.push(prefix); return; }
+            keys.forEach(function(k) { walk(node[k], prefix + '/' + k, depth + 1); });
+        }
+        Object.keys(val).forEach(function(k) { walk(val[k], path + '/' + k, 1); });
+        var done = 0;
+        var chain = Promise.resolve();
+        for (var i = 0; i < paths.length; i += chunk) {
+            (function(part) {
+                chain = chain.then(function() {
+                    var updates = {};
+                    part.forEach(function(p) { updates[p] = null; });
+                    return db.ref().update(updates).then(function() { done += part.length; });
+                });
+            })(paths.slice(i, i + chunk));
+        }
+        return chain.then(function() { return { path: path, ok: true, mode: 'deep', count: done }; });
+    }).catch(function(err) {
+        return { path: path, ok: false, mode: 'deep', error: err };
+    });
+}
+
 // Удаляет ветку целиком; если правила запрещают запись в саму ветку —
 // удаляет всех её детей по отдельности (работает и без новых правил БД).
+// Для markers правила разрешают запись только на листьях (hole), поэтому
+// при неудаче уходим в глубокое удаление.
 function wipeDbBranch(path, opts) {
     opts = opts || {};
     var keepKeys = opts.keepKeys || null;
@@ -593,6 +680,14 @@ function wipeDbBranch(path, opts) {
         return wipeBranchChildren(path, opts.chunkSize, keepKeys).then(function(count) {
             return { path: path, ok: true, mode: 'children', count: count };
         }, function(err) {
+            if (path === 'markers') {
+                return wipeBranchDeep(path, 3, opts.chunkSize).then(function(r) {
+                    if (r && r.ok) return r;
+                    return { path: path, ok: false, mode: 'deep', error: (r && r.error) || err || branchErr };
+                }, function(deepErr) {
+                    return { path: path, ok: false, mode: 'deep', error: deepErr || err || branchErr };
+                });
+            }
             return { path: path, ok: false, mode: 'children', error: err || branchErr };
         });
     });
@@ -646,7 +741,9 @@ function wipeDatabase(scope) {
             chain = chain.then(function() {
                 return wipeDbBranch(path, {
                     chunkSize: 200,
-                    keepKeys: (path === 'users' && keepUid) ? [keepUid] : null
+                    // Сохраняем свой аккаунт админа и в users, и в usersPublic —
+                    // иначе зеркало/список игроков теряют админа после browser-fallback.
+                    keepKeys: ((path === 'users' || path === 'usersPublic') && keepUid) ? [keepUid] : null
                 }).then(function(r) { results.push(r); });
             });
         });
@@ -671,6 +768,14 @@ function wipeFailureNames(failures) {
 function wipeResultToast(res, opts) {
     opts = opts || {};
     var en = wipeIsEn();
+    var failures = res.failures || [];
+    // Ветки, которые браузер объективно не может удалить по RTDB-правилам
+    // (нужен Admin SDK / серверная функция). Их «частичный» провал не должен
+    // маскировать успешное удаление игроков и раундов.
+    var BROWSER_LIMITED = { scoreAudit: 1, hcpLog: 1, markers: 1, tnDrafts: 1, push_subscriptions: 1, leaderboard: 1 };
+    var critical = failures.filter(function(f) { return !BROWSER_LIMITED[f.path]; });
+    var auxiliary = failures.filter(function(f) { return !!BROWSER_LIMITED[f.path]; });
+
     if (res.ok) {
         var base = opts.scope === 'rounds'
             ? (en ? 'All rounds and history deleted' : 'Все раунды и история удалены')
@@ -679,13 +784,26 @@ function wipeResultToast(res, opts) {
         toast(base, 'info');
         return;
     }
-    var names = wipeFailureNames(res.failures || []);
-    // Без серверной функции часть веток (scoreAudit, hcpLog, markers) клиент
-    // удалить не может — правила разрешают только точечные записи. Говорим
-    // это прямо, а не «нужны права администратора»: права есть, нет деплоя.
+
+    if (critical.length === 0 && auxiliary.length > 0) {
+        // Основные данные удалены; остались только ветки, недоступные браузеру.
+        var auxNames = wipeFailureNames(auxiliary);
+        var base2 = opts.scope === 'rounds'
+            ? (en ? 'Rounds and history deleted.' : 'Раунды и история удалены.')
+            : (en ? 'Players and rounds deleted.' : 'Игроки и раунды удалены.');
+        if (res.keptSelf) base2 += en ? ' (Your admin account was kept.)' : ' (Ваш аккаунт администратора сохранён.)';
+        base2 += en
+            ? ' Some service logs could not be removed by the browser (deploy the server function for a full wipe): ' + auxNames + '.'
+            : ' Часть служебных данных браузер не смог удалить (для полной очистки разверните серверную функцию): ' + auxNames + '.';
+        toast(base2, 'warn');
+        return;
+    }
+
+    var names = wipeFailureNames(failures);
+    var critNames = wipeFailureNames(critical);
     toast(en
-        ? '⚠️ Partially deleted. Not deleted: ' + names + '. Deploy the server function and rules: firebase deploy --only functions,database.'
-        : '⚠️ Удалено частично. Не удалось удалить: ' + names + '. Полное удаление делает серверная функция — разверните: firebase deploy --only functions,database.', 'error');
+        ? '⚠️ Deletion incomplete. Critical data NOT deleted: ' + critNames + '. Sign in again with a fresh admin/master session and retry. If it still fails, deploy the server function and rules: firebase deploy --only functions,database. (All failed: ' + names + ')'
+        : '⚠️ Удаление не завершено. Критичные данные НЕ удалены: ' + critNames + '. Войдите в админку заново (актуальная сессия администратора/мастера) и повторите. Если не поможет — разверните серверную функцию и правила: firebase deploy --only functions,database. (Не удалены: ' + names + ')', 'error');
 }
 
 // ── Кнопки админки ─────────────────────────────────────────────────────────
@@ -699,24 +817,26 @@ function clearRounds() {
         toast(en ? 'No database connection: local sessions cleared' : 'Нет соединения с базой: локальные сессии очищены', 'info');
         return Promise.resolve();
     }
-    if (!wipeHasServerSession()) { wipeNoSessionToast(); return Promise.resolve(); }
+    return wipeEnsureServerSession().then(function(sessionErr) {
+        if (sessionErr) { wipeSessionToast(sessionErr); return; }
 
-    return wipeDatabase('rounds').then(function(res) {
-        if (typeof pestovoLogData === 'function') {
-            pestovoLogData('data.clear.rounds', (en ? 'All rounds and history cleared' : 'Удалены все раунды и история') +
-                (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
-                { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'rounds' });
-        }
-        // Сбрасываем игровые сессии на всех устройствах.
-        safeAfterWipeStep(function() { if (typeof pestovoWipeLocalSessions === 'function') pestovoWipeLocalSessions(); });
-        safeAfterWipeStep(function() { db.ref('settings/sessions_reset_ts').set(Date.now()).catch(function() {}); });
-        safeAfterWipeStep(function() { if (typeof loadAdmRounds === 'function') loadAdmRounds(); });
-        safeAfterWipeStep(function() { if (typeof loadAdmGroups === 'function') loadAdmGroups(); });
-        safeAfterWipeStep(function() { if (typeof loadAdmPlayers === 'function') loadAdmPlayers(); });
-        wipeResultToast(res, { scope: 'rounds' });
-    }).catch(function(err) {
-        toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +
-            (en ? ' — data was NOT deleted' : ' — данные НЕ удалены'), 'error');
+        return wipeDatabase('rounds').then(function(res) {
+            if (typeof pestovoLogData === 'function') {
+                pestovoLogData('data.clear.rounds', (en ? 'All rounds and history cleared' : 'Удалены все раунды и история') +
+                    (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
+                    { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'rounds' });
+            }
+            // Сбрасываем игровые сессии на всех устройствах.
+            safeAfterWipeStep(function() { if (typeof pestovoWipeLocalSessions === 'function') pestovoWipeLocalSessions(); });
+            safeAfterWipeStep(function() { db.ref('settings/sessions_reset_ts').set(Date.now()).catch(function() {}); });
+            safeAfterWipeStep(function() { if (typeof loadAdmRounds === 'function') loadAdmRounds(); });
+            safeAfterWipeStep(function() { if (typeof loadAdmGroups === 'function') loadAdmGroups(); });
+            safeAfterWipeStep(function() { if (typeof loadAdmPlayers === 'function') loadAdmPlayers(); });
+            wipeResultToast(res, { scope: 'rounds' });
+        }).catch(function(err) {
+            toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +
+                (en ? ' — data was NOT deleted' : ' — данные НЕ удалены'), 'error');
+        });
     });
 }
 
@@ -744,32 +864,34 @@ function clearAllData() {
         toast(en ? 'All data deleted (offline caches)' : 'Все данные удалены (локальные кэши)', 'info');
         return Promise.resolve();
     }
-    if (!wipeHasServerSession()) { wipeNoSessionToast(); return Promise.resolve(); }
+    return wipeEnsureServerSession().then(function(sessionErr) {
+        if (sessionErr) { wipeSessionToast(sessionErr); return; }
 
-    return wipeDatabase('all').then(function(res) {
-        if (typeof pestovoLogData === 'function') {
-            pestovoLogData('data.clear.all', (en ? 'All players and rounds cleared' : 'Удалены все игроки и раунды') +
-                (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
-                { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'all' });
-        }
-        // Локальные кэши и «прячем» игроков: каждый шаг в своём try/catch,
-        // чтобы сбой локального кэша не выглядел как неудачное удаление.
-        safeAfterWipeStep(function() { if (typeof wipeLocalPlayerCaches === 'function') wipeLocalPlayerCaches(); });
-        safeAfterWipeStep(function() { localStorage.setItem('pestovo_deleted_player_ids', JSON.stringify([])); });
-        safeAfterWipeStep(function() { if (typeof pestovoWipeLocalSessions === 'function') pestovoWipeLocalSessions(); });
-        // Сброс ВСЕХ сессий на устройствах игроков (доступ к раундам,
-        // текущие лунки, FIO-сессии) — клиенты слушают этот ключ.
-        safeAfterWipeStep(function() { db.ref('settings/sessions_reset_ts').set(Date.now()).catch(function() {}); });
-        safeAfterWipeStep(function() { if (typeof syncKnownPlayersCache === 'function') syncKnownPlayersCache(); });
-        safeAfterWipeStep(function() { if (typeof loadAdmPlayers === 'function') loadAdmPlayers(); });
-        safeAfterWipeStep(function() { if (typeof loadAdmRounds === 'function') loadAdmRounds(); });
-        safeAfterWipeStep(function() { if (typeof loadAdmTournaments === 'function') loadAdmTournaments(); });
-        wipeResultToast(res, { scope: 'all' });
-        if (res.ok && typeof vib === 'function') { try { vib([60, 40, 60]); } catch (e) { console.warn("[silent]", e); } }
-    }).catch(function(err) {
-        // Ошибка базы: данные НЕ удалены — сообщаем честно.
-        toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +
-            (en ? ' — data was NOT deleted' : ' — данные НЕ удалены'), 'error');
+        return wipeDatabase('all').then(function(res) {
+            if (typeof pestovoLogData === 'function') {
+                pestovoLogData('data.clear.all', (en ? 'All players and rounds cleared' : 'Удалены все игроки и раунды') +
+                    (res && res.ok ? '' : (en ? ' — partially: ' : ' — частично: ') + wipeFailureNames((res && res.failures) || [])),
+                    { ok: !!(res && res.ok), via: (res && res.via) || '', scope: 'all' });
+            }
+            // Локальные кэши и «прячем» игроков: каждый шаг в своём try/catch,
+            // чтобы сбой локального кэша не выглядел как неудачное удаление.
+            safeAfterWipeStep(function() { if (typeof wipeLocalPlayerCaches === 'function') wipeLocalPlayerCaches(); });
+            safeAfterWipeStep(function() { localStorage.setItem('pestovo_deleted_player_ids', JSON.stringify([])); });
+            safeAfterWipeStep(function() { if (typeof pestovoWipeLocalSessions === 'function') pestovoWipeLocalSessions(); });
+            // Сброс ВСЕХ сессий на устройствах игроков (доступ к раундам,
+            // текущие лунки, FIO-сессии) — клиенты слушают этот ключ.
+            safeAfterWipeStep(function() { db.ref('settings/sessions_reset_ts').set(Date.now()).catch(function() {}); });
+            safeAfterWipeStep(function() { if (typeof syncKnownPlayersCache === 'function') syncKnownPlayersCache(); });
+            safeAfterWipeStep(function() { if (typeof loadAdmPlayers === 'function') loadAdmPlayers(); });
+            safeAfterWipeStep(function() { if (typeof loadAdmRounds === 'function') loadAdmRounds(); });
+            safeAfterWipeStep(function() { if (typeof loadAdmTournaments === 'function') loadAdmTournaments(); });
+            wipeResultToast(res, { scope: 'all' });
+            if (res.ok && typeof vib === 'function') { try { vib([60, 40, 60]); } catch (e) { console.warn("[silent]", e); } }
+        }).catch(function(err) {
+            // Ошибка базы: данные НЕ удалены — сообщаем честно.
+            toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +
+                (en ? ' — data was NOT deleted' : ' — данные НЕ удалены'), 'error');
+        });
     });
 }
 
@@ -818,9 +940,16 @@ function wipeEverything() {
     var word = en ? 'DELETE' : 'УДАЛИТЬ';
 
     if (!confirm(msg1)) return;
-    var typed = prompt(msg2, '');
-    if (typed === null) return;
-    if (String(typed).trim().toUpperCase() !== word && String(typed).trim().toUpperCase() !== 'DELETE') {
+    var typed = null;
+    try { typed = prompt(msg2, ''); } catch (e) { typed = null; }
+    if (typed === null) {
+        // Некоторые webview блокируют prompt() и возвращают null — даём
+        // запасной confirm, иначе кнопка выглядит «неработающей».
+        var fallbackMsg = en
+            ? 'Confirmation dialog was unavailable. Press OK to permanently delete EVERYTHING.'
+            : 'Окно ввода подтверждения недоступно. Нажмите OK, чтобы безвозвратно удалить АБСОЛЮТНО ВСЕ данные.';
+        if (!confirm(fallbackMsg)) return;
+    } else if (String(typed).trim().toUpperCase() !== word && String(typed).trim().toUpperCase() !== 'DELETE') {
         toast(en ? 'Cancelled: confirmation word did not match' : 'Отменено: слово подтверждения не совпало', 'info');
         return;
     }
@@ -855,10 +984,11 @@ function wipeEverything() {
         finish({ ok: true, via: 'offline', failures: [], keptSelf: false });
         return Promise.resolve();
     }
-    if (!wipeHasServerSession()) { wipeNoSessionToast(); return Promise.resolve(); }
-
-    return wipeDatabase('all').then(finish).catch(function(err) {
-        toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +
-            (en ? ' — data was NOT deleted' : ' — данные НЕ удалены'), 'error');
+    return wipeEnsureServerSession().then(function(sessionErr) {
+        if (sessionErr) { wipeSessionToast(sessionErr); return; }
+        return wipeDatabase('all').then(finish).catch(function(err) {
+            toast((en ? 'Error: ' : 'Ошибка: ') + (err && err.message ? err.message : err) +
+                (en ? ' — data was NOT deleted' : ' — данные НЕ удалены'), 'error');
+        });
     });
 }

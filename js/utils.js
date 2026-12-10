@@ -5438,12 +5438,12 @@ function savePlayerRoundHistory(pid, roundId, rd, p, stats) {
                     }).catch(function() {});
                 }
                 return Promise.resolve(ensureProfile).catch(function() {}).then(function() {
-                    if (userId && hasScore) saveHistoryEntry(userId, roundId, rd, p, stats);
+                    if (userId && hasScore) return Promise.resolve(saveHistoryEntry(userId, roundId, rd, p, stats)).catch(function(){}).then(function(){ return userId || null; });
                     return userId || null;
                 });
             }).catch(function() { return null; });
         }
-        if (hasScore) saveHistoryEntry(pid, roundId, rd, p, stats);
+        if (hasScore) return Promise.resolve(saveHistoryEntry(pid, roundId, rd, p, stats)).catch(function(){}).then(function(){ return pid; });
         return Promise.resolve(pid);
     } catch (e) {
         return Promise.resolve(null);
@@ -5486,27 +5486,24 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
     if((rd.tournamentId||rd.protocolId||tnName)&&roundName)entry.roundName=roundName;
 
     function writeEntry() {
-        db.ref('users/'+userId+'/history').push(entry);
-        db.ref('users/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;});
+        var writes = [];
+        try { writes.push(db.ref('users/'+userId+'/history').push(entry)); } catch (e) {}
+        try { writes.push(db.ref('users/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;})); } catch (e) {}
         // Статистика в usersPublic (карточка/профиль игрока читают её оттуда)
         // должна обновиться сразу, а не ждать админского зеркалировщика.
-        try {
-            db.ref('usersPublic/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;});
-        } catch (e) {}
+        try { writes.push(db.ref('usersPublic/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;})); } catch (e) {}
         if(stats.holesPlayed===getRoundHoleCount(rd)){
-            db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
-            db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;});
-            try {
-                db.ref('usersPublic/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
-                db.ref('usersPublic/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;});
-            } catch (e) {}
+            try { writes.push(db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
+            try { writes.push(db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;})); } catch (e) {}
+            try { writes.push(db.ref('usersPublic/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
+            try { writes.push(db.ref('usersPublic/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;})); } catch (e) {}
         }
         // Гостевой профиль: гарантируем имя в users/<id>, чтобы админский
         // зеркалировщик (syncPublicProfilesMirror) не счёл запись «без имени» и
         // не удалил usersPublic/<id> — из-за этого игрок пропадал из players.html.
         if (String(userId).indexOf('guest_') === 0 && p && p.name && typeof db !== 'undefined' && db) {
             try {
-                db.ref('users/' + userId).once('value').then(function(sn) {
+                writes.push(db.ref('users/' + userId).once('value').then(function(sn) {
                     var ex = (sn && sn.val()) || {};
                     if (ex.name) return;
                     var safe = { name: p.name, isGuest: true };
@@ -5516,9 +5513,12 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
                     if (p.gender) safe.gender = p.gender;
                     if (!ex.createdAt) safe.createdAt = Date.now();
                     return db.ref('users/' + userId).update(safe);
-                }).catch(function(){});
+                }).catch(function(){}));
             } catch (e) {}
         }
+        return Promise.all(writes.map(function(w) {
+            return Promise.resolve(w).catch(function(){});
+        })).then(function(){});
     }
 
     // Идемпотентность на уровне игрока: если этот раунд УЖЕ лежит в его
@@ -5529,12 +5529,12 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
     // раньше: дубли на уровне раунда всё равно отсекает клейм
     // historyRecorded и плановая дедупликация.
     try {
-        db.ref('users/'+userId+'/history').orderByChild('roundId').equalTo(roundId).limitToFirst(1).once('value').then(function(sn){
+        return db.ref('users/'+userId+'/history').orderByChild('roundId').equalTo(roundId).limitToFirst(1).once('value').then(function(sn){
             var exists = !!(sn && (typeof sn.exists === 'function' ? sn.exists() : (sn.numChildren && sn.numChildren() > 0)));
-            if (!exists) writeEntry();
-        }).catch(writeEntry);
+            if (!exists) return writeEntry();
+        }).catch(function() { return writeEntry(); });
     } catch (e) {
-        writeEntry();
+        return writeEntry();
     }
 }
 

@@ -67,6 +67,33 @@ function loadPlayerProfilePage(playerId, roundId) {
             if (allRounds.length > 0 && typeof pestovoInitProfileHistory === 'function') {
                 pestovoInitProfileHistory(playerId, u, allRounds);
             }
+
+            // Self-heal: завершённый раунд передан через ?round=, но записи в истории
+            // нет (запись могла оборваться при навигации — старый fire-and-forget).
+            if (roundId && rd && rd.players && rd.players[playerId] && (rd.status === 'completed' || (rd.finishedPlayers && rd.finishedPlayers[playerId]))) {
+                var hasThisRound = allRounds.some(function (r) { return r && (r.roundId === roundId || r._key === roundId); });
+                if (!hasThisRound && typeof savePlayerRoundHistory === 'function' && typeof calcRoundStats === 'function') {
+                    var p = rd.players[playerId];
+                    var order = (typeof getRoundOrder === 'function') ? getRoundOrder(rd) : undefined;
+                    var stats = calcRoundStats(p.scores || {}, p.fieldHcp || 0, p.exactHcp || 0, order);
+                    if (stats && stats.gross > 0) {
+                        Promise.resolve(savePlayerRoundHistory(playerId, roundId, rd, p, stats)).then(function() {
+                            return db.ref('users/' + playerId + '/history').once('value');
+                        }).then(function (hSn2) {
+                            var history2 = (hSn2 && hSn2.val()) || {};
+                            var allRounds2 = (typeof pestovoPickHistoryUnique === 'function')
+                                ? pestovoPickHistoryUnique(Object.entries(history2))
+                                : Object.entries(history2);
+                            allRounds2.sort(function (a, b) { return (b.date || 0) - (a.date || 0); });
+                            renderPlayerProfilePage(root, playerId, u, rd, allRounds2);
+                            if (allRounds2.length > 0 && typeof pestovoInitProfileHistory === 'function') {
+                                pestovoInitProfileHistory(playerId, u, allRounds2);
+                            }
+                        }).catch(function(e) { console.warn('[silent]', e); });
+                    }
+                }
+            }
+
             try { if (typeof pestovoDedupeUserHistory === 'function') pestovoDedupeUserHistory(playerId); } catch (e) { console.warn('[silent]', e); }
         }).catch(function () {
             renderPlayerProfilePage(root, playerId, u, rd, []);

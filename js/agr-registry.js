@@ -25,7 +25,7 @@
             hcpRaw: r[3], hcpDate: r[4] };
     });
     var BASE = { people: PEOPLE, club: "Пестово",
-        updatedAt: "2026-12-09", newestHcpDate: "31.10.2026",
+        updatedAt: "2026-12-10", newestHcpDate: "31.10.2026",
         history: HISTORY, key: "pestovo", file: "js/agr-registry.js" };
 
     // Несколько клубов на одной странице: реестр кладётся в общий список,

@@ -2367,7 +2367,10 @@ function getRoundPaceMetrics(roundData, nowValue) {
     var actualReference = firstIncompleteIndex >= 0
         ? (startTime ? refPlaying : 0)
         : (previousTime || refPlaying);
-    var overallDelay = (playDeadline && actualReference) ? (actualReference - playDeadline) / 60000 : null;
+    // Пока раунд не начался (старт в будущем) — темп не считаем, иначе
+    // показывается ложный «запас/опережение» на весь норматив первой лунки.
+    var notStartedYet = !!(startTime && !isPaused && now < startTime);
+    var overallDelay = (!notStartedYet && playDeadline && actualReference) ? (actualReference - playDeadline) / 60000 : null;
     if (overallDelay !== null && (!isFinite(overallDelay) || Math.abs(overallDelay) > MAX_PACE_MINUTES)) overallDelay = null;
 
     var elapsedMin = rawStart
@@ -5402,9 +5405,43 @@ function savePlayerRoundHistory(pid, roundId, rd, p, stats) {
             // Идемпотентное разрешение игрока: переиспользуем существующую запись
             // (по детерминированному id или по имени) вместо создания новой —
             // иначе один игрок плодил дубликаты в users после каждого раунда.
+            var guestName = (p && p.name) || 'Гость';
+            var guestProfileData = function(existing) {
+                var ex = existing || {};
+                var safe = {};
+                if (!ex.name && p && p.name) safe.name = p.name;
+                if (!ex.firstName && p && p.firstName) safe.firstName = p.firstName;
+                if (!ex.lastName && p && p.lastName) safe.lastName = p.lastName;
+                if (!ex.middleName && p && p.middleName) safe.middleName = p.middleName;
+                if (!ex.gender && p && p.gender) safe.gender = p.gender;
+                if (ex.isGuest === undefined) safe.isGuest = true;
+                if ((ex.handicap === undefined || ex.handicap === null || ex.handicap === '') && rawHcp !== undefined && rawHcp !== null && rawHcp !== '') {
+                    safe.handicap = parseExactHcp(rawHcp);
+                }
+                if (!ex.createdAt) safe.createdAt = Date.now();
+                return safe;
+            };
+            var ensureGuestProfile = function(targetId) {
+                if (!targetId || String(targetId).indexOf('guest_') !== 0 || typeof db === 'undefined' || !db) return Promise.resolve();
+                var ensureUsers = db.ref('users/' + targetId).once('value').then(function(sn) {
+                    var safe = guestProfileData((sn && sn.val()) || {});
+                    if (Object.keys(safe).length) return db.ref('users/' + targetId).update(safe);
+                }).catch(function() {});
+                // Страховка: если resolveOrCreatePlayerUser не смог записать usersPublic
+                // (молчаливый catch / race / правила), игрок пропадает из players.html.
+                var ensurePub = db.ref('usersPublic/' + targetId).once('value').then(function(sn) {
+                    var safe = guestProfileData((sn && sn.val()) || {});
+                    if (Object.keys(safe).length) return db.ref('usersPublic/' + targetId).update(safe);
+                }).catch(function() {});
+                return Promise.all([
+                    Promise.resolve(ensureUsers).catch(function() {}),
+                    Promise.resolve(ensurePub).catch(function() {})
+                ]);
+            };
+
             return resolveOrCreatePlayerUser({
                 uid: null,
-                name: (p && p.name) || 'Гость',
+                name: guestName,
                 firstName: (p && p.firstName) || '',
                 lastName: (p && p.lastName) || '',
                 exactHcp: rawHcp,
@@ -5414,34 +5451,20 @@ function savePlayerRoundHistory(pid, roundId, rd, p, stats) {
                 gender: (p && p.gender) || 'men',
                 isGuest: true
             }).then(function(userId) {
-                var ensureProfile = Promise.resolve();
-                // Для гостевого (guest_*) id создаём/дополняем users/<id> с именем:
-                // resolveOrCreatePlayerUser пишет в usersPublic/, а saveHistoryEntry —
-                // в users/ (history/roundsPlayed) без имени. Без имени в users/
-                // админский зеркалировщик (syncPublicProfilesMirror) удаляет
-                // usersPublic/<id> и игрок пропадает из players.html.
-                if (userId && String(userId).indexOf('guest_') === 0 && typeof db !== 'undefined' && db) {
-                    ensureProfile = db.ref('users/' + userId).once('value').then(function(sn) {
-                        var existing = (sn && sn.val()) || {};
-                        var safe = {};
-                        if (!existing.name && p && p.name) safe.name = p.name;
-                        if (!existing.firstName && p && p.firstName) safe.firstName = p.firstName;
-                        if (!existing.lastName && p && p.lastName) safe.lastName = p.lastName;
-                        if (!existing.middleName && p && p.middleName) safe.middleName = p.middleName;
-                        if (!existing.gender && p && p.gender) safe.gender = p.gender;
-                        if (existing.isGuest === undefined) safe.isGuest = true;
-                        if ((existing.handicap === undefined || existing.handicap === null || existing.handicap === '') && rawHcp !== undefined && rawHcp !== null && rawHcp !== '') {
-                            safe.handicap = parseExactHcp(rawHcp);
-                        }
-                        if (!existing.createdAt) safe.createdAt = Date.now();
-                        if (Object.keys(safe).length) return db.ref('users/' + userId).update(safe);
-                    }).catch(function() {});
-                }
-                return Promise.resolve(ensureProfile).catch(function() {}).then(function() {
-                    if (userId && hasScore) return Promise.resolve(saveHistoryEntry(userId, roundId, rd, p, stats)).catch(function(){}).then(function(){ return userId || null; });
-                    return userId || null;
+                var targetId = userId || pid;
+                return ensureGuestProfile(targetId).catch(function() {}).then(function() {
+                    if (targetId && hasScore) return Promise.resolve(saveHistoryEntry(targetId, roundId, rd, p, stats)).catch(function(){}).then(function(){ return targetId || null; });
+                    return targetId || null;
                 });
-            }).catch(function() { return null; });
+            }).catch(function() {
+                // Резолв по имени не сработал — всё равно создаём профиль по id раунда,
+                // иначе гость после завершения раунда не появится в списках игроков.
+                var fallbackId = pid;
+                return ensureGuestProfile(fallbackId).catch(function() {}).then(function() {
+                    if (fallbackId && hasScore) return Promise.resolve(saveHistoryEntry(fallbackId, roundId, rd, p, stats)).catch(function(){}).then(function(){ return fallbackId || null; });
+                    return fallbackId || null;
+                }).catch(function() { return null; });
+            });
         }
         if (hasScore) return Promise.resolve(saveHistoryEntry(pid, roundId, rd, p, stats)).catch(function(){}).then(function(){ return pid; });
         return Promise.resolve(pid);
@@ -5487,34 +5510,52 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
 
     function writeEntry() {
         var writes = [];
-        try { writes.push(db.ref('users/'+userId+'/history').push(entry)); } catch (e) {}
-        try { writes.push(db.ref('users/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;})); } catch (e) {}
-        // Статистика в usersPublic (карточка/профиль игрока читают её оттуда)
-        // должна обновиться сразу, а не ждать админского зеркалировщика.
-        try { writes.push(db.ref('usersPublic/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;})); } catch (e) {}
-        if(stats.holesPlayed===getRoundHoleCount(rd)){
-            try { writes.push(db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
-            try { writes.push(db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;})); } catch (e) {}
-            try { writes.push(db.ref('usersPublic/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
-            try { writes.push(db.ref('usersPublic/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;})); } catch (e) {}
-        }
-        // Гостевой профиль: гарантируем имя в users/<id>, чтобы админский
-        // зеркалировщик (syncPublicProfilesMirror) не счёл запись «без имени» и
-        // не удалил usersPublic/<id> — из-за этого игрок пропадал из players.html.
-        if (String(userId).indexOf('guest_') === 0 && p && p.name && typeof db !== 'undefined' && db) {
-            try {
-                writes.push(db.ref('users/' + userId).once('value').then(function(sn) {
+        var ensurePub = Promise.resolve();
+        var isGuestId = String(userId).indexOf('guest_') === 0;
+
+        // Профиль должен существовать до stats-транзакций в usersPublic:
+        // запись без name нарушает rules (hasChildren(['name'])).
+        if (p && p.name && typeof db !== 'undefined' && db) {
+            var ensureProfileNode = function(rootPath) {
+                return db.ref(rootPath + '/' + userId).once('value').then(function(sn) {
                     var ex = (sn && sn.val()) || {};
                     if (ex.name) return;
-                    var safe = { name: p.name, isGuest: true };
+                    var safe = { name: p.name };
+                    if (isGuestId) safe.isGuest = true;
                     if (p.firstName) safe.firstName = p.firstName;
                     if (p.lastName) safe.lastName = p.lastName;
                     if (p.middleName) safe.middleName = p.middleName;
                     if (p.gender) safe.gender = p.gender;
                     if (!ex.createdAt) safe.createdAt = Date.now();
-                    return db.ref('users/' + userId).update(safe);
-                }).catch(function(){}));
-            } catch (e) {}
+                    if ((ex.handicap === undefined || ex.handicap === null || ex.handicap === '') && p && p.exactHcp !== undefined && p.exactHcp !== null && p.exactHcp !== '') {
+                        safe.handicap = parseExactHcp(p.exactHcp);
+                    }
+                    return db.ref(rootPath + '/' + userId).update(safe).catch(function(){});
+                }).catch(function(){});
+            };
+            if (isGuestId) {
+                try { writes.push(ensureProfileNode('users')); } catch (e) {}
+            }
+            try { ensurePub = Promise.resolve(ensureProfileNode('usersPublic')); } catch (e) { ensurePub = Promise.resolve(); }
+            try { writes.push(ensurePub.catch(function(){})); } catch (e) {}
+        }
+
+        try { writes.push(db.ref('users/'+userId+'/history').push(entry)); } catch (e) {}
+        try { writes.push(db.ref('users/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;})); } catch (e) {}
+        // Статистика в usersPublic (карточка/профиль игрока читают её оттуда)
+        // должна обновиться сразу, а не ждать админского зеркалировщика.
+        try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
+            return db.ref('usersPublic/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;});
+        })); } catch (e) {}
+        if(stats.holesPlayed===getRoundHoleCount(rd)){
+            try { writes.push(db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
+            try { writes.push(db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;})); } catch (e) {}
+            try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
+                return db.ref('usersPublic/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
+            })); } catch (e) {}
+            try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
+                return db.ref('usersPublic/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;});
+            })); } catch (e) {}
         }
         return Promise.all(writes.map(function(w) {
             return Promise.resolve(w).catch(function(){});

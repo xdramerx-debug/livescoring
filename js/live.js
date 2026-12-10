@@ -538,6 +538,26 @@ function updateGroupTimingPreview() {
     if (previewEl) previewEl.innerHTML = buildTimingTable(startDate.getTime(), startHole, holeRange);
 }
 
+// Обратная совместимость: старый код вызывает updateTimingPreview() для solo-режима.
+// У solo нет отдельного блока таймингов, поэтому это безопасный no-op.
+function updateTimingPreview() {
+    var previewEl = document.getElementById('s-timing-preview');
+    if (!previewEl) return;
+    var timeEl = document.getElementById('s-time');
+    var holeEl = document.getElementById('s-hole');
+    var rangeEl = document.getElementById('s-range');
+    if (!timeEl || !holeEl) return;
+    var timeStr = timeEl.value;
+    if (!timeStr) return;
+    var parts = timeStr.split(':');
+    var now = new Date();
+    var startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(),
+        parseInt(parts[0]), parseInt(parts[1]), 0);
+    var startHole = parseInt(holeEl.value) || 1;
+    var holeRange = rangeEl ? rangeEl.value : '1-18';
+    previewEl.innerHTML = buildTimingTable(startDate.getTime(), startHole, holeRange);
+}
+
 // При смене «сколько лунок» перестраиваем список стартовых лунок под выбранный
 // диапазон (1-9 → только лунки 1-9, 10-18 → только 10-18) и подстраиваем выбор
 function applyRangeToStartHole(mode) {

@@ -1,7 +1,25 @@
 document.addEventListener('DOMContentLoaded', function() {
     initNav();
-    loadPlayers();
+    if (typeof pestovoOnAuthReady === 'function') {
+        pestovoOnAuthReady(function(user) {
+            if (user) {
+                loadPlayers();
+            } else {
+                showPlayersAuthMessage();
+            }
+        });
+    } else {
+        loadPlayers();
+    }
 });
+
+function showPlayersAuthMessage() {
+    var el = document.getElementById('players-grid');
+    if (!el) return;
+    var en = typeof currentLang !== 'undefined' && currentLang === 'en';
+    el.innerHTML = '<div class="empty" style="grid-column:1/-1;"><i class="fas fa-lock"></i>' +
+        '<p>' + (en ? 'Sign in to view players' : 'Войдите, чтобы увидеть игроков') + '</p></div>';
+}
 
 
 function playerOpenAttrs(id) {
@@ -165,6 +183,15 @@ function loadPlayers() {
         });
 
         el.innerHTML = html;
+    }, function(err) {
+        var grid = document.getElementById('players-grid');
+        if (!grid) return;
+        var en = typeof currentLang !== 'undefined' && currentLang === 'en';
+        var msg = en ? 'Could not load players' : 'Не удалось загрузить список игроков';
+        if (err && (err.code === 'PERMISSION_DENIED' || String(err.code).toLowerCase().indexOf('permission') !== -1)) {
+            msg = en ? 'Sign in to view players' : 'Войдите, чтобы увидеть игроков';
+        }
+        grid.innerHTML = '<div class="empty" style="grid-column:1/-1;"><i class="fas fa-lock"></i><p>' + msg + '</p></div>';
     });
 }
 

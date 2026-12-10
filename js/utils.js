@@ -4659,27 +4659,37 @@ function roundForceFinishPlayer(roundId, a2, a3, a4, a5) {
                 { roundId: roundId, playerId: pid, playerName: p.name || pName, remaining: pending.length,
                   gross: stats.gross, holes: stats.holesPlayed, forced: true, reason: reason || '', by: finisherName || '' });
         }
+        var playerHistoryPromise = Promise.resolve();
         try {
-            saveHistoryEntry(pid, roundId, roundData, p, stats);
+            if (typeof savePlayerRoundHistory === 'function') {
+                playerHistoryPromise = savePlayerRoundHistory(pid, roundId, roundData, p, stats);
+            } else {
+                saveHistoryEntry(pid, roundId, roundData, p, stats);
+            }
         } catch (e) { console.warn("[silent]", e); }
 
-        if (!pending.length && typeof pestovoClaimRoundHistory === 'function') {
-            pestovoClaimRoundHistory(roundId).then(function(claimed) {
-                if (claimed && typeof saveHistory === 'function') {
-                    db.ref('rounds/' + roundId).once('value').then(function(sn) {
-                        var fresh = sn && sn.val();
-                        if (fresh) saveHistory(roundId, fresh);
-                    });
-                }
+        return Promise.resolve(playerHistoryPromise).catch(function(e) { console.warn("[silent]", e); }).then(function() {
+            var historyDone = Promise.resolve();
+            if (!pending.length && typeof pestovoClaimRoundHistory === 'function') {
+                historyDone = pestovoClaimRoundHistory(roundId).then(function(claimed) {
+                    if (claimed && typeof saveHistory === 'function') {
+                        return db.ref('rounds/' + roundId).once('value').then(function(sn) {
+                            var fresh = sn && sn.val();
+                            if (fresh) return Promise.resolve(saveHistory(roundId, fresh)).catch(function(e) { console.warn("[silent]", e); });
+                        });
+                    }
+                }).catch(function(e) { console.warn("[silent]", e); });
+            }
+            // Раунд закрыт принудительно (игрок снят с игры/досрочный финиш):
+            // турнир тоже должен завершиться автоматически, если это был
+            // последний незакрытый раунд.
+            if (!pending.length && roundData && roundData.tournamentId && typeof pestovoAutoFinishTournament === 'function') {
+                try { pestovoAutoFinishTournament(roundData.tournamentId); } catch (e) { console.warn("[silent]", e); }
+            }
+            return Promise.resolve(historyDone).catch(function(){}).then(function() {
+                return { isComplete: !pending.length, remaining: pending.length };
             });
-        }
-        // Раунд закрыт принудительно (игрок снят с игры/досрочный финиш):
-        // турнир тоже должен завершиться автоматически, если это был
-        // последний незакрытый раунд.
-        if (!pending.length && roundData && roundData.tournamentId && typeof pestovoAutoFinishTournament === 'function') {
-            try { pestovoAutoFinishTournament(roundData.tournamentId); } catch (e) { console.warn("[silent]", e); }
-        }
-        return { isComplete: !pending.length, remaining: pending.length };
+        });
     });
     });
 }
@@ -4734,9 +4744,12 @@ function roundForceFinishAll(roundId, roundData, reason, finisherName) {
         if (fresh && typeof pestovoClaimRoundHistory === 'function') {
             return pestovoClaimRoundHistory(roundId).then(function(claimed) {
                 if (claimed && typeof saveHistory === 'function') {
-                    try { saveHistory(roundId, fresh); } catch (e) { console.warn("[silent]", e); }
+                    try {
+                        return Promise.resolve(saveHistory(roundId, fresh)).catch(function(e) { console.warn("[silent]", e); });
+                    } catch (e) { console.warn("[silent]", e); }
                 }
-            });
+                return null;
+            }).catch(function(e) { console.warn("[silent]", e); });
         }
     });
     });
@@ -5365,43 +5378,87 @@ function downloadScorecard(roundId) {
 // ==========================================
 // ИСТОРИЯ
 // ==========================================
-function saveHistory(roundId,rd){
-    var players=rd.players||{};
-    Object.entries(players).forEach(function(pe){
-        var pid=pe[0],p=pe[1],sc=p.scores||{},fH=p.fieldHcp||0,eH=p.exactHcp||0;
-        var stats=calcRoundStats(sc,fH,eH,getRoundOrder(rd));
-        var isGuestPlayer=String(pid).indexOf('guest_')===0;
-        // Гость, введённый при создании раунда, добавляется в справочник игроков
-        // (и появляется в быстром автоподборе) по завершении раунда — даже если
-        // карточка без результатов. История пишется только при наличии счёта.
-        var hasScore=stats.gross>0;
-        if(!hasScore && !(isGuestPlayer && typeof resolveOrCreatePlayerUser==='function'))return;
+// Сохраняет историю одного игрока за раунд. Для гостя (guest_*) сначала
+// резолвит/создаёт запись в справочнике игроков (usersPublic), чтобы игрок
+// сразу появился в players.html и его следующие раунды привязывались к тому же
+// профилю. Для гостя без введённого счёта запись в справочник всё равно
+// создаётся (история при этом не пишется) — см. комментарий в saveHistory().
+// Возвращает Promise (никогда не reject-ит наружу).
+function savePlayerRoundHistory(pid, roundId, rd, p, stats) {
+    try {
+        var isGuestPlayer = String(pid).indexOf('guest_') === 0;
+        var hasScore = !!(stats && stats.gross > 0);
+        if (!hasScore && !(isGuestPlayer && typeof resolveOrCreatePlayerUser === 'function')) {
+            return Promise.resolve(null);
+        }
         // В профиль игрока всегда идёт НАСТОЯЩИЙ гандикап: турнирная обрезка
         // (hcpCut) относится только к этому турниру и не должна менять HCP
         // игрока глобально. exactHcpRaw — значение до обрезки.
-        var rawHcp=(p.exactHcpRaw!=null&&p.exactHcpRaw!=='')?p.exactHcpRaw:eH;
-        var cutApplied=(p.exactHcpRaw!=null&&p.exactHcpRaw!==''&&
-            (parseFloat(p.exactHcpRaw)||0)!==(parseFloat(p.exactHcp)||0));
-        if(isGuestPlayer && typeof resolveOrCreatePlayerUser==='function'){
+        var eH = (p && p.exactHcp) || 0;
+        var rawHcp = (p && p.exactHcpRaw != null && p.exactHcpRaw !== '') ? p.exactHcpRaw : eH;
+        var cutApplied = !!(p && p.exactHcpRaw != null && p.exactHcpRaw !== '' &&
+            (parseFloat(p.exactHcpRaw) || 0) !== (parseFloat(p.exactHcp) || 0));
+        if (isGuestPlayer && typeof resolveOrCreatePlayerUser === 'function') {
             // Идемпотентное разрешение игрока: переиспользуем существующую запись
             // (по детерминированному id или по имени) вместо создания новой —
             // иначе один игрок плодил дубликаты в users после каждого раунда.
-            resolveOrCreatePlayerUser({
-                uid:null,
-                name:p.name||'Гость',
-                firstName:p.firstName||'',
-                lastName:p.lastName||'',
-                exactHcp:rawHcp,
-                exactHcpRaw:rawHcp,
+            return resolveOrCreatePlayerUser({
+                uid: null,
+                name: (p && p.name) || 'Гость',
+                firstName: (p && p.firstName) || '',
+                lastName: (p && p.lastName) || '',
+                exactHcp: rawHcp,
+                exactHcpRaw: rawHcp,
                 // флаг: в раунде значение было обрезано турниром
-                hcpFromTournamentCut:cutApplied,
-                gender:p.gender||'men',
-                isGuest:true
-            }).then(function(userId){
-                if(userId&&hasScore)saveHistoryEntry(userId,roundId,rd,p,stats);
-            }).catch(function(){});
-        }else if(hasScore){saveHistoryEntry(pid,roundId,rd,p,stats);}
+                hcpFromTournamentCut: cutApplied,
+                gender: (p && p.gender) || 'men',
+                isGuest: true
+            }).then(function(userId) {
+                var ensureProfile = Promise.resolve();
+                // Для гостевого (guest_*) id создаём/дополняем users/<id> с именем:
+                // resolveOrCreatePlayerUser пишет в usersPublic/, а saveHistoryEntry —
+                // в users/ (history/roundsPlayed) без имени. Без имени в users/
+                // админский зеркалировщик (syncPublicProfilesMirror) удаляет
+                // usersPublic/<id> и игрок пропадает из players.html.
+                if (userId && String(userId).indexOf('guest_') === 0 && typeof db !== 'undefined' && db) {
+                    ensureProfile = db.ref('users/' + userId).once('value').then(function(sn) {
+                        var existing = (sn && sn.val()) || {};
+                        var safe = {};
+                        if (!existing.name && p && p.name) safe.name = p.name;
+                        if (!existing.firstName && p && p.firstName) safe.firstName = p.firstName;
+                        if (!existing.lastName && p && p.lastName) safe.lastName = p.lastName;
+                        if (!existing.middleName && p && p.middleName) safe.middleName = p.middleName;
+                        if (!existing.gender && p && p.gender) safe.gender = p.gender;
+                        if (existing.isGuest === undefined) safe.isGuest = true;
+                        if ((existing.handicap === undefined || existing.handicap === null || existing.handicap === '') && rawHcp !== undefined && rawHcp !== null && rawHcp !== '') {
+                            safe.handicap = parseExactHcp(rawHcp);
+                        }
+                        if (!existing.createdAt) safe.createdAt = Date.now();
+                        if (Object.keys(safe).length) return db.ref('users/' + userId).update(safe);
+                    }).catch(function() {});
+                }
+                return Promise.resolve(ensureProfile).catch(function() {}).then(function() {
+                    if (userId && hasScore) saveHistoryEntry(userId, roundId, rd, p, stats);
+                    return userId || null;
+                });
+            }).catch(function() { return null; });
+        }
+        if (hasScore) saveHistoryEntry(pid, roundId, rd, p, stats);
+        return Promise.resolve(pid);
+    } catch (e) {
+        return Promise.resolve(null);
+    }
+}
+
+function saveHistory(roundId,rd){
+    var players=rd.players||{};
+    var promises = [];
+    Object.entries(players).forEach(function(pe){
+        var pid=pe[0],p=pe[1],sc=p.scores||{},fH=p.fieldHcp||0,eH=p.exactHcp||0;
+        var stats=calcRoundStats(sc,fH,eH,getRoundOrder(rd));
+        promises.push(savePlayerRoundHistory(pid, roundId, rd, p, stats));
     });
+    return Promise.all(promises);
 }
 
 function saveHistoryEntry(userId,roundId,rd,p,stats){
@@ -5434,6 +5491,24 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
         if(stats.holesPlayed===getRoundHoleCount(rd)){
             db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
             db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;});
+        }
+        // Гостевой профиль: гарантируем имя в users/<id>, чтобы админский
+        // зеркалировщик (syncPublicProfilesMirror) не счёл запись «без имени» и
+        // не удалил usersPublic/<id> — из-за этого игрок пропадал из players.html.
+        if (String(userId).indexOf('guest_') === 0 && p && p.name && typeof db !== 'undefined' && db) {
+            try {
+                db.ref('users/' + userId).once('value').then(function(sn) {
+                    var ex = (sn && sn.val()) || {};
+                    if (ex.name) return;
+                    var safe = { name: p.name, isGuest: true };
+                    if (p.firstName) safe.firstName = p.firstName;
+                    if (p.lastName) safe.lastName = p.lastName;
+                    if (p.middleName) safe.middleName = p.middleName;
+                    if (p.gender) safe.gender = p.gender;
+                    if (!ex.createdAt) safe.createdAt = Date.now();
+                    return db.ref('users/' + userId).update(safe);
+                }).catch(function(){});
+            } catch (e) {}
         }
     }
 
@@ -5707,7 +5782,9 @@ function sweepStaleRounds(data) {
             // записи в users/<uid>/history не задвоятся.
             return pestovoClaimRoundHistory(roundId).then(function(claimed) {
                 if (claimed && typeof saveHistory === 'function') {
-                    try { saveHistory(roundId, roundData); } catch (e) { console.warn("[silent]", e); }
+                    try {
+                        return Promise.resolve(saveHistory(roundId, roundData)).catch(function(e) { console.warn("[silent]", e); });
+                    } catch (e) { console.warn("[silent]", e); }
                 }
             });
         }).catch(function() {
@@ -5814,7 +5891,13 @@ function pestovoFinalizeTournamentRounds(tnId, mode) {
                 })
                 .then(function(claimed) {
                     if (!claimed) return false;
-                    if (typeof saveHistory === 'function') { try { saveHistory(rid, rd); } catch (e) { console.warn("[silent]", e); } }
+                    if (typeof saveHistory === 'function') {
+                        try {
+                            return Promise.resolve(saveHistory(rid, rd))
+                                .catch(function(e) { console.warn("[silent]", e); })
+                                .then(function() { return true; });
+                        } catch (e) { console.warn("[silent]", e); }
+                    }
                     return true;
                 })
                 .catch(function() { return false; });

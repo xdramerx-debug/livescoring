@@ -28,6 +28,38 @@
         "bestStableford": {
           ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
           ".validate": "newData.isNumber()"
+        },
+        "name": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+        },
+        "firstName": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "lastName": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "middleName": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "gender": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isString() && (newData.val() === 'men' || newData.val() === 'women')"
+        },
+        "isGuest": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isBoolean()"
+        },
+        "handicap": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isNumber()"
+        },
+        "createdAt": {
+          ".write": "auth != null && auth.uid != 'tournament-master' && $uid.beginsWith('guest_')",
+          ".validate": "newData.isNumber()"
         }
       }
     },

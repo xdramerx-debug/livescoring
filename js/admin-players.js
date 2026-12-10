@@ -401,7 +401,20 @@ function syncPublicProfilesMirror(usersVal) {
                 if (changed) updates['usersPublic/' + uid] = pub;
             });
             Object.keys(cur).forEach(function (uid) {
-                if (!usersVal[uid] || !usersVal[uid].name) updates['usersPublic/' + uid] = null;
+                var uVal = usersVal[uid];
+                if (uVal && uVal.name) return; // в users/ есть нормальный профиль
+                var pub = cur[uid] || {};
+                // Гостевой профиль создан при завершении раунда: resolveOrCreatePlayerUser
+                // пишет usersPublic/<guest_id> (разрешено правилами), но обычный игрок не
+                // может записать name в чужой users/<guest_id> — там остаются только
+                // history/roundsPlayed без имени. Старая логика удаляла такой usersPublic,
+                // из-за чего гость пропадал из players.html.
+                var isGuestPub = !!pub.isGuest || String(uid).indexOf('guest_') === 0 || String(uid).indexOf('gst_') === 0;
+                if (isGuestPub && pub.name && uVal && typeof uVal === 'object' && !uVal.name
+                    && (typeof isPlayerDeleted !== 'function' || !isPlayerDeleted(uid, pub.name))) {
+                    return;
+                }
+                updates['usersPublic/' + uid] = null;
             });
             var keys = Object.keys(updates);
             if (!keys.length) return;
@@ -556,10 +569,30 @@ function deletePlayer(id, name) {
 
         // 4) Удаляем саму ноду users/<id> (вместе с ней уходят и notifications —
         // отдельный путь users/<id>/notifications сюда добавлять нельзя: update()
-        // падает на пересекающихся путях и удаление вообще не происходит)
+        // падает на пересекающихся путях и удаление вообще не происходит).
+        // Также удаляем usersPublic/<id>, иначе зеркалировщик/кэш может оставить
+        // гостя видимым в players.html после удаления.
         var userUpdates = {};
         userUpdates['users/' + id] = null;
-        db.ref().update(userUpdates).then(check, check);
+        userUpdates['usersPublic/' + id] = null;
+        db.ref().update(userUpdates).then(function() {
+            // Добираем usersPublic-записи гостей с тем же именем (deterministic guest_* ключи).
+            if (!normKey) { check(); return; }
+            db.ref('usersPublic').once('value').then(function(sn) {
+                var pub = sn.val() || {};
+                var extra = {};
+                Object.keys(pub).forEach(function(k) {
+                    if (k === id) return;
+                    var u = pub[k] || {};
+                    if (!u || !u.name) return;
+                    var uKey = normOf(u.name);
+                    var isGuest = !!u.isGuest || String(k).indexOf('guest_') === 0 || String(k).indexOf('gst_') === 0;
+                    if (isGuest && uKey === normKey) extra['usersPublic/' + k] = null;
+                });
+                if (Object.keys(extra).length === 0) { check(); return; }
+                db.ref().update(extra).then(check, check);
+            }, check);
+        }, check);
     };
 
     var finishLocalDelete = function() {

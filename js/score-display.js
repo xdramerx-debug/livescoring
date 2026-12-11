@@ -161,7 +161,7 @@ function pestovoRenderHole(ctx) {
             var dlTs = (typeof roundHoleDeadlineTs === 'function')
                 ? roundHoleDeadlineTs(ctx.round, ctx.hole)
                 : (typeof holeDeadline === 'function'
-                    ? holeDeadline(ctx.round.startTime, ctx.round.startHole, ctx.hole) : null);
+                    ? holeDeadline(ctx.round.startTime, ctx.round.startHole, ctx.hole, ctx.round.holeRange) : null);
             dlEl.textContent = dlTs ? fmtTime(dlTs) : '—';
         }
     }

@@ -1364,7 +1364,7 @@ function renderPlayHole() {
             deadlineTs = (typeof roundHoleDeadlineTs === 'function')
                 ? roundHoleDeadlineTs(curRoundData, playHole)
                 : (typeof holeDeadline === 'function'
-                    ? holeDeadline(curRoundData.startTime, curRoundData.startHole, playHole) : 0);
+                    ? holeDeadline(curRoundData.startTime, curRoundData.startHole, playHole, curRoundData.holeRange) : 0);
         } catch (e) { console.warn('[silent]', e); }
         playDlEl.textContent = deadlineTs ? fmtTime(deadlineTs) : '—';
     }

@@ -1,25 +1,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     initNav();
-    if (typeof pestovoOnAuthReady === 'function') {
-        pestovoOnAuthReady(function(user) {
-            if (user) {
-                loadPlayers();
-            } else {
-                showPlayersAuthMessage();
-            }
-        });
-    } else {
-        loadPlayers();
-    }
+    loadPlayers();
 });
-
-function showPlayersAuthMessage() {
-    var el = document.getElementById('players-grid');
-    if (!el) return;
-    var en = typeof currentLang !== 'undefined' && currentLang === 'en';
-    el.innerHTML = '<div class="empty" style="grid-column:1/-1;"><i class="fas fa-lock"></i>' +
-        '<p>' + (en ? 'Sign in to view players' : 'Войдите, чтобы увидеть игроков') + '</p></div>';
-}
 
 
 function playerOpenAttrs(id) {

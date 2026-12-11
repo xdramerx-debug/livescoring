@@ -64,7 +64,7 @@
       }
     },
     "usersPublic": {
-      ".read": "auth != null",
+      ".read": true,
       ".write": "(root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin') || (auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now)",
       "$uid": {
         ".write": "auth.uid === $uid || auth.uid === 'tournament-master' || (root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin') || (auth != null && $uid.beginsWith('guest_') && newData.child('isGuest').val() === true && (!data.exists() || data.child('isGuest').val() === true)) || (auth != null && (!data.exists() || !data.child('name').exists()) && newData.child('name').isString())",
@@ -142,7 +142,7 @@
       }
     },
     "rounds": {
-      ".read": "auth != null",
+      ".read": true,
       ".write": "auth != null",
       ".indexOn": [
         "status",

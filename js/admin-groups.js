@@ -705,9 +705,28 @@ function wipeRoundsResetPlayersStats() {
             updates['users/' + uid + '/roundsPlayed'] = 0;
             updates['users/' + uid + '/bestGross'] = null;
             updates['users/' + uid + '/bestStableford'] = null;
+            // usersPublic держит карточку игрока в списках/профиле.
+            updates['usersPublic/' + uid + '/roundsPlayed'] = 0;
+            updates['usersPublic/' + uid + '/bestGross'] = null;
+            updates['usersPublic/' + uid + '/bestStableford'] = null;
         });
         return Object.keys(updates).length ? db.ref().update(updates) : null;
     }).catch(function(err) { console.warn('[wipe] stats reset skipped', err); });
+}
+
+// При полном удалении (scope=all) аккаунт текущего админа сохраняем, но его
+// историю и агрегаты раундов чистим — иначе в профиле остаются «призрачные» раунды.
+function wipeResetKeptUserStats(uid) {
+    if (typeof db === 'undefined' || !db || !uid) return Promise.resolve();
+    var updates = {};
+    updates['users/' + uid + '/history'] = null;
+    updates['users/' + uid + '/roundsPlayed'] = 0;
+    updates['users/' + uid + '/bestGross'] = null;
+    updates['users/' + uid + '/bestStableford'] = null;
+    updates['usersPublic/' + uid + '/roundsPlayed'] = 0;
+    updates['usersPublic/' + uid + '/bestGross'] = null;
+    updates['usersPublic/' + uid + '/bestStableford'] = null;
+    return db.ref().update(updates).catch(function(err) { console.warn('[wipe] kept-user stats reset skipped', err); });
 }
 
 function wipeServerCall(scope) {
@@ -748,6 +767,7 @@ function wipeDatabase(scope) {
             });
         });
         if (scope === 'rounds') chain = chain.then(wipeRoundsResetPlayersStats);
+        if (scope === 'all' && keepUid) chain = chain.then(function() { return wipeResetKeptUserStats(keepUid); });
         return chain.then(function() {
             var failures = results.filter(function(r) { return !r.ok; }).map(function(r) {
                 return { path: r.path, error: r.error };

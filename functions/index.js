@@ -226,6 +226,15 @@ exports.wipeAllData = functions.runWith({}).https.onCall(async function (data, c
             if (key !== keepUid) updates['usersPublic/' + key] = null;
         });
         if (Object.prototype.hasOwnProperty.call(updates, 'usersPublic')) delete updates.usersPublic;
+        // Аккаунт админа сохраняем, но его историю/агрегаты раундов чистим —
+        // иначе после «Удалить всё» в профиле остаются «призрачные» раунды.
+        updates['users/' + keepUid + '/history'] = null;
+        updates['users/' + keepUid + '/roundsPlayed'] = 0;
+        updates['users/' + keepUid + '/bestGross'] = null;
+        updates['users/' + keepUid + '/bestStableford'] = null;
+        updates['usersPublic/' + keepUid + '/roundsPlayed'] = 0;
+        updates['usersPublic/' + keepUid + '/bestGross'] = null;
+        updates['usersPublic/' + keepUid + '/bestStableford'] = null;
     }
     if (scope === 'rounds') {
         // У оставшихся игроков не должно остаться истории и агрегатов
@@ -237,6 +246,9 @@ exports.wipeAllData = functions.runWith({}).https.onCall(async function (data, c
             updates['users/' + key + '/roundsPlayed'] = 0;
             updates['users/' + key + '/bestGross'] = null;
             updates['users/' + key + '/bestStableford'] = null;
+            updates['usersPublic/' + key + '/roundsPlayed'] = 0;
+            updates['usersPublic/' + key + '/bestGross'] = null;
+            updates['usersPublic/' + key + '/bestStableford'] = null;
         });
         // Аудит счёта удалённых раундов — те же персональные данные (playerName,
         // oldScore/newScore), и он пережил бы удаление раундов ещё 30 дней.

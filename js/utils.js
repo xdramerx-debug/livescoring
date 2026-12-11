@@ -1573,8 +1573,16 @@ function holeOrder(sh){var o=[],h=parseInt(sh)||1;for(var i=0;i<18;i++){o.push(h
 // ==========================================
 function roundHoles(startHole, holeRange) {
     startHole = parseInt(startHole) || 1;
-    if (holeRange === '1-9') return [1,2,3,4,5,6,7,8,9];
-    if (holeRange === '10-18') return [10,11,12,13,14,15,16,17,18];
+    if (holeRange === '1-9') {
+        var o9 = [], h9 = (startHole >= 1 && startHole <= 9) ? startHole : 1;
+        for (var i = 0; i < 9; i++) { o9.push(h9); h9 = h9 >= 9 ? 1 : h9 + 1; }
+        return o9;
+    }
+    if (holeRange === '10-18') {
+        var o18 = [], h18 = (startHole >= 10 && startHole <= 18) ? startHole : 10;
+        for (var j = 0; j < 9; j++) { o18.push(h18); h18 = h18 >= 18 ? 10 : h18 + 1; }
+        return o18;
+    }
     return holeOrder(startHole); // 18 лунок, порядок со стартовой лунки (shotgun)
 }
 function roundHoleCount(holeRange) {
@@ -1969,30 +1977,45 @@ function roundEffectiveStartTime(r, nowTs) {
 }
 
 // Суммарный норматив (минуты) от стартовой лунки до целевой включительно.
-function holeExpectedMinutes(startHole, targetHole) {
+// Для 9-луночных диапазонов (1-9 / 10-18) обход идёт внутри диапазона,
+// чтобы старт не с 1-й/10-й лунки не «проваливался» в чужую девятку.
+function holeExpectedMinutes(startHole, targetHole, holeRange) {
     var target = parseInt(targetHole, 10);
     var h = parseInt(startHole, 10) || 1;
     var total = 0, c = 0;
-    while (c < 18) {
+    var max = 18, from = 1, to = 18;
+    if (holeRange === '1-9') { from = 1; to = 9; max = 9; if (h < 1 || h > 9) h = 1; }
+    else if (holeRange === '10-18') { from = 10; to = 18; max = 9; if (h < 10 || h > 18) h = 10; }
+    while (c < max) {
         total += holeTiming(h);
         if (h === target) break;
-        h = h >= 18 ? 1 : h + 1;
+        h = h >= to ? from : h + 1;
         c++;
     }
     return total;
 }
 
-function holeDeadline(startTime, startHole, targetHole, pauseMs) {
+function holeDeadline(startTime, startHole, targetHole, pauseMsOrRange, holeRange) {
     var st = 0, sh = startHole;
+    var pauseMs = 0;
+    var range = holeRange;
     if (startTime && typeof startTime === 'object') {
         st = roundEffectiveStartTime(startTime);
         sh = startHole || startTime.startHole;
+        if (!range) range = startTime.holeRange;
+        // В объектной форме 4-й аргумент, если строка — диапазон (редко), иначе игнор.
+        if (typeof pauseMsOrRange === 'string' && !range) range = pauseMsOrRange;
     } else {
         st = paceSafeTs(startTime, 0, 0);
-        if (st) st += Math.max(0, parseInt(pauseMs, 10) || 0);
+        if (typeof pauseMsOrRange === 'string') {
+            range = pauseMsOrRange;
+        } else {
+            pauseMs = Math.max(0, parseInt(pauseMsOrRange, 10) || 0);
+        }
+        if (st) st += pauseMs;
     }
     if (!st) return null;
-    var dl = st + holeExpectedMinutes(sh, targetHole) * 60000;
+    var dl = st + holeExpectedMinutes(sh, targetHole, range) * 60000;
     return isFinite(dl) ? dl : null;
 }
 
@@ -2002,9 +2025,25 @@ function roundHoleDeadlineTs(r, hole, nowTs) {
     if (!r || typeof r !== 'object') return null;
     var start = roundRawStartTs(r);
     if (!start) return null;
-    var minutes = holeExpectedMinutes(r.startHole, hole);
+    var minutes = holeExpectedMinutes(r.startHole, hole, r.holeRange);
     var dl = playingTsToReal(start + minutes * 60000, getRoundPauseIntervals(r, nowTs));
     return dl && isFinite(dl) ? dl : null;
+}
+
+function roundHasPlayEvidence(roundData) {
+    if (!roundData || !roundData.players) return false;
+    var ids = Object.keys(roundData.players);
+    for (var i = 0; i < ids.length; i++) {
+        var p = roundData.players[ids[i]];
+        if (!p) continue;
+        var sc = p.scores;
+        if (sc) { for (var h in sc) { if (parseInt(sc[h], 10) >= 1) return true; } }
+        var ht = p.holeTimes;
+        if (ht) { for (var t in ht) { if (parseInt(ht[t], 10) > 0) return true; } }
+    }
+    var rht = roundData.holeTimes;
+    if (rht) { for (var k in rht) { if (parseInt(rht[k], 10) > 0) return true; } }
+    return false;
 }
 
 function checkTiming(startTime, startHole, holeNum, roundOrPauseMs) {
@@ -2046,9 +2085,20 @@ function checkTiming(startTime, startHole, holeNum, roundOrPauseMs) {
 
     var now = Date.now();
     // Раунд ещё не начался (отложенный старт) — сравнивать не с чем.
+    // Небольшой сдвиг вперёд (округление времени до 5 мин / старт чуть раньше)
+    // не должен прятать тайминги: даём 5-минутный допуск или наличие факта игры.
     if (roundObj) {
         var rawStart = roundRawStartTs(roundObj);
-        if (rawStart && now < rawStart) return { status: 'pending', diff: 0, deadline: dl, isPaused: false };
+        var futureBy = rawStart ? (rawStart - now) : 0;
+        if (futureBy > 5 * 60000 && !roundHasPlayEvidence(roundObj)) {
+            return { status: 'pending', diff: 0, deadline: dl, isPaused: false };
+        }
+    } else {
+        var rawStartNum = paceSafeTs(startTime, 0, 0);
+        var futureByNum = rawStartNum ? (rawStartNum - now) : 0;
+        if (futureByNum > 5 * 60000) {
+            return { status: 'pending', diff: 0, deadline: dl, isPaused: false };
+        }
     }
     var d = Math.round((now - dl) / 60000);
     if (!isFinite(d)) return { status: 'ok', diff: 0, deadline: dl, isPaused: false };
@@ -2092,7 +2142,7 @@ function buildTimingTable(st, sh, holeRange) {
     var count = order.length;
     var lastHole = order[order.length - 1];
 
-    var dlFinish = holeDeadline(startTs, startHole, lastHole);
+    var dlFinish = holeDeadline(startTs, startHole, lastHole, holeRange);
     var totalMin = Math.round((dlFinish - startTs) / 60000);
     var hrs = Math.floor(totalMin / 60);
     var mins = totalMin % 60;
@@ -2113,7 +2163,7 @@ function buildTimingTable(st, sh, holeRange) {
             '<span class="tpv-mile-lbl">' + (isEn ? 'Start' : 'Старт') + '</span>' +
             '<span class="tpv-mile-val">' + startStr + '</span></div>';
     if (count === 18) {
-        var dl9 = holeDeadline(startTs, startHole, order[8]);
+        var dl9 = holeDeadline(startTs, startHole, order[8], holeRange);
         html += '<div class="tpv-seg" aria-hidden="true"></div>';
         html += '  <div class="tpv-mile"><span class="tpv-mile-ico"><i class="fas fa-hourglass-half" aria-hidden="true"></i></span>' +
                 '<span class="tpv-mile-lbl">' + (isEn ? '9 holes' : '9 лунок') + '</span>' +
@@ -2140,7 +2190,7 @@ function buildTimingTable(st, sh, holeRange) {
         maxMin = Math.max(maxMin, holeTiming(h));
     });
     order.forEach(function(h) {
-        var dl = holeDeadline(startTs, startHole, h);
+        var dl = holeDeadline(startTs, startHole, h, holeRange);
         var tMin = holeTiming(h);
         var par = holePar(h);
         html += '<div class="tpv-hole tpv-par-' + par + '" title="' + (isEn ? 'Hole ' : 'Лунка ') + h + '">';
@@ -2362,14 +2412,17 @@ function getRoundPaceMetrics(roundData, nowValue) {
     // Если все лунки завершены — firstIncompleteIndex = -1, отсчёт идёт по
     // последней сохранённой лунке, и темп больше не «капает».
 
-    var playDeadline = startTime ? startTime + holeExpectedMinutes(startHole, currentHole) * 60000 : 0;
+    var playDeadline = startTime ? startTime + holeExpectedMinutes(startHole, currentHole, roundData && roundData.holeRange) * 60000 : 0;
     var expectedDeadline = playDeadline ? playingTsToReal(playDeadline, pauseIntervals) : null;
     var actualReference = firstIncompleteIndex >= 0
         ? (startTime ? refPlaying : 0)
         : (previousTime || refPlaying);
     // Пока раунд не начался (старт в будущем) — темп не считаем, иначе
     // показывается ложный «запас/опережение» на весь норматив первой лунки.
-    var notStartedYet = !!(startTime && !isPaused && now < startTime);
+    // Допуск 5 мин покрывает округление времени старта до ближайших 5 мин;
+    // если уже есть введённые счёты — это точно не «ещё не начался».
+    var futureStartBy = (startTime && !isPaused) ? (startTime - now) : 0;
+    var notStartedYet = !!(startTime && !isPaused && futureStartBy > 5 * 60000 && !roundHasPlayEvidence(roundData));
     var overallDelay = (!notStartedYet && playDeadline && actualReference) ? (actualReference - playDeadline) / 60000 : null;
     if (overallDelay !== null && (!isFinite(overallDelay) || Math.abs(overallDelay) > MAX_PACE_MINUTES)) overallDelay = null;
 

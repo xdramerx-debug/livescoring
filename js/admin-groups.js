@@ -17,6 +17,11 @@ var adminGroupsTimer = null;
 function loadAdmGroups() {
     if (typeof db === 'undefined') return;
     bindRealtimeValue('admin-groups', db.ref('rounds'), function(snapshot) {
+        // Вчерашние незавершённые раунды автозакрываются и в этом списке —
+        // иначе они висели бы в «сейчас играют» с отставанием в сутки.
+        if (typeof sweepStaleRounds === 'function') {
+            try { sweepStaleRounds(snapshot.val() || {}); } catch (e) { console.warn('[silent]', e); }
+        }
         adminGroupsSnapshot = snapshot;
         renderAdmGroups();
     });
@@ -116,6 +121,117 @@ function admGroupsExpandAll(expand) {
     renderAdmGroups();
 }
 
+// ── СПИСОК «СЕЙЧАС ИГРАЮТ»: ВСЕ АКТИВНЫЕ РАУНДЫ ─────────────────────────
+// Раньше вкладка показывала только групповые раунды с ДВУМЯ и более
+// участниками (status==='active' && mode==='group' && участников > 1).
+// Из-за этого одиночные раунды, турнирные группы на одного игрока и раунды,
+// где остался один несдавший, в админке не появлялись вовсе — «сейчас там
+// никого нет», хотя раунд идёт. Теперь берём каждый активный раунд, а вид
+// (соло/группа) и состав показываем в строке.
+
+function admGroupsIsEn() {
+    return typeof currentLang !== 'undefined' && currentLang === 'en';
+}
+
+function admRoundKind(roundData) {
+    // Режим выводится из состава: 1 участник — соло, 2+ — группа.
+    // mode у старых раундов может отсутствовать, поэтому считаем состав.
+    var count = Object.keys((roundData && roundData.players) || {}).length;
+    if (roundData && roundData.mode === 'solo' && count <= 1) return 'solo';
+    return count > 1 ? 'group' : 'solo';
+}
+
+// Заголовок карточки: имя турнира + номер группы, иначе «Группа N» / «Соло».
+function admRoundTitle(roundData, index) {
+    var isEn = admGroupsIsEn();
+    var tnName = (typeof roundTournamentName === 'function')
+        ? roundTournamentName(roundData) : (roundData && roundData.tournamentName) || '';
+    if (tnName) {
+        var suffix = roundData.groupNo
+            ? ' · ' + (isEn ? 'group ' : 'группа ') + roundData.groupNo
+            : (roundData.startTime ? ' · ' + fmtTime(roundData.startTime) : '');
+        return escapeHtml(tnName) + '<span style="color:var(--muted);font-weight:600;">' + suffix + '</span>';
+    }
+    if (admRoundKind(roundData) === 'solo') return isEn ? 'Single round' : 'Одиночный раунд';
+    return (isEn ? 'Group ' : 'Группа ') + (index + 1);
+}
+
+// Почему раунд ещё активен, если играть некому: все сдали карточки, но
+// раунд не закрыт. Это штатное состояние (ждёт завершения), его нельзя
+// прятать — иначе админ не найдёт забытый раунд.
+function admRoundIdleNote(roundData, metrics) {
+    if (!roundData || roundData.paused) return '';
+    if (!(metrics && metrics.allPlayersFinished)) return '';
+    return '<div class="pace-note">' + (admGroupsIsEn()
+        ? 'Everyone submitted the card — the round is waiting to be finished'
+        : 'Все сдали карточки — раунд ждёт завершения') + '</div>';
+}
+
+function admGroupRowHTML(entry, index, metrics) {
+    var rid = entry[0];
+    var roundData = entry[1] || {};
+    var isEn = admGroupsIsEn();
+    var state = paceStatus(metrics.overallDelay, roundData.paused);
+    var participants = metrics.participants || getPaceParticipants(roundData);
+    var kind = admRoundKind(roundData);
+    var names = participants.map(function(item) {
+        var pTee = (item.player && item.player.tee) || roundData.tee || 'wh';
+        return escapeHtml((item.player && item.player.name) || t('player')) + ' ' + fmtTeePill(pTee);
+    }).join(' · ');
+    var currentHole = metrics.currentHole || roundData.startHole || 1;
+    var expanded = !!admGroupsExpanded[rid];
+    var stillPlaying = (metrics.activeParticipants && metrics.activeParticipants.length) || participants.length;
+    var kindBadge = kind === 'solo'
+        ? '<span class="adm-round-kind">' + (isEn ? 'Solo' : 'Соло') + '</span>'
+        : '';
+    var statusBadge = (typeof buildRoundStatusBadgeHTML === 'function')
+        ? buildRoundStatusBadgeHTML(roundData) : '';
+
+    var html = '';
+    html += '<div class="list-item adm-group-row pace-state-' + state.key + '" style="--pace-color:' + state.color + ';padding:9px 12px;gap:8px;cursor:pointer;border-left:3px solid ' + state.color + ';" data-act="admToggleGroupRow" data-arg="' + escapeHtml(rid) + '">';
+    html += '<i class="fas ' + (expanded ? 'fa-chevron-up' : 'fa-chevron-down') + '" style="color:var(--gold);font-size:11px;"></i>';
+    html += '<span class="live-dot" style="width:7px;height:7px;"></span>';
+    html += '<b style="color:var(--white);font-size:13px;min-width:0;">' + admRoundTitle(roundData, index) + kindBadge + '</b>';
+    // В игре считаются только те, кто ещё не сдал карточку.
+    html += '<span style="font-size:12px;color:var(--muted);">' + stillPlaying + '/' + participants.length + ' ' +
+        (isEn ? 'pl.' : 'игр.') + ' · №' + currentHole + '</span>';
+    // Отставание от графика — главное число строки.
+    html += '<b class="admin-group-delay" style="font-size:13px;" title="' + (isEn ? 'Delay vs pace plan' : 'Отставание от графика') + '">' +
+        formatPaceDelta(metrics.overallDelay) + '</b>';
+    html += '<span class="admin-group-status" style="margin-left:auto;">' + state.label + '</span>';
+    if (statusBadge) html += statusBadge;
+    html += '</div>';
+
+    // Раскрытая панель: состав, метрики, тайминги лунок.
+    html += '<div class="' + (expanded ? '' : 'hidden') + '" style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-top:none;border-radius:0 0 10px 10px;padding:10px 12px;margin:-6px 0 6px;">';
+    html += '<div class="admin-group-card pace-state-' + state.key + '" style="--pace-color:' + state.color + ';margin:0;border:none;background:transparent;padding:0;">';
+    html += '<div class="admin-group-players" style="margin-bottom:8px;"><i class="fas fa-users"></i> ' + (names || (isEn ? 'No players' : 'Нет игроков')) + '</div>';
+    html += '<div class="admin-group-meta">';
+    html += '<div><span>' + t('admin_start_time') + '</span><b>' + fmtTime(roundData.startTime) + '</b></div>';
+    html += '<div><span>' + t('admin_start_hole') + '</span><b>№' + (roundData.startHole || 1) + '</b></div>';
+    html += '<div><span>' + t('admin_current_hole') + '</span><b>№' + currentHole + ' · ' + metrics.holesCompleted + '/' + metrics.holeCount + '</b></div>';
+    html += '<div><span>' + t('tee_select') + '</span><b>' + fmtRoundTeePills(roundData) + '</b></div>';
+    html += '<div><span>' + t('admin_total_delay') + '</span><b class="admin-group-delay">' + formatPaceDelta(metrics.overallDelay) + '</b></div>';
+    html += '<div><span>' + (isEn ? 'Elapsed' : 'В игре') + '</span><b>' + formatPaceMinutes(metrics.elapsedMin) + '</b></div>';
+    html += '<div><span>' + (isEn ? 'Planned finish' : 'План финиша') + '</span><b>' + (metrics.expectedDeadline ? fmtTime(metrics.expectedDeadline) : '—') + '</b></div>';
+    html += '<div><span>' + (isEn ? 'Players left' : 'Ещё играют') + '</span><b>' + stillPlaying + '</b></div>';
+    html += '</div>';
+    html += '<div class="admin-group-timeline-title"><i class="fas fa-list-ol"></i> ' + t('admin_hole_timings') + '</div>';
+    html += '<div class="pace-timeline">' + renderPaceHoleTimeline(metrics) + '</div>';
+    html += admRoundIdleNote(roundData, metrics);
+    if (!metrics.hasTimingData && !roundData.paused) html += '<div class="pace-note">' + t('pace_pending') + '</div>';
+    html += '<div class="adm-group-actions">';
+    if (roundData.paused) {
+        html += '<button type="button" class="btn btn-g btn-sm" data-act="admResumeRound" data-arg="' + escapeHtml(rid) + '" data-stop="1"><i class="fas fa-play"></i> ' + (isEn ? 'Resume' : 'Возобновить') + '</button>';
+    } else {
+        html += '<button type="button" class="btn btn-og btn-sm" data-act="admPauseRound" data-arg="' + escapeHtml(rid) + '" data-stop="1"><i class="fas fa-pause"></i> ' + (isEn ? 'Pause' : 'Пауза') + '</button>';
+    }
+    html += '<button type="button" class="btn btn-r btn-sm" data-act="admForceFinishAllPlayers" data-arg="' + escapeHtml(rid) + '" data-stop="1"><i class="fas fa-flag-checkered"></i> ' + (isEn ? 'Finish round' : 'Завершить раунд') + '</button>';
+    html += '</div>';
+    html += '</div></div>';
+    return html;
+}
+
 function renderAdmGroups() {
     var el = document.getElementById('adm-groups');
     if (!el) return;
@@ -123,10 +239,20 @@ function renderAdmGroups() {
     if (sortSel && sortSel.value) admGroupsSortMode = sortSel.value;
     var data = adminGroupsSnapshot && typeof adminGroupsSnapshot.val === 'function'
         ? (adminGroupsSnapshot.val() || {}) : {};
+    // Все активные раунды: соло, группы, турнирные группы на одного игрока.
+    // Пустые раунды (ни одного игрока) не показываем — играть в них некому.
     var groups = Object.entries(data).filter(function(entry) {
         var roundData = entry[1];
-        return roundData && roundData.status === 'active' && roundData.mode === 'group' &&
-            getPaceParticipants(roundData).length > 1;
+        if (!roundData || typeof roundData !== 'object') return false;
+        if (String(roundData.status || '') !== 'active') return false;
+        return Object.keys(roundData.players || {}).length > 0;
+    });
+
+    var counts = { all: groups.length, group: 0, solo: 0, paused: 0 };
+    groups.forEach(function(entry) {
+        if (admRoundKind(entry[1]) === 'solo') counts.solo++;
+        else counts.group++;
+        if (entry[1] && entry[1].paused) counts.paused++;
     });
 
     if (!groups.length) {
@@ -136,7 +262,8 @@ function renderAdmGroups() {
 
     var metricsCache = {};
     groups.forEach(function(entry) {
-        try { metricsCache[entry[0]] = getRoundPaceMetrics(entry[1]); } catch (e) { metricsCache[entry[0]] = { overallDelay: 0 }; }
+        try { metricsCache[entry[0]] = getRoundPaceMetrics(entry[1]); }
+        catch (e) { metricsCache[entry[0]] = { overallDelay: null, participants: [], holesCompleted: 0, holeCount: 0 }; }
     });
     var curHoleOf = function(entry) {
         var m = metricsCache[entry[0]] || {};
@@ -148,58 +275,28 @@ function renderAdmGroups() {
     } else if (admGroupsSortMode === 'hole') {
         groups.sort(function(a, b) { return curHoleOf(a) - curHoleOf(b); });
     } else {
-        // «Сначала отстающие»: по величине отставания от графика.
+        // «Сначала отстающие»: по величине отставания от графика. Раунды без
+        // данных о темпе — в конце: у них отставание ещё не посчитать.
         groups.sort(function(a, b) {
-            var delayA = (metricsCache[a[0]] && metricsCache[a[0]].overallDelay) || 0;
-            var delayB = (metricsCache[b[0]] && metricsCache[b[0]].overallDelay) || 0;
-            return delayB - delayA;
+            var delayA = (metricsCache[a[0]] && metricsCache[a[0]].overallDelay);
+            var delayB = (metricsCache[b[0]] && metricsCache[b[0]].overallDelay);
+            var hasA = delayA !== null && delayA !== undefined;
+            var hasB = delayB !== null && delayB !== undefined;
+            if (hasA !== hasB) return hasA ? -1 : 1;
+            return (hasB ? delayB : 0) - (hasA ? delayA : 0);
         });
     }
 
-    var html = '';
+    var isEn = admGroupsIsEn();
+    var html = '<div class="adm-groups-summary">' +
+        '<span><b>' + counts.all + '</b> ' + (isEn ? 'active' : 'активных') + '</span>' +
+        '<span><i class="fas fa-users"></i> ' + counts.group + ' ' + (isEn ? 'groups' : 'групп') + '</span>' +
+        '<span><i class="fas fa-user"></i> ' + counts.solo + ' ' + (isEn ? 'solo' : 'соло') + '</span>' +
+        (counts.paused ? '<span class="adm-groups-summary-paused"><i class="fas fa-pause"></i> ' + counts.paused +
+            ' ' + (isEn ? 'paused' : 'на паузе') + '</span>' : '') +
+    '</div>';
     groups.forEach(function(entry, index) {
-        var rid = entry[0];
-        var roundData = entry[1];
-        var metrics = metricsCache[rid] || {};
-        var state = paceStatus(metrics.overallDelay);
-        var participants = getPaceParticipants(roundData);
-        var names = participants.map(function(item) {
-            var pTee = (item.player && item.player.tee) || roundData.tee || 'wh';
-            return escapeHtml(item.player.name || t('player')) + ' ' + fmtTeePill(pTee);
-        }).join(' · ');
-        var currentHole = curHoleOf(entry);
-        var noTimingNote = !metrics.hasTimingData
-            ? '<div class="pace-note">' + t('pace_pending') + '</div>' : '';
-        var groupLabel = currentLang === 'en' ? 'Group ' + (index + 1) : 'Группа ' + (index + 1);
-        var expanded = !!admGroupsExpanded[rid];
-
-        // Компактная строка: название, лунка, отставание, статус.
-        html += '<div class="list-item adm-group-row pace-state-' + state.key + '" style="--pace-color:' + state.color + ';padding:9px 12px;gap:8px;cursor:pointer;border-left:3px solid ' + state.color + ';" data-act="admToggleGroupRow" data-arg="' + escapeHtml(rid) + '">';
-        html += '<i class="fas ' + (expanded ? 'fa-chevron-up' : 'fa-chevron-down') + '" style="color:var(--gold);font-size:11px;"></i>';
-        html += '<span class="live-dot" style="width:7px;height:7px;"></span>';
-        html += '<b style="color:var(--white);font-size:13px;">' + groupLabel + '</b>';
-        // В игре считаются только те, кто ещё не сдал карточку.
-        var stillPlaying = (metrics.activeParticipants && metrics.activeParticipants.length) || participants.length;
-        html += '<span style="font-size:12px;color:var(--muted);">' + stillPlaying + '/' + participants.length + ' ' + (currentLang === 'en' ? 'pl.' : 'игр.') + ' · №' + currentHole + '</span>';
-        html += '<b class="admin-group-delay" style="font-size:13px;">' + formatPaceDelta(metrics.overallDelay) + '</b>';
-        html += '<span class="admin-group-status" style="margin-left:auto;">' + state.label + '</span>';
-        html += '</div>';
-
-        // Раскрытая панель: состав, метрики, тайминги лунок.
-        html += '<div class="' + (expanded ? '' : 'hidden') + '" style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-top:none;border-radius:0 0 10px 10px;padding:10px 12px;margin:-6px 0 6px;">';
-        html += '<div class="admin-group-card pace-state-' + state.key + '" style="--pace-color:' + state.color + ';margin:0;border:none;background:transparent;padding:0;">';
-        html += '<div class="admin-group-players" style="margin-bottom:8px;"><i class="fas fa-users"></i> ' + names + '</div>';
-        html += '<div class="admin-group-meta">';
-        html += '<div><span>' + t('admin_start_time') + '</span><b>' + fmtTime(roundData.startTime) + '</b></div>';
-        html += '<div><span>' + t('admin_start_hole') + '</span><b>№' + (roundData.startHole || 1) + '</b></div>';
-        html += '<div><span>' + t('admin_current_hole') + '</span><b>№' + currentHole + '</b></div>';
-        html += '<div><span>' + t('tee_select') + '</span><b>' + fmtRoundTeePills(roundData) + '</b></div>';
-        html += '<div><span>' + t('admin_total_delay') + '</span><b class="admin-group-delay">' + formatPaceDelta(metrics.overallDelay) + '</b></div>';
-        html += '</div>';
-        html += '<div class="admin-group-timeline-title"><i class="fas fa-list-ol"></i> ' + t('admin_hole_timings') + '</div>';
-        html += '<div class="pace-timeline">' + renderPaceHoleTimeline(metrics) + '</div>';
-        html += noTimingNote;
-        html += '</div></div>';
+        html += admGroupRowHTML(entry, index, metricsCache[entry[0]] || {});
     });
 
     el.innerHTML = html;

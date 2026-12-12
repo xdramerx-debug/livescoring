@@ -13,7 +13,7 @@
     <link rel="apple-touch-icon" href="img/icon-180.png">
     <link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png">
     <title data-i18n="nav_admin">Админ — Пестово</title>
-    <link rel="stylesheet" href="css/style.css?v=46978576">
+    <link rel="stylesheet" href="css/style.css?v=45cdb24e">
     <link rel="stylesheet" href="css/theme-v2.css?v=265c7b83">
     <link rel="stylesheet" href="css/design-presets.css?v=77ff3916">
     <link rel="stylesheet" href="css/tournament-redesign.css?v=dc2bdd18">
@@ -108,7 +108,7 @@
             </div>
             <div class="admin-tabs" data-admin-group="ops">
                 <button class="admin-tab active" data-act="switchTab" data-arg="alerts" data-i18n="tab_alerts" type="button" aria-pressed="true">Вызовы 🚨</button>
-                <button class="admin-tab" data-act="switchTab" data-arg="groups" data-i18n="tab_groups" type="button" aria-pressed="false">Группы сейчас ⏱️</button>
+                <button class="admin-tab" data-act="switchTab" data-arg="groups" data-i18n="tab_groups" type="button" aria-pressed="false">Сейчас играют ⏱️</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="scores" data-i18n="tab_scores_edit" type="button" aria-pressed="false">Правка счёта</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="rounds" data-i18n="tab_rounds" type="button" aria-pressed="false">Раунды</button>
                 <button class="admin-tab" data-act="switchTab" data-arg="pinpositions" data-i18n="tab_pin_positions" type="button" aria-pressed="false">Пин-позиции</button>
@@ -592,8 +592,8 @@
 
         <div id="tab-groups" class="admin-section hidden">
             <div class="card">
-                <h2><i class="fas fa-stopwatch"></i> <span data-i18n="admin_groups_title">Группы, которые сейчас играют</span></h2>
-                <p style="color:var(--muted);font-size:13px;margin-bottom:12px;" data-i18n="admin_groups_sub">Контроль темпа игры по активным групповым раундам</p>
+                <h2><i class="fas fa-stopwatch"></i> <span data-i18n="admin_groups_title">Все раунды, которые сейчас играют</span></h2>
+                <p style="color:var(--muted);font-size:13px;margin-bottom:12px;" data-i18n="admin_groups_sub">Соло, группы и турнирные группы: текущая лунка и отставание от графика</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
                     <div class="form-group" style="flex:1;min-width:170px;max-width:260px;margin:0;">
                         <label style="font-size:11px;" for="adm-groups-sort" data-i18n="ui_66d6d374ce">Сортировка</label>
@@ -1513,13 +1513,13 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.189.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.190.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=347cb8d0"></script>
 <script defer src="js/log-center.js?v=85b44cac"></script>
-<script type="module" src="dist/livescoring-modules.js?v=fccbcbee"></script>
+<script type="module" src="dist/livescoring-modules.js?v=1ba12d52"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=e294407c"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
@@ -1548,7 +1548,7 @@
 <script type="text/plain" data-admin-lazy="scoreaudit" data-admin-src="js/admin-score-audit.js?v=c2ce7ff6"></script>
 <script type="text/plain" data-admin-lazy="hcplog" data-admin-src="js/admin-hcp-log.js?v=792ec69e"></script>
 <script type="text/plain" data-admin-lazy="applog" data-admin-src="js/admin-app-log.js?v=34134a11"></script>
-<script type="text/plain" data-admin-lazy="groups" data-admin-src="js/admin-groups.js?v=56688266"></script>
+<script type="text/plain" data-admin-lazy="groups" data-admin-src="js/admin-groups.js?v=03006188"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/name-variants.js?v=2b58f796"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-players.js?v=3dcaad94"></script>
 <script type="text/plain" data-admin-lazy="players" data-admin-src="js/admin-name-forms.js?v=c8aa11f8"></script>

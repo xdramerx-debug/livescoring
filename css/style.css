@@ -2473,6 +2473,46 @@ button, .btn, a { -webkit-tap-highlight-color: transparent; }
 .admin-group-delay { color:var(--pace-color)!important; }
 .admin-group-timeline-title { color:var(--muted); font-size:12px; font-weight:700; margin-top:14px; }
 
+/* Сводка по вкладке «Сейчас играют»: все активные раунды, не только группы */
+.adm-groups-summary {
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px 14px;
+    align-items:center;
+    padding:8px 10px;
+    margin-bottom:10px;
+    border:1px solid var(--border);
+    border-radius:var(--rs);
+    background:var(--input);
+    font-size:12px;
+    color:var(--muted);
+}
+.adm-groups-summary b { color:var(--gold); }
+.adm-groups-summary-paused { color:#f39c12; }
+/* Метка «Соло» в строке раунда: режим виден, даже когда список смешанный */
+.adm-round-kind {
+    display:inline-block;
+    margin-left:8px;
+    padding:1px 7px;
+    border:1px solid var(--border);
+    border-radius:999px;
+    font-size:10px;
+    font-weight:800;
+    color:var(--muted);
+    vertical-align:middle;
+}
+/* Кнопки в раскрытой панели раунда */
+.adm-group-actions {
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:12px;
+}
+@media (max-width:520px) {
+    .adm-groups-summary { font-size:11px; }
+    .adm-group-actions .btn { flex:1 1 45%; }
+}
+
 /* =========================================
    PLAYER MODES: LARGE UI, STATUS CONTRAST, BATTERY
    ========================================= */

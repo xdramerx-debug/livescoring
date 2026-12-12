@@ -124,6 +124,58 @@ function round(over) {
             assert.deepStrictEqual(broken, [], 'все строки в экране при ' + width + 'px');
         }
 
+        // ── Ленивая загрузка: вкладка открыта ПЕРВОЙ (реальный баг 1.192.0) ──
+        // admin-groups.js подключается лениво, поэтому до первого открытия
+        // вкладки loadAdmGroups() не вызывался. Подписки на rounds нет,
+        // adminGroupsSnapshot = null — вкладка показывала «нет активных
+        // раундов» при живом раунде. Теперь открытие вкладки само поднимает
+        // подписку, и первый же снимок базы наполняет список.
+        const lazy = await page.evaluate(() => {
+            // Сбрасываем всё, как в свежей вкладке после загрузки admin.js.
+            adminGroupsSnapshot = null;
+            window.history.replaceState(null, '', '/admin.html');
+            let roundsCallback = null;
+            window.__unsubscribed = false;
+            window.db = {
+                ref: function (path) {
+                    return {
+                        on: function (event, cb) { if (path === 'rounds' && event === 'value') roundsCallback = cb; },
+                        off: function () {},
+                        once: function () { return Promise.resolve({ val: function () { return null; } }); }
+                    };
+                }
+            };
+            document.getElementById('adm-groups').innerHTML = '';
+            // Так вкладку открывает switchTabApply() из js/admin.js.
+            if (typeof loadAdmGroups === 'function') loadAdmGroups();
+            if (typeof renderAdmGroups === 'function') renderAdmGroups();
+            return { waiting: document.getElementById('adm-groups').innerText, hasCallback: typeof roundsCallback === 'function' };
+        });
+        assert.strictEqual(lazy.hasCallback, true, 'открытие вкладки поднимает подписку на rounds (ленивый модуль)');
+        assert(/Ждём данные раундов/.test(lazy.waiting), 'до ответа базы вкладка честно пишет «ждём данные», а не «раундов нет»');
+        // Приходит первый снимок — список появляется без перезагрузки страницы.
+        const afterSnapshot = await page.evaluate(data => {
+            // Тот же путь, которым данные приходят в живом приложении:
+            // колбэк bindRealtimeValue → adminGroupsSnapshot → renderAdmGroups.
+            window.adminGroupsSnapshot = { val: () => data };
+            renderAdmGroups();
+            return {
+                rows: document.querySelectorAll('#adm-groups .adm-group-row').length,
+                text: document.getElementById('adm-groups').innerText
+            };
+        }, rounds);
+        assert.strictEqual(afterSnapshot.rows, 4, 'первый снимок базы сразу наполняет вкладку (без перезагрузки страницы)');
+        assert(!/Ждём данные/.test(afterSnapshot.text), 'подсказка ожидания исчезает, когда данные пришли');
+        // Закрытые раунды по-прежнему не мешают.
+        await page.evaluate(() => {
+            window.adminGroupsSnapshot = { val: () => ({ done: { status: 'completed', players: { a: { name: 'X', scores: {} } } } }) };
+            renderAdmGroups();
+        });
+        assert(/Раундов в базе: 1/.test(await page.locator('#adm-groups').innerText()),
+            'пустое состояние объясняет, что раунды в базе есть, но закрыты');
+        // Возвращаем живой снимок для дальнейших проверок.
+        await page.evaluate(data => { window.adminGroupsSnapshot = { val: () => data }; renderAdmGroups(); }, rounds);
+
         // Кнопки строки действительно работают через делегирование [data-act].
         await page.addScriptTag({ path: path.join(root, 'js/ui-events.js') });
         await page.evaluate(() => {

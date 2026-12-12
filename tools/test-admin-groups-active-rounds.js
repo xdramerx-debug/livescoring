@@ -1,7 +1,7 @@
 // Регресс-тест вкладки «Группы сейчас» в админке (js/admin-groups.js).
 // Запуск: node tools/test-admin-groups-active-rounds.js
 //
-// Версия 1.191.0: вкладка показывала ТОЛЬКО групповые раунды, у которых
+// Версия 1.192.0: вкладка показывала ТОЛЬКО групповые раунды, у которых
 // после фильтрации оставалось двое и больше игроков:
 //     roundData.status === 'active' && roundData.mode === 'group'
 //     && getPaceParticipants(roundData).length > 1
@@ -164,6 +164,70 @@ ok(html.indexOf('adm-group-row') !== -1, 'групповой раунд с од�
 sandbox.adminGroupsSnapshot = { val: () => ({}) };
 sandbox.renderAdmGroups();
 ok(/Сейчас нет активных раундов/.test(els['adm-groups'].innerHTML), 'пустая база → «Сейчас нет активных раундов»');
+
+// ── 1.192.0: вкладка открывается ПЕРВОЙ и всё равно показывает раунды ────
+// Реальный сценарий, который ломался: admin-groups.js грузится лениво
+// (TAB_GROUPS.groups), поэтому к первому открытию вкладки loadAdmGroups()
+// ещё ни разу не вызывался. Подписки на rounds не было, adminGroupsSnapshot
+// оставался null — и renderAdmGroups() рисовал «нет активных раундов» при
+// живом раунде. Список появлялся только после перезагрузки страницы.
+// 1) admin.js обязан поднимать подписку при открытии вкладки.
+const adminSource = fs.readFileSync(path.join(ROOT, 'js/admin.js'), 'utf8');
+const groupsBlock = adminSource.slice(adminSource.indexOf("if (t === 'groups')"), adminSource.indexOf("if (t === 'broadcasts')"));
+ok(/loadAdmGroups\(\)/.test(groupsBlock), 'открытие вкладки «Сейчас играют» поднимает подписку loadAdmGroups()');
+ok(groupsBlock.indexOf('loadAdmGroups') < groupsBlock.indexOf('renderAdmGroups'),
+    'подписка поднимается ДО отрисовки, иначе первый кадр пустой');
+
+// 2) Поведение: свежий снимок приходит после загрузки модуля — список
+//    появляется без перезагрузки страницы.
+const liveRounds = {
+    'first-open': round({ mode: 'group', players: { a: { name: 'Иван Кузнецов', scores: { 1: 4, 2: 4 } } } })
+};
+let roundsListener = null;
+sandbox.db = {
+    ref: function (path) {
+        return {
+            on: function (event, cb) { if (path === 'rounds' && event === 'value') roundsListener = cb; },
+            off: function () {},
+            once: function () { return Promise.resolve({ val: function () { return null; } }); }
+        };
+    }
+};
+sandbox.adminGroupsSnapshot = null;
+els['adm-groups'].innerHTML = '';
+sandbox.loadAdmGroups();
+ok(typeof roundsListener === 'function', 'loadAdmGroups() подписывается на rounds');
+ok(/Ждём данные раундов из базы/.test(els['adm-groups'].innerHTML),
+    'пока снимка нет, пустое состояние честно пишет «ждём данные из базы»');
+roundsListener({ val: function () { return liveRounds; } });
+ok((els['adm-groups'].innerHTML.match(/class="list-item adm-group-row/g) || []).length === 1,
+    'первый же снимок базы наполняет вкладку — она больше не пуста при живом раунде');
+// Повторный вызов (вкладка открыта ещё раз) не плодит подписки и не падает.
+sandbox.loadAdmGroups();
+ok((els['adm-groups'].innerHTML.match(/class="list-item adm-group-row/g) || []).length === 1,
+    'повторный loadAdmGroups() безопасен и рисует то же самое');
+
+// ── Признание раунда «играющим» по разным написаниям статуса ─────────────
+const basePlate = { players: { a: { name: 'Игрок', scores: {} } }, startTime: NOW - 5 * M };
+function kind(status, extra) {
+    return sandbox.admRoundIsPlaying(Object.assign({}, basePlate, { status: status }, extra || {}), NOW);
+}
+ok(kind('active') && kind('live') && kind('in_progress') && kind('playing'),
+    'active / live / in_progress / playing считаются играющими');
+ok(kind('') && kind(undefined),
+    'раунд без статуса, но с игроками и без completedAt, не пропадает');
+ok(!kind('completed') && !kind('finished') && !kind('cancelled') && !kind('deleted'),
+    'завершённые и отменённые раунды скрыты');
+ok(!kind('active', { completedAt: NOW - M }), 'раунд с completedAt не показывается даже при status=active');
+ok(kind('scheduled', { startTime: NOW - M }) && !kind('scheduled', { startTime: NOW + 10 * M }),
+    'запланированная турнирная группа видна после времени старта, но не раньше');
+ok(!kind('active', { players: {} }), 'раунд без игроков по-прежнему не показывается');
+
+// Пустое состояние объясняет причину, когда раунды в базе есть.
+sandbox.adminGroupsSnapshot = { val: () => ({ done: { status: 'completed', players: { a: { name: 'X', scores: {} } } } }) };
+sandbox.renderAdmGroups();
+ok(/Раундов в базе: 1/.test(els['adm-groups'].innerHTML),
+    'пустая вкладка пишет, сколько раундов в базе — иначе причину не понять');
 
 console.log('\n' + (failures ? '✗ FAILED' : '✓ OK') + ': ' + (checks - failures) + '/' + checks + ' проверок');
 process.exit(failures ? 1 : 0);

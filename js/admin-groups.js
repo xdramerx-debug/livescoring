@@ -15,7 +15,7 @@ var adminGroupsSnapshot = null;
 var adminGroupsTimer = null;
 
 function loadAdmGroups() {
-    if (typeof db === 'undefined') return;
+    if (typeof db === 'undefined' || !db) return;
     bindRealtimeValue('admin-groups', db.ref('rounds'), function(snapshot) {
         // Вчерашние незавершённые раунды автозакрываются и в этом списке —
         // иначе они висели бы в «сейчас играют» с отставанием в сутки.
@@ -24,10 +24,23 @@ function loadAdmGroups() {
         }
         adminGroupsSnapshot = snapshot;
         renderAdmGroups();
+    }, function(error) {
+        // Нет прав на чтение rounds или база недоступна: без этой ветки
+        // вкладка просто оставалась пустой, и причину было не видно.
+        console.warn('[groups] rounds subscription failed', error);
+        var el = document.getElementById('adm-groups');
+        if (!el) return;
+        el.innerHTML = '<div class="empty"><i class="fas fa-triangle-exclamation"></i><p>' +
+            (currentLang === 'en' ? 'Could not load the rounds from the database' : 'Не удалось загрузить раунды из базы') +
+            '</p><p style="color:var(--muted);font-size:12px;">' +
+            escapeHtml(String((error && (error.message || error.code)) || error || '')) + '</p></div>';
     });
     if (!adminGroupsTimer) {
         adminGroupsTimer = setInterval(function() { renderAdmGroups(); }, 30000);
     }
+    // Первый кадр рисуем сразу: до ответа базы вкладка показывает
+    // «ждём данные раундов», а не остаётся с прошлой/пустой разметкой.
+    renderAdmGroups();
 }
 
 // Компактный список групп: одна строка на группу (свёрнуто по умолчанию),
@@ -232,6 +245,39 @@ function admGroupRowHTML(entry, index, metrics) {
     return html;
 }
 
+// Раунд «идёт прямо сейчас»? Раньше здесь стояло строгое `status === 'active'`,
+// и любой раунд с другим написанием статуса (или вовсе без него — старые
+// записи и ручные импорты) исчезал из списка: вкладка выглядела пустой, хотя
+// игра шла. Теперь активными считаются status = active/live/in_progress,
+// отсутствующий статус (но с игроками и без completedAt) и запланированный
+// раунд, время старта которого уже наступило.
+var ADM_ROUND_ACTIVE_STATUSES = ['active', 'live', 'in_progress', 'inprogress', 'playing', 'started'];
+var ADM_ROUND_CLOSED_STATUSES = ['completed', 'finished', 'closed', 'cancelled', 'canceled', 'deleted'];
+
+function admRoundStatusOf(roundData) {
+    return String((roundData && roundData.status) || '').trim().toLowerCase();
+}
+
+function admRoundIsPlaying(roundData, nowValue) {
+    if (!roundData || typeof roundData !== 'object') return false;
+    if (!Object.keys(roundData.players || {}).length) return false;
+    var status = admRoundStatusOf(roundData);
+    if (ADM_ROUND_CLOSED_STATUSES.indexOf(status) !== -1) return false;
+    if (roundData.completedAt) return false;
+    if (ADM_ROUND_ACTIVE_STATUSES.indexOf(status) !== -1) return true;
+    // Статус не проставлен: старые/импортированные записи. Раунд ещё не
+    // закрыт (нет completedAt) и в нём есть игроки — показываем.
+    if (!status) return true;
+    if (status === 'scheduled') {
+        // Турнирная группа, которая стартовала по времени, но статус в базе
+        // ещё не переписан (автостарт не успел) — для админа она уже играет.
+        var start = parseInt(roundData.startTime, 10) || 0;
+        var now = nowValue || Date.now();
+        return !!start && start <= now;
+    }
+    return false;
+}
+
 function renderAdmGroups() {
     var el = document.getElementById('adm-groups');
     if (!el) return;
@@ -242,10 +288,7 @@ function renderAdmGroups() {
     // Все активные раунды: соло, группы, турнирные группы на одного игрока.
     // Пустые раунды (ни одного игрока) не показываем — играть в них некому.
     var groups = Object.entries(data).filter(function(entry) {
-        var roundData = entry[1];
-        if (!roundData || typeof roundData !== 'object') return false;
-        if (String(roundData.status || '') !== 'active') return false;
-        return Object.keys(roundData.players || {}).length > 0;
+        return admRoundIsPlaying(entry[1]);
     });
 
     var counts = { all: groups.length, group: 0, solo: 0, paused: 0 };
@@ -256,7 +299,23 @@ function renderAdmGroups() {
     });
 
     if (!groups.length) {
-        el.innerHTML = '<div class="empty"><i class="fas fa-users-slash"></i><p>' + t('admin_no_groups') + '</p></div>';
+        // Пустое состояние объясняет ПРИЧИНУ: подписка ещё не пришла, раунды
+        // есть но закрыты, или их правда нет. Без этого «нет активных раундов»
+        // выглядело одинаково при всех трёх случаях, и понять, почему список
+        // пуст, из админки было нельзя.
+        var total = Object.keys(data || {}).length;
+        var hint = '';
+        if (!adminGroupsSnapshot) {
+            hint = currentLang === 'en'
+                ? 'Waiting for round data from the database…'
+                : 'Ждём данные раундов из базы…';
+        } else if (total) {
+            hint = currentLang === 'en'
+                ? 'Rounds in the database: ' + total + ' — none of them are playing now'
+                : 'Раундов в базе: ' + total + ' — ни один сейчас не играет';
+        }
+        el.innerHTML = '<div class="empty"><i class="fas fa-users-slash"></i><p>' + t('admin_no_groups') + '</p>' +
+            (hint ? '<p style="color:var(--muted);font-size:12px;">' + escapeHtml(hint) + '</p>' : '') + '</div>';
         return;
     }
 

@@ -404,6 +404,18 @@ function switchTabApply(t, b) {
         pinAdminInit();
     }
     if (t === 'groups') {
+        // js/admin-groups.js грузится лениво (TAB_GROUPS.groups в
+        // js/admin-lazy.js). До этой правки при первом открытии вкладки
+        // loadAdmGroups() ещё не был вызван: скрипт только что подгрузился,
+        // подписки на rounds не было, adminGroupsSnapshot = null — и
+        // renderAdmGroups() честно рисовал «нет активных раундов», хотя раунд
+        // играл. Теперь вкладка сама поднимает подписку; повторный вызов
+        // безопасен (bindRealtimeValue переиспользует слушателя). Раньше
+        // «Группы» появлялись только после перезагрузки страницы, когда
+        // админка успевала вызвать loadAdmGroups() при открытии панели.
+        if (typeof loadAdmGroups === 'function') {
+            try { loadAdmGroups(); } catch (e) { console.warn('[groups] subscribe', e); }
+        }
         if (typeof renderAdmGroups === 'function') renderAdmGroups(); // js/admin-groups.js
     }
     if (t === 'broadcasts') {

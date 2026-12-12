@@ -76,21 +76,23 @@ module.exports = function createScoreAudit(functions, admin, db, forEachChildPag
         if (!who.admin && operations.some(op => op.score === null)) fail('permission-denied', 'Only administrators can clear a score');
         function allowed(round, op) {
             if (!round.players || !round.players[op.playerId]) return false;
+            if ((round.holeRange === '1-9' && op.hole > 9) || (round.holeRange === '10-18' && op.hole < 10)) return false;
             if (who.admin) return true;
+            if (round.finishedPlayers && round.finishedPlayers[op.playerId]) return false;
             if (op.kind === 'score') return op.playerId === actorPlayerId;
             return op.playerId !== actorPlayerId && (
                 round.players[op.playerId].markedBy === actorPlayerId ||
                 !!(round.markerAssignments && round.markerAssignments[actorPlayerId] && round.markerAssignments[actorPlayerId].targetId === op.playerId)
             );
         }
-        if (operations.some(op => !allowed(original, op))) fail('permission-denied', 'Not your scorecard');
+        if (!(original._scoreAuditIds && original._scoreAuditIds[requestId]) && operations.some(op => !allowed(original, op))) fail('permission-denied', 'Not your scorecard');
         // Idempotency across reconnect/retry: transaction callbacks may rerun,
         // so everything they compute lives in the round value, not side effects.
         const tx = await roundRef.transaction(function (round) {
             if (!round || !round.players) return;
             round._scoreAuditIds = round._scoreAuditIds || {};
             if (round._scoreAuditIds[requestId]) return; // already applied
-            if (!who.admin && round.status !== 'active') return;
+            if (!who.admin && (round.status !== 'active' || round.paused)) return;
             if (operations.some(op => !allowed(round, op))) return;
             const events = {};
             operations.forEach(function (op, i) {
@@ -99,14 +101,20 @@ module.exports = function createScoreAudit(functions, admin, db, forEachChildPag
                 let old;
                 let markerId = null;
                 if (op.kind === 'marker') {
-                    markerId = actorPlayerId;
+                    markerId = actorPlayerId || p.markedBy;
+                    if (!markerId) fail('invalid-argument', 'Missing marker');
                     p.markerScores = p.markerScores || {};
                     p.markerScores[markerId] = p.markerScores[markerId] || {};
                     old = p.markerScores[markerId][hole] == null ? null : p.markerScores[markerId][hole];
-                    p.markerScores[markerId][hole] = op.score;
                     p.markerSubmitted = p.markerSubmitted || {};
                     p.markerSubmitted[markerId] = p.markerSubmitted[markerId] || {};
-                    p.markerSubmitted[markerId][hole] = true;
+                    if (op.score === null) {
+                        delete p.markerScores[markerId][hole];
+                        delete p.markerSubmitted[markerId][hole];
+                    } else {
+                        p.markerScores[markerId][hole] = op.score;
+                        p.markerSubmitted[markerId][hole] = true;
+                    }
                 } else {
                     p.scores = p.scores || {};
                     old = p.scores[hole] == null ? null : p.scores[hole];
@@ -115,15 +123,14 @@ module.exports = function createScoreAudit(functions, admin, db, forEachChildPag
                     p.submitted[hole] = op.score !== null;
                 }
                 p.holeTimes = p.holeTimes || {};
-                if (!p.holeTimes[hole]) p.holeTimes[hole] = now;
+                if (op.score !== null && !p.holeTimes[hole]) p.holeTimes[hole] = now;
                 const mark = p.markedBy && p.markerScores && p.markerScores[p.markedBy] && p.markerScores[p.markedBy][hole];
                 p.verified = p.verified || {};
                 // Единый раунд (v1.126.0): у игрока нет маркера (одиночный
                 // раунд) — сверять не с кем, введённый счёт финальный.
                 // Иначе — как раньше: ждём отметку маркера ('pending').
-                p.verified[hole] = mark
-                    ? (mark === p.scores[hole] ? true : p.scores[hole] ? false : 'pending')
-                    : (p.markedBy ? 'pending' : (p.scores[hole] ? true : 'pending'));
+                const score = p.scores && p.scores[hole];
+                p.verified[hole] = !score || (p.markedBy && !mark) ? 'pending' : !p.markedBy || mark === score;
                 const id = requestId + '_' + i;
                 events[id] = { id, day: dateKey(now), at: now, queuedAt: data.queuedAt, roundId: rid,
                     tournamentId: round.tournamentId || null, playerId: op.playerId,
@@ -146,7 +153,7 @@ module.exports = function createScoreAudit(functions, admin, db, forEachChildPag
         // Marker mirror is a legacy read model. The authoritative score and
         // event are already committed together in the round transaction.
         for (const op of operations) {
-            if (op.kind === 'marker') await db.ref('markers/' + rid + '/' + op.playerId + '/' + op.hole).set(op.score);
+            if (tx.committed && op.kind === 'marker') await db.ref('markers/' + rid + '/' + op.playerId + '/' + op.hole).set(op.score);
         }
         return { ok: true, duplicate: !tx.committed, confirmedAt: now };
     });
@@ -175,6 +182,8 @@ module.exports = function createScoreAudit(functions, admin, db, forEachChildPag
         const who = await actor(context.auth, now);
         if (!who.admin) fail('permission-denied', 'Administrator required');
         const ref = db.ref('tournaments/' + tid);
+        // Firebase может вызвать транзакцию с null до загрузки данных.
+        await ref.once('value');
         const tx = await ref.transaction(function(t) {
             if (!t || !t.days || !t.days[dayId] || !t.registeredPlayers || !t.registeredPlayers[pid]) return;
             t._scoreAuditIds = t._scoreAuditIds || {};
@@ -237,6 +246,7 @@ module.exports = function createScoreAudit(functions, admin, db, forEachChildPag
                 round.completedAt = now;
                 round.completedBy = who.uid || pid;
                 if (name) round.completedByName = name;
+                round.partialFinish = false;
                 round.autoCompleted = false;
             } else {
                 round.partialFinish = true;

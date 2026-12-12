@@ -109,9 +109,11 @@ function runScorer() {
     sandbox.scRound = {
         mode: 'group', status: 'active', startHole: 1, holeRange: '1-18', tee: 'wh', format: 'Stroke Play',
         startTime: Date.now(),
-        players: { me: { name: 'Иван Тестов', tee: 'wh', fieldHcp: 10, scores: {} } }
+        players: { me: { name: 'Иван Тестов', markedBy: 'marker', tee: 'wh', fieldHcp: 10, scores: {} } }
     };
-    sandbox.scHole = 1;
+    sandbox.checkVerify = function () {};
+    sandbox.goSc('1');
+    eq(sandbox.scHole, 1, 'номер из data-arg преобразован в число');
     sandbox.scScore = 4;
     sandbox.scChanging = false;
     sandbox.scSaving = false;
@@ -126,6 +128,7 @@ function runScorer() {
 
     const scoreWrites = dbWrites.filter(w => w.via === 'scoreWrite' && w.operations[0].kind === 'score');
     eq(scoreWrites.length, 1, 'scorer: быстрые нажатия дают ровно одну запись счёта');
+    sandbox.scScore = 9;
     ok(sandbox.scSaving === true, 'scorer: флаг занятости записи установлен');
     ok(getEl('sc-save-status').textContent.includes('Отправляем'), 'scorer: статус отправки виден');
     ok(getEl('sc-save-btn').disabled === true, 'scorer: кнопка заблокирована на время записи');
@@ -137,6 +140,7 @@ function runScorer() {
         setTimeout(function () {
             ok(sandbox.scSaving === false, 'scorer: после записи блокировка снята');
             ok(getEl('sc-save-btn').disabled === false, 'scorer: после записи кнопка снова доступна');
+            eq(sandbox.scRound.players.me.scores[1], 4, 'scorer: сохранено отправленное значение');
             eq(sandbox.scHole, 2, 'scorer: после сохранения перешли на следующую лунку');
             ok(getEl('sc-save-status').textContent.includes('сохранено на сервере, ждём маркера'), 'scorer: статус подтверждения сервера виден');
             done();
@@ -155,9 +159,11 @@ function runMarker() {
     sandbox.mkRound = {
         mode: 'group', status: 'active', startHole: 1, holeRange: '1-18', tee: 'wh', format: 'Stroke Play',
         startTime: Date.now(),
-        players: { me: { name: 'Иван Тестов', tee: 'wh', fieldHcp: 10, scores: {} } }
+        players: { me: { name: 'Иван Тестов', markedBy: 'marker', tee: 'wh', fieldHcp: 10, scores: {} } }
     };
-    sandbox.mkHole = 1;
+    sandbox.checkVerify = function () {};
+    sandbox.goMk('1');
+    eq(sandbox.mkHole, 1, 'номер из data-arg преобразован в число');
     sandbox.mkScore = 4;
     sandbox.mkScores = {};
     sandbox.mkPScores = {};
@@ -170,6 +176,7 @@ function runMarker() {
 
     const scoreWrites = dbWrites.filter(w => w.via === 'scoreWrite' && w.operations[0].kind === 'marker');
     eq(scoreWrites.length, 1, 'marker: быстрые нажатия дают ровно одну запись счёта');
+    sandbox.mkScore = 9;
     ok(sandbox.mkSaving === true, 'marker: флаг занятости записи установлен');
     ok(getEl('mk-save-btn').disabled === true, 'marker: кнопка заблокирована на время записи');
 
@@ -177,6 +184,7 @@ function runMarker() {
         setTimeout(function () {
             ok(sandbox.mkSaving === false, 'marker: после записи блокировка снята');
             ok(getEl('mk-save-btn').disabled === false, 'marker: после записи кнопка снова доступна');
+            eq(sandbox.mkScores[1], 4, 'marker: сохранено отправленное значение');
             eq(sandbox.mkHole, 2, 'marker: после сохранения перешли на следующую лунку');
             done();
         }, 30);

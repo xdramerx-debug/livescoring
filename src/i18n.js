@@ -688,7 +688,7 @@ export var I18N = {
         mismatch_error: '⚠️ Несовпадение с маркером! Исправьте результат.',
         call_referee: 'Вызвать судью', call_marshal: 'Вызвать маршала',
         score_pad_par: 'Пар', field_more: 'Вызов судьи и маршала',
-        undo_last_hole: 'Отменить лунку', large_ui_btn: 'Крупно',
+        undo_last_hole: 'Исправить лунку', large_ui_btn: 'Крупно',
         call_sent: 'Вызов отправлен',
         call_accepted: 'принял вызов',
         call_on_way: 'едет',
@@ -1804,7 +1804,7 @@ export var I18N = {
         mismatch_error: '⚠️ Score mismatch with marker! Please correct before proceeding.',
         call_referee: 'Call Referee', call_marshal: 'Call Marshal',
         score_pad_par: 'Par', field_more: 'Call referee or marshal',
-        undo_last_hole: 'Undo hole', large_ui_btn: 'Large',
+        undo_last_hole: 'Correct hole', large_ui_btn: 'Large',
         call_sent: 'Call sent',
         call_accepted: 'accepted the call',
         call_on_way: 'is on the way',
@@ -2265,7 +2265,8 @@ export function t(key) {
     return key;
 }
 
-export function toggleLang() {
+export function toggleLang(event) {
+    if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
     currentLang = currentLang === 'ru' ? 'en' : 'ru';
     // ESM bindings are live, but Object.assign(window, ...) is only a snapshot.
     // Legacy page renderers must see the new language in the same turn.

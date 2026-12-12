@@ -113,7 +113,8 @@ var hostileRow = {
     net: 45,
     stableford: 36,
     position: 1,
-    holes: [{ hole: '<img src=x onerror=alert(1)>', gross: '<svg onload=alert(1)>' }]
+    holes: 3,
+    breakdown: [{ hole: '<img src=x onerror=alert(1)>', gross: '<svg onload=alert(1)>' }]
 };
 var hostileBoard = await render('https://example.test/tournaments.html?id=tnA&tab=leaderboard', DATA, {
     classify: function(t) { return { status: t.status || 'upcoming', registrationOpen: t.status === 'upcoming' }; },
@@ -124,7 +125,7 @@ var hostileBoard = await render('https://example.test/tournaments.html?id=tnA&ta
 var playerCardButton = hostileBoard.document.querySelector('[data-tn-player-card]');
 check('лидерборд: динамические данные экранированы в атрибутах', !!playerCardButton &&
     playerCardButton.dataset.key === hostileRow.key && playerCardButton.dataset.name === hostileRow.name &&
-    JSON.parse(playerCardButton.dataset.holes)[0].hole === hostileRow.holes[0].hole &&
+    JSON.parse(playerCardButton.dataset.holes)[0].hole === hostileRow.breakdown[0].hole &&
     !playerCardButton.hasAttribute('onclick') && !hostileBoard.document.querySelector('#tn-detail-content img, #tn-detail-content svg'));
 if (playerCardButton) playerCardButton.click();
 var cardBody = hostileBoard.document.getElementById('tn-player-card-body');

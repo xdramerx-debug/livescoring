@@ -232,8 +232,8 @@ function loadStats(refresh) {
         var totalHoles = 0;
         var birdies = 0, eagles = 0, pars = 0, hio = 0;
         var bestGross = Infinity, bestGrossPlayer = '—';
-        var bestStableford = 0, bestStablefordPlayer = '—';
-        var fastestTime = Infinity, fastestPlayer = '—', fastestHoles = 18;
+        var bestStableford = -1, bestStablefordPlayer = '—';
+        var fastestTime = Infinity, fastestPlayer = '—';
         var soloCount = 0, groupCount = 0;
         var totalStblFieldSum = 0, totalStblExactSum = 0;
 
@@ -254,24 +254,12 @@ function loadStats(refresh) {
 
             var roundPlayersForStats = (typeof dedupeRoundPlayersByFio === 'function') ? dedupeRoundPlayersByFio(r.players || {}) : (r.players || {});
 
+            var order = getRoundOrder(r);
+            var duration = 0;
             if (r.status === 'completed') {
                 completed++;
                 if (startTS && endTS && endTS > startTS) {
-                    var dur = (endTS - startTS) / 60000;
-                    if (dur >= 45) {
-                        Object.entries(roundPlayersForStats).forEach(function(pe) {
-                            var p = pe[1];
-                            if (typeof isPlayerDeleted === 'function' && isPlayerDeleted(pe[0], p && p.name)) return;
-                            var sc = p.scores || {};
-                            var cnt = 0;
-                            Object.values(sc).forEach(function(s) { if (parseInt(s) >= 1) cnt++; });
-                            if (cnt === 18 && dur < fastestTime) {
-                                fastestTime = dur;
-                                fastestPlayer = (typeof playerDisplayName === 'function' ? playerDisplayName(p, pe[0]) : (p.name || '—'));
-                                fastestHoles = cnt;
-                            }
-                        });
-                    }
+                    duration = (endTS - startTS - getRoundTotalPauseMs(r, endTS)) / 60000;
                 }
             }
             if (r.status === 'active') active++;
@@ -281,14 +269,14 @@ function loadStats(refresh) {
             Object.entries(roundPlayersForStats).forEach(function(pe) {
                 var pid = pe[0], p = pe[1];
                 if (typeof isPlayerDeleted === 'function' && isPlayerDeleted(pid, p && p.name)) return;
+                if (!p) return;
                 var scores = p.scores || {};
                 var fieldHcp = p.fieldHcp || 0;
                 var exactHcp = p.exactHcp || 0;
                 var gross = 0, stblF = 0, stblE = 0, holesPlayed = 0;
 
-                Object.entries(scores).forEach(function(se) {
-                    var h = parseInt(se[0]);
-                    var s = parseInt(se[1]) || 0;
+                order.forEach(function(h) {
+                    var s = parseInt(scores[h], 10) || 0;
                     if (s < 1) return;
                     if (isNaN(h) || h < 1 || h > 18) return;
                     var par = (typeof holePar === 'function' ? holePar(h) : 4);
@@ -314,14 +302,18 @@ function loadStats(refresh) {
                 totalStblFieldSum += stblF;
                 totalStblExactSum += stblE;
 
-                if (holesPlayed === 18) {
+                if (r.status === 'completed' && holesPlayed === 18) {
+                    if (duration >= 45 && duration < fastestTime) {
+                        fastestTime = duration;
+                        fastestPlayer = r.mode === 'solo' ? (typeof privacyDisplayName === 'function' ? privacyDisplayName(p, pid) : (p.name || '—')) : '—';
+                    }
                     if (gross > 0 && gross < bestGross) {
                         bestGross = gross;
-                        bestGrossPlayer = (typeof playerDisplayName === 'function' ? playerDisplayName(p, pid) : (p.name || '—'));
+                        bestGrossPlayer = (typeof privacyDisplayName === 'function' ? privacyDisplayName(p, pid) : (p.name || '—'));
                     }
                     if (stblF > bestStableford) {
                         bestStableford = stblF;
-                        bestStablefordPlayer = (typeof playerDisplayName === 'function' ? playerDisplayName(p, pid) : (p.name || '—'));
+                        bestStablefordPlayer = (typeof privacyDisplayName === 'function' ? privacyDisplayName(p, pid) : (p.name || '—'));
                     }
                 }
 
@@ -342,6 +334,7 @@ function loadStats(refresh) {
         var fastestStr = '—';
 
         if (fastestTime < Infinity) {
+            fastestTime = Math.round(fastestTime);
             if (fastestTime >= 60) {
                 var hrs = Math.floor(fastestTime / 60);
                 var mins = Math.round(fastestTime % 60);
@@ -403,7 +396,7 @@ function loadStats(refresh) {
 
         var records = [
             { icon: 'fa-trophy', label: lBestGross18, value: bestGross < Infinity ? bestGross + ' (' + escapeHtml(bestGrossPlayer) + ')' : '—' },
-            { icon: 'fa-star', label: lBestStbl18, value: bestStableford > 0 ? bestStableford + ' (' + escapeHtml(bestStablefordPlayer) + ')' : '—' },
+            { icon: 'fa-star', label: lBestStbl18, value: bestStableford >= 0 ? bestStableford + ' (' + escapeHtml(bestStablefordPlayer) + ')' : '—' },
             { icon: 'fa-stopwatch', label: lFastest18, value: fastestStr + (fastestPlayer !== '—' ? ' (' + escapeHtml(fastestPlayer) + ')' : '') },
             { icon: 'fa-bullseye', label: 'Hole-in-One', value: hio },
             { icon: 'fa-bolt', label: 'Eagles', value: eagles },
@@ -426,16 +419,16 @@ function loadStats(refresh) {
         for (h = 1; h <= 9; h++) {
             pOut += (typeof holePar === 'function' ? holePar(h) : 4);
             var hs = holeScores[h];
-            if (hs && hs.count > 0) { sumOut += hs.sum; countOut += hs.count; }
+            if (hs && hs.count > 0) { sumOut += hs.sum / hs.count; countOut++; }
         }
         for (h = 10; h <= 18; h++) {
             pIn += (typeof holePar === 'function' ? holePar(h) : 4);
             hs = holeScores[h];
-            if (hs && hs.count > 0) { sumIn += hs.sum; countIn += hs.count; }
+            if (hs && hs.count > 0) { sumIn += hs.sum / hs.count; countIn++; }
         }
 
-        var diffOut = countOut > 0 ? ((sumOut / countOut * 9) - pOut) : null;
-        var diffIn = countIn > 0 ? ((sumIn / countIn * 9) - pIn) : null;
+        var diffOut = countOut === 9 ? (sumOut - pOut) : null;
+        var diffIn = countIn === 9 ? (sumIn - pIn) : null;
 
         var diffClass = function (d) {
             if (d === null || typeof d === 'undefined') return 'hole-diff-na';
@@ -464,7 +457,7 @@ function loadStats(refresh) {
             var avg = (hs && hs.count > 0) ? (hs.sum / hs.count).toFixed(1) : '—';
             hHtml += '<div class="msc-tile msc-val-wh' + (avg === '—' ? ' hole-diff-na' : '') + '">' + avg + '</div>';
         }
-        var avgOutStr = (countOut > 0) ? (sumOut / (countOut / 9)).toFixed(1) : '—';
+        var avgOutStr = (countOut === 9) ? sumOut.toFixed(1) : '—';
         hHtml += '<div class="msc-tile msc-tot-wh">' + avgOutStr + '</div>';
 
         hHtml += '<div class="msc-tile msc-lbl-idx">±' + (langIsEn ? 'Par' : 'Пар') + '</div>';
@@ -493,9 +486,9 @@ function loadStats(refresh) {
             avg = (hs && hs.count > 0) ? (hs.sum / hs.count).toFixed(1) : '—';
             hHtml += '<div class="msc-tile msc-val-wh' + (avg === '—' ? ' hole-diff-na' : '') + '">' + avg + '</div>';
         }
-        var avgInStr = (countIn > 0) ? (sumIn / (countIn / 9)).toFixed(1) : '—';
+        var avgInStr = (countIn === 9) ? sumIn.toFixed(1) : '—';
         hHtml += '<div class="msc-tile msc-tot-wh">' + avgInStr + '</div>';
-        var totAvgStr = (countOut > 0 && countIn > 0) ? ((sumOut / (countOut / 9)) + (sumIn / (countIn / 9))).toFixed(1) : '—';
+        var totAvgStr = (countOut === 9 && countIn === 9) ? (sumOut + sumIn).toFixed(1) : '—';
         hHtml += '<div class="msc-tile msc-tot-wh hole-diff-grand">' + totAvgStr + '</div>';
 
         hHtml += '<div class="msc-tile msc-lbl-idx">±' + (langIsEn ? 'Par' : 'Пар') + '</div>';

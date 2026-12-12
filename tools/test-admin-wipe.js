@@ -212,7 +212,8 @@ function lastToast(toasts) { return toasts[toasts.length - 1] || { msg: '', type
 
     var store = ctx.db._store;
     eq(Object.keys(store.users || {}), ['admin1'], '1) игроки удалены, аккаунт администратора сохранён');
-    eq(Object.keys(store.usersPublic || {}), [], '1) публичная витрина usersPublic очищена');
+    eq(Object.keys(store.usersPublic || {}), ['admin1'], '1) как на сервере, сохранено только зеркало администратора');
+    eq(store.usersPublic.admin1.roundsPlayed, 0, '1) публичная статистика администратора очищена');
     eq(Object.keys(store.rounds || {}).length, 0, '1) раунды удалены (по узлам)');
     eq(Object.keys(store.tournaments || {}).length, 0, '1) турниры удалены (по узлам)');
     eq(Object.keys(store.protocols || {}).length, 0, '1) протоколы удалены (по узлам)');
@@ -235,7 +236,7 @@ function lastToast(toasts) { return toasts[toasts.length - 1] || { msg: '', type
     store = ctx.db._store;
     eq(Object.keys(store.users).length, 3, '2) игроки остались (сервер запретил удаление)');
     ok(lastToast(ctx.toasts).type === 'error', '2) тост об ошибке, а не об успехе');
-    ok(lastToast(ctx.toasts).msg.indexOf('Удалено частично') !== -1, '2) тост говорит «удалено частично»');
+    ok(lastToast(ctx.toasts).msg.indexOf('Удаление не завершено') !== -1, '2) тост предупреждает о неполном удалении');
     ok(lastToast(ctx.toasts).msg.indexOf('игроки') !== -1, '2) тост называет ветку, которую не удалось очистить');
 
     /* ==========================================================
@@ -254,6 +255,17 @@ function lastToast(toasts) { return toasts[toasts.length - 1] || { msg: '', type
     /* ==========================================================
        4. Серверная функция wipeAllData (Admin SDK) — правила не мешают
        ========================================================== */
+    ctx = runWipe({ db: makeFakeDb({ store: baseStore }), promptValue: null });
+    await ctx.sandbox.wipeEverything();
+    eq(ctx.db._store, baseStore, 'отмена ввода подтверждения прерывает полную очистку');
+    ctx = runWipe({ db: makeFakeDb({ store: baseStore }) });
+    ctx.sandbox.wipeServerCall = () => Promise.reject({ code: 'functions/permission-denied' });
+    await ctx.sandbox.clearAllData();
+    eq(ctx.db._store, baseStore, 'отказ сервера не запускает частичное удаление из браузера');
+    ctx = runWipe({ db: null });
+    await ctx.sandbox.wipeEverything();
+    ok(lastToast(ctx.toasts).msg.includes('только локальные'), 'офлайн-очистка не сообщает об удалении серверных данных');
+
     var called = null;
     ctx = runWipe({
         db: makeFakeDb({ store: clone(baseStore), denyBranch: ['users', 'rounds'], denyAll: ['users'] }),
@@ -285,6 +297,11 @@ function lastToast(toasts) { return toasts[toasts.length - 1] || { msg: '', type
     /* ==========================================================
        6. «Удалить все раунды»: раунды + история игроков
        ========================================================== */
+    ctx = runWipe({ db: makeFakeDb({ store: baseStore, denyAll: ['users/u1/history'] }) });
+    await ctx.sandbox.clearRounds();
+    ok(lastToast(ctx.toasts).type === 'error' && lastToast(ctx.toasts).msg.includes('статистика'),
+        'сбой очистки истории не маскируется успешным удалением раундов');
+
     ctx = runWipe({ db: makeFakeDb({ store: clone(baseStore), denyBranch: ['rounds', 'markers'] }) });
     await ctx.sandbox.clearRounds();
     store = ctx.db._store;

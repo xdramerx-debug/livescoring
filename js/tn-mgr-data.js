@@ -1122,10 +1122,14 @@ var TnMgrData = (function (root) {
     /** Игровой гандикап (CH) для HI + ТИ + пола — как в карточке участника. */
     function directoryFieldHcp(hi, tee, gender) {
         if (hi == null || hi === '' || !isFinite(Number(hi))) return null;
+        // '+2.4' должен стать −2.4 (WHS-канон, как в parseExactHcp): Number()
+        // теряет знак плюса, и плюсовый игрок попадает не в свою строку
+        // таблицы (7 вместо 1).
+        var parsed = (typeof parseExactHcp === 'function') ? parseExactHcp(hi) : Number(hi);
         if (typeof root.getFieldHcp === 'function') {
-            try { return root.getFieldHcp(Number(hi), tee || 'wh', gender || 'men'); } catch (e) { /* silent */ }
+            try { return root.getFieldHcp(parsed, tee || 'wh', gender || 'men'); } catch (e) { /* silent */ }
         }
-        return core().courseHandicap ? core().courseHandicap(Number(hi), null, root.TOTAL_PAR || 72) : Math.round(Number(hi));
+        return core().courseHandicap ? core().courseHandicap(parsed, null, root.TOTAL_PAR || 72) : Math.round(parsed);
     }
 
     /**

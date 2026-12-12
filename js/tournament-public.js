@@ -62,7 +62,7 @@
         if (value && typeof value === 'object') return Object.keys(value).map(function (key) { return value[key]; });
         return [];
     }
-    function isHiddenFromSite(t) { return !!(t && t.publicAccess === false); }
+    function isHiddenFromSite(t) { return !!(t && (t.publicAccess === false || classification(t).status === 'draft')); }
     function tournamentEntries() {
         return Object.keys(state.tournaments || {}).map(function (key) {
             var t = state.tournaments[key] || {};
@@ -128,10 +128,11 @@
         var regs = t.registeredPlayers || {}, waits = t.waitlist || {}, apps = t.applications || {};
         if (uid && (regs[uid] || waits[uid])) return true;
         var normalized = function (v) { return String(v || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, ' ').replace(/\s+/g, ' ').trim(); };
+        if (uid && Object.keys(apps).some(function (id) { return apps[id] && apps[id].uid === uid && apps[id].status !== 'rejected'; })) return true;
         if (!name) return false;
         return Object.keys(regs).concat(Object.keys(waits), Object.keys(apps)).some(function (key) {
             var p = regs[key] || waits[key] || apps[key] || {};
-            return normalized(p.name) === normalized(name);
+            return p.status !== 'rejected' && (!uid || !p.uid || uid === p.uid) && normalized(p.name) === normalized(name);
         });
     }
     function qrUrl(data) {
@@ -170,8 +171,8 @@
             state.roundsBound = true;
             bindRealtime('public-tournament-rounds-v2', db.ref('rounds'), function (snapshot) {
                 state.rounds = snapshot && snapshot.val ? (snapshot.val() || {}) : {};
-                if (state.detailId) renderDetail();
-                else renderCatalog();
+                if (!state.detailId) renderCatalog();
+                else if (state.detailTab !== 'participants') renderDetail();
             });
         }
         if (!state.protocolsBound) {
@@ -185,8 +186,8 @@
             state.courseBound = true;
             bindRealtime('public-tournament-course-v2', db.ref('settings/course'), function (snapshot) {
                 state.course = snapshot && snapshot.val ? snapshot.val() : null;
-                if (state.detailId) renderDetail();
-                else renderCatalog();
+                if (!state.detailId) renderCatalog();
+                else if (state.detailTab !== 'participants') renderDetail();
             });
         }
     }
@@ -213,10 +214,10 @@
         var c = classification(t), badge = statusLabel(t, c), formats = tournamentFormats(t), count = rosterCount(t), max = limit(t), full = max > 0 && count >= max;
         var banner = safeUrl(t.banner || t.image || '');
         var regAction = '';
-        if (c.registrationOpen && !full && !isAlreadyApplied(t)) {
+        if (c.registrationOpen && !isAlreadyApplied(t) && !full) {
             regAction = '<button type="button" class="btn btn-g tn-public-apply" data-tn-action="apply" data-tn-id="' + esc(t._key) + '"><i class="fas fa-user-plus"></i> ' + ru('Подать заявку', 'Apply') + '</button>';
-        } else if (c.registrationOpen && full) {
-            regAction = '<span class="tn-public-note"><i class="fas fa-hourglass-half"></i> ' + ru('Лист ожидания', 'Waitlist') + '</span>';
+        } else if (c.registrationOpen && full && !isAlreadyApplied(t)) {
+            regAction = '<span class="tn-public-note"><i class="fas fa-hourglass-half"></i> ' + (getCore() && !getCore().registrationConfig(t).waitlist ? ru('Мест нет', 'Full') : ru('Лист ожидания', 'Waitlist')) + '</span>';
         } else if (isAlreadyApplied(t)) {
             regAction = '<span class="tn-public-note success"><i class="fas fa-circle-check"></i> ' + ru('Заявка отправлена', 'Application sent') + '</span>';
         }
@@ -347,22 +348,27 @@
     }
     function leaderboardHtml(t) {
         var core = getCore(), rows = core ? core.buildLeaderboard(Object.assign({}, t, { _key: t._key }), state.rounds, state.course) : [];
+        var matches = listValue(state.rounds).filter(function (round) {
+            return round && round.tournamentId === t._key && typeof root.pestovoIsMatchFormat === 'function' && root.pestovoIsMatchFormat(round.format);
+        });
+        var matchHtml = matches.length && typeof root.tnMatchBoardHtml === 'function' ? root.tnMatchBoardHtml(matches, lang() === 'en') : '';
+        if (!rows.length && matchHtml) return matchHtml;
         if (!rows.length) return '<div class="tn-public-empty"><i class="fas fa-ranking-star"></i><div>' + ru('Результатов пока нет.', 'No scores yet.') + '</div><small>' + ru('Лидерборд обновится автоматически после первого счёта.', 'The leaderboard updates automatically after the first score.') + '</small></div>';
         var formatText = JSON.stringify(t.formats || []) + JSON.stringify(t.wizard && t.wizard.scoring || {}), isStable = /stableford/i.test(formatText), isGross = !isStable && /gross|stroke-gross/i.test(formatText);
         var header = '<div class="tn-protocol-actions"><span class="tn-live-indicator"><i class="fas fa-circle"></i> ' + (classification(t).status === 'active' ? ru('LIVE · обновляется автоматически', 'LIVE · updates automatically') : ru('Последняя опубликованная версия', 'Last published version')) + '</span><span class="tn-public-chip">' + (isStable ? 'Stableford' : isGross ? ru('Stroke Play · Gross', 'Stroke Play · Gross') : ru('Stroke Play · Net', 'Stroke Play · Net')) + '</span></div>' +
             '<div class="tn-public-table-wrap"><table class="tn-public-table"><thead><tr><th>#</th><th>' + ru('Игрок', 'Player') + '</th><th>' + ru('Лунки', 'Thru') + '</th><th>Gross</th><th>Net</th><th>Stableford</th><th>' + ru('Статус', 'Status') + '</th></tr></thead><tbody>';
         var body = rows.map(function(r) {
-            var holesJson = JSON.stringify(Array.isArray(r.holes) ? r.holes : []);
+            var holesJson = JSON.stringify(Array.isArray(r.breakdown) ? r.breakdown : []);
             var key = r.key == null ? '' : String(r.key);
-            var name = r.name == null ? '' : String(r.name);
+            var name = safeName(r, key);
             var status = r.status == null ? '' : String(r.status);
             var thru = r.thru == null ? '' : String(r.thru);
             var gross = r.gross == null ? 'null' : String(r.gross);
             var net = r.net == null ? 'null' : String(r.net);
             var position = r.position == null ? 'null' : String(r.position);
-            return '<tr><td>' + esc(r.position == null ? '—' : r.position) + '</td><td class="' + (r.holes ? 'tn-live-name' : '') + '"><button type="button" data-tn-player-card="1" data-key="' + esc(key) + '" data-name="' + esc(name) + '" data-status="' + esc(status) + '" data-thru="' + esc(thru) + '" data-gross="' + esc(gross) + '" data-net="' + esc(net) + '" data-position="' + esc(position) + '" data-holes="' + esc(holesJson) + '" style="background:none;border:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;">' + esc(safeName({ name: name }, key)) + '</button></td><td>' + esc(r.thru == null ? '—' : r.thru) + '</td><td>' + esc(r.gross || '—') + '</td><td>' + esc(r.net || '—') + '</td><td>' + esc(r.stableford || '—') + '</td><td>' + playerStatus(r) + '</td></tr>';
+            return '<tr><td>' + esc(r.position == null ? '—' : r.position) + '</td><td class="' + (r.holes ? 'tn-live-name' : '') + '"><button type="button" data-tn-player-card="1" data-key="' + esc(key) + '" data-name="' + esc(name) + '" data-status="' + esc(status) + '" data-thru="' + esc(thru) + '" data-gross="' + esc(gross) + '" data-net="' + esc(net) + '" data-position="' + esc(position) + '" data-holes="' + esc(holesJson) + '" style="background:none;border:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;">' + esc(name) + '</button></td><td>' + esc(r.thru == null ? '—' : r.thru) + '</td><td>' + esc(r.holes && r.gross != null ? r.gross : '—') + '</td><td>' + esc(r.holes && r.net != null ? r.net : '—') + '</td><td>' + esc(r.holes && r.stableford != null ? r.stableford : '—') + '</td><td>' + playerStatus(r) + '</td></tr>';
         }).join('');
-        return header + body + '</tbody></table></div>';
+        return matchHtml + header + body + '</tbody></table></div>';
     }
     function activeTournamentHtml(t) {
         var c = classification(t), badge = statusLabel(t, c), formats = tournamentFormats(t);
@@ -414,7 +420,8 @@
         if (!c.registrationOpen) return '<div class="tn-protocol-note"><i class="fas fa-lock"></i> ' + ru('Приём заявок закрыт.', 'Applications are closed.') + '</div>';
         if (isAlreadyApplied(t)) return '<div class="tn-protocol-note"><i class="fas fa-circle-check"></i> ' + ru('Ваша заявка уже зарегистрирована. Статус можно уточнить у секретаря.', 'Your application is already registered. Ask the secretary for its status.') + '</div>';
         var max = limit(t), full = max && rosterCount(t) >= max;
-        return '<form class="tn-application" id="tn-public-application-form" data-tn-id="' + esc(t._key) + '"><h3><i class="fas fa-user-plus"></i> ' + ru('Заявка на участие', 'Tournament application') + '</h3>' + (full ? '<div class="tn-application-note">' + ru('Лимит подтверждённых участников достигнут. Заявка попадёт в лист ожидания.', 'The confirmed-player limit is reached. Your application will go to the waitlist.') + '</div>' : '') + '<div class="tn-application-grid"><label>' + ru('ФИО', 'Full name') + ' *<input name="name" required maxlength="120" value="' + esc(root.currentUserData && root.currentUserData.name || '') + '"></label><label>HCP<input name="handicap" type="number" min="-10" max="54" step="0.1" value="' + esc(root.currentUserData && root.currentUserData.handicap != null ? root.currentUserData.handicap : '') + '"></label><label>' + ru('Пол', 'Gender') + '<select name="gender"><option value="men">' + ru('Мужчины', 'Men') + '</option><option value="women">' + ru('Девушки', 'Women') + '</option></select></label><label>' + ru('Ти', 'Tee') + '<select name="tee"><option value="wh">' + ru('Белые', 'White') + '</option><option value="rd">' + ru('Красные', 'Red') + '</option><option value="bl">' + ru('Синие', 'Blue') + '</option><option value="bk">' + ru('Чёрные', 'Black') + '</option></select></label><label>Email<input name="email" type="email" maxlength="160" value="' + esc(root.currentUser && root.currentUser.email || '') + '"></label><label>' + ru('Телефон', 'Phone') + '<input name="phone" type="tel" maxlength="32"></label></div><div class="tn-application-actions"><button class="btn btn-g" type="submit"><i class="fas fa-paper-plane"></i> ' + ru('Отправить заявку', 'Submit application') + '</button><span class="tn-application-note">' + ru('Данные используются только для организации турнира.', 'Used only for tournament administration.') + '</span></div></form>';
+        if (full && getCore() && !getCore().registrationConfig(t).waitlist) return '<div class="tn-protocol-note">' + ru('Свободных мест нет.', 'No places available.') + '</div>';
+        return '<form class="tn-application" id="tn-public-application-form" data-tn-id="' + esc(t._key) + '"><h3><i class="fas fa-user-plus"></i> ' + ru('Заявка на участие', 'Tournament application') + '</h3>' + (full ? '<div class="tn-application-note">' + ru('Лимит подтверждённых участников достигнут. Заявка попадёт в лист ожидания.', 'The confirmed-player limit is reached. Your application will go to the waitlist.') + '</div>' : '') + '<div class="tn-application-grid"><label>' + ru('ФИО', 'Full name') + ' *<input name="name" required maxlength="120" value="' + esc(root.currentUserData && root.currentUserData.name || '') + '"></label><label>HCP<input name="handicap" type="number" min="-10" max="54" step="0.1" value="' + esc(root.currentUserData && root.currentUserData.handicap != null ? root.currentUserData.handicap : '') + '"></label><label>' + ru('Пол', 'Gender') + '<select name="gender"><option value="men">' + ru('Мужчины', 'Men') + '</option><option value="women">' + ru('Девушки', 'Women') + '</option></select></label><label>' + ru('Ти', 'Tee') + '<select name="tee"><option value="wh">' + ru('Белые', 'White') + '</option><option value="rd">' + ru('Красные', 'Red') + '</option><option value="bl">' + ru('Синие', 'Blue') + '</option><option value="bk">' + ru('Чёрные', 'Black') + '</option></select></label></div><div class="tn-application-actions"><button class="btn btn-g" type="submit"><i class="fas fa-paper-plane"></i> ' + ru('Отправить заявку', 'Submit application') + '</button><span class="tn-application-note">' + ru('Данные используются только для организации турнира.', 'Used only for tournament administration.') + '</span></div></form>';
     }
 
     function detailPanel(t) {
@@ -449,8 +456,20 @@
         t._key = state.detailId;
         var c = classification(t), badge = statusLabel(t, c), formats = tournamentFormats(t);
         if (state.detailTab === 'auto') state.detailTab = c.status === 'active' || c.past ? 'leaderboard' : 'overview';
+        // Other tournaments update the shared subscription while a player types.
+        var previousForm = el('tn-public-application-form');
+        var uid = root.currentUser && root.currentUser.uid || '';
+        var keepForm = previousForm && previousForm.dataset.tnId === state.detailId && previousForm.dataset.uid === uid && previousForm.dataset.edited;
         catalog.classList.add('hidden'); detail.classList.remove('hidden');
         rootNode.innerHTML = '<div class="tn-detail-hero" data-screen-display="tournaments" data-display-key="detailHero"><div class="tn-detail-kicker"><i class="fas fa-trophy"></i> ' + ru('Турнир клуба', 'Club tournament') + '</div><div class="tn-detail-title-row"><h1 id="tn-detail-title">' + esc(t.name || '—') + '</h1><span class="tn-public-badge ' + badge.cls + '"><i class="fas ' + badge.icon + '"></i> ' + esc(badge.text) + '</span></div><p class="tn-detail-description" data-screen-display="tournaments" data-display-key="detailDescription">' + esc(t.description || '') + '</p><div class="tn-detail-metrics" data-screen-display="tournaments" data-display-key="detailMetrics"><div class="tn-detail-metric"><span>' + ru('Дата', 'Date') + '</span><b>' + esc(formatDate(t.date)) + '</b></div><div class="tn-detail-metric"><span>' + ru('Формат', 'Format') + '</span><b>' + esc(formats.map(formatLabel).join(' · ') || '—') + '</b></div><div class="tn-detail-metric"><span>' + ru('Участники', 'Players') + '</span><b>' + rosterCount(t) + (limit(t) ? '/' + limit(t) : '') + '</b></div></div><div class="tn-course-ref"><i class="fas fa-location-dot"></i><span>' + esc(courseName(t)) + '</span>' + (state.course && state.course.address ? '<span>· ' + esc(state.course.address) + '</span>' : '') + '</div></div><div class="tn-detail-tabs" data-screen-display="tournaments" data-display-key="detailTabs" role="tablist"><button type="button" class="tn-detail-tab ' + (state.detailTab === 'overview' ? 'active' : '') + '" data-tn-detail-tab="overview">' + ru('О турнире', 'About') + '</button><button type="button" class="tn-detail-tab ' + (state.detailTab === 'start' ? 'active' : '') + '" data-tn-detail-tab="start">' + ru('Стартовый лист', 'Tee sheet') + '</button><button type="button" class="tn-detail-tab ' + (state.detailTab === 'participants' ? 'active' : '') + '" data-tn-detail-tab="participants">' + ru('Участники', 'Participants') + '</button><button type="button" class="tn-detail-tab ' + (state.detailTab === 'leaderboard' ? 'active' : '') + '" data-tn-detail-tab="leaderboard">' + ru('Результаты', 'Results') + '</button>' + (t.fromStudio ? '<button type="button" class="tn-detail-tab ' + (state.detailTab === 'studio' ? 'active' : '') + '" data-tn-detail-tab="studio">' + ru('Счёт и карточка', 'Score & card') + '</button>' : '') + '</div>' + detailPanel(t);
+        var form = el('tn-public-application-form');
+        if (form) {
+            if (keepForm) form.replaceWith(previousForm);
+            else {
+                form.dataset.uid = uid;
+                form.addEventListener('input', function () { form.dataset.edited = '1'; });
+            }
+        }
         if (typeof root.pestovoApplyTournamentDisplay === 'function') root.pestovoApplyTournamentDisplay();
     }
     function render() {
@@ -624,13 +643,14 @@
         var db = database();
         if (!db) return;
         var id = form.getAttribute('data-tn-id'), t = state.tournaments[id];
-        if (!t || !currentRegistration(t)) { if (typeof root.toast === 'function') root.toast(ru('Регистрация закрыта.', 'Registration is closed.'), 'error'); return; }
-        var data = new FormData(form), name = String(data.get('name') || '').replace(/\s+/g, ' ').trim(), hcpRaw = String(data.get('handicap') || '').replace(',', '.'), hcp = hcpRaw === '' ? null : parseFloat(hcpRaw);
+        if (!t || isHiddenFromSite(t) || !currentRegistration(t)) { if (typeof root.toast === 'function') root.toast(ru('Регистрация закрыта.', 'Registration is closed.'), 'error'); return; }
+        var data = new FormData(form), name = String(data.get('name') || '').replace(/\s+/g, ' ').trim(), hcpRaw = String(data.get('handicap') || '').trim().replace(',', '.'), hcp = hcpRaw === '' ? null : Number(hcpRaw);
+        if (hcpRaw.charAt(0) === '+') hcp = -Math.abs(hcp);
         if (name.length < 3 || name.split(' ').length < 2) { if (typeof root.toast === 'function') root.toast(ru('Укажите имя и фамилию.', 'Enter first and last name.'), 'error'); return; }
         if (hcp !== null && (!isFinite(hcp) || hcp < -10 || hcp > 54)) { if (typeof root.toast === 'function') root.toast(ru('Гандикап должен быть от −10 до 54.', 'Handicap must be between −10 and 54.'), 'error'); return; }
         if (isAlreadyApplied(t)) { if (typeof root.toast === 'function') root.toast(ru('Такая заявка уже есть.', 'An application already exists.'), 'info'); return; }
         var gender = String(data.get('gender') || 'men') === 'women' ? 'women' : 'men', teeRaw = String(data.get('tee') || 'wh').toLowerCase(), tee = ['bk', 'bl', 'wh', 'ye', 'rd'].indexOf(teeRaw) !== -1 ? teeRaw : 'wh';
-        var reg = getCore() ? getCore().registrationConfig(t) : { limit: 0, waitlist: true, approval: 'manual' }, count = rosterCount(t), app = { name: name, handicap: hcp, gender: gender, tee: tee, email: String(data.get('email') || '').trim().slice(0, 160), phone: String(data.get('phone') || '').trim().slice(0, 32), uid: root.currentUser && root.currentUser.uid || null, status: 'pending', createdAt: Date.now() };
+        var reg = getCore() ? getCore().registrationConfig(t) : { limit: 0, waitlist: true, approval: 'manual' }, count = rosterCount(t), app = { name: name, handicap: hcp, gender: gender, tee: tee, uid: root.currentUser && root.currentUser.uid || null, status: 'pending', createdAt: Date.now() };
         var shouldAuto = reg.approval === 'auto' && (!reg.limit || count < reg.limit), applicationsRef = db.ref('tournaments/' + id + '/applications').push();
         var appId = applicationsRef.key;
         if (!appId) return;
@@ -639,10 +659,21 @@
         updates['tournaments/' + id + '/applications/' + appId] = app;
         if (shouldAuto) updates['tournaments/' + id + '/registeredPlayers/' + (app.uid || ('app_' + appId))] = app;
         else if (reg.waitlist !== false) updates['tournaments/' + id + '/waitlist/' + (app.uid || ('app_' + appId))] = app;
-        else { if (typeof root.toast === 'function') root.toast(ru('Лист ожидания отключён.', 'Waitlist is disabled.'), 'error'); return; }
+        else if (reg.limit && count >= reg.limit) { if (typeof root.toast === 'function') root.toast(ru('Лист ожидания отключён.', 'Waitlist is disabled.'), 'error'); return; }
         form.querySelectorAll('button[type="submit"]').forEach(function (button) { button.disabled = true; });
-        db.ref().update(updates).then(function () {
-            if (typeof root.toast === 'function') root.toast(shouldAuto ? ru('Заявка подтверждена!', 'Application approved!') : ru('Заявка отправлена в лист ожидания.', 'Application sent to the waitlist.'), 'success');
+        db.ref().update(updates).catch(function (error) {
+            // Public clients can submit pending applications but cannot approve players.
+            if (!shouldAuto || !error || !(error.code === 'PERMISSION_DENIED' || /permission/i.test(error.message || ''))) throw error;
+            shouldAuto = false;
+            app.status = 'pending';
+            delete updates['tournaments/' + id + '/registeredPlayers/' + (app.uid || ('app_' + appId))];
+            if (reg.waitlist) updates['tournaments/' + id + '/waitlist/' + (app.uid || ('app_' + appId))] = app;
+            return db.ref().update(updates);
+        }).then(function () {
+            var note = shouldAuto ? ru('Заявка подтверждена!', 'Application approved!') :
+                (reg.waitlist ? ru('Заявка отправлена в лист ожидания.', 'Application sent to the waitlist.') : ru('Заявка отправлена на рассмотрение.', 'Application submitted for review.'));
+            if (typeof root.toast === 'function') root.toast(note, 'success');
+            if (state.detailId !== id) return;
             renderDetail();
         }).catch(function (error) {
             var denied = error && (error.code === 'PERMISSION_DENIED' || /permission/i.test(error.message || ''));

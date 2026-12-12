@@ -3,6 +3,7 @@
 var scRid = null, scPid = null, scRound = null;
 var scHole = 1, scScore = 0, scMarker = {};
 var scChanging = false;
+var scDraft = false; // Do not overwrite local input on unrelated round snapshots.
 var scSaving = false;
 var scPaceTimer = null;
 
@@ -85,9 +86,9 @@ function loadSc() {
         var subEl = scGet('sc-sub');
         if (subEl) {
             var bits = [];
-            if (tnName) bits.push(playerLabel);
-            bits.push((typeof pestovoRoundFormatBadge === 'function') ? pestovoRoundFormatBadge(scRound, 'Stroke') : (scRound.format || 'Stroke'));
-            bits.push((typeof t === 'function' ? t('tee_select') : 'Tee') + ': ' + (typeof fmtTeePill === 'function' ? fmtTeePill(playerTee) : playerTee));
+            if (tnName) bits.push(escapeHtml(playerLabel));
+            bits.push(escapeHtml(typeof pestovoRoundFormatBadge === 'function' ? pestovoRoundFormatBadge(scRound, 'Stroke') : (scRound.format || 'Stroke')));
+            bits.push((typeof t === 'function' ? t('tee_select') : 'Tee') + ': ' + (typeof fmtTeePill === 'function' ? fmtTeePill(playerTee) : escapeHtml(playerTee)));
             subEl.innerHTML = bits.join(' · ');
         }
         if (typeof updateRoundEventBanner === 'function') updateRoundEventBanner(scRound);
@@ -107,7 +108,7 @@ function loadSc() {
             }catch (e) { console.warn("[silent]", e); }
         }
 
-        if (!scChanging) {
+        if (!scChanging && !scSaving && !scDraft) {
             var order = (typeof getRoundOrder === 'function' ? getRoundOrder(scRound) : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]);
             var scores = pl.scores || {};
             var savedResumeHole = (typeof getSavedResumeHole === 'function' ? getSavedResumeHole(scRid, scPid, order, pl) : null);
@@ -128,7 +129,7 @@ function loadSc() {
         // «запись → value → перерисовка ×3 блоков» замораживала страницу на телефоне.
         if (!scChanging && !scSaving) {
             if (typeof buildHoles === 'function') buildHoles();
-            if (typeof renderHole === 'function') renderHole();
+            if (!scDraft && typeof renderHole === 'function') renderHole();
             if (typeof renderCard === 'function') renderCard();
         }
     });
@@ -151,8 +152,8 @@ function renderInfo() {
     var playerTee = (pl && pl.tee) || (scRound && scRound.tee) || 'wh';
     try {
         el.innerHTML =
-            '<div><b>' + startLbl + ':</b> ' + (typeof fmtTime === 'function' ? fmtTime(scRound.startTime) : '') + ' · <b>' + holeLbl + ':</b> ' + scRound.startHole + '</div>' +
-            '<div><b>' + (typeof t === 'function' ? t('tee_select') : 'Tee') + ':</b> ' + (typeof fmtTeePill === 'function' ? fmtTeePill(playerTee) : playerTee) + '</div>';
+            '<div><b>' + startLbl + ':</b> ' + (typeof fmtTime === 'function' ? fmtTime(scRound.startTime) : '') + ' · <b>' + holeLbl + ':</b> ' + escapeHtml(scRound.startHole || 1) + '</div>' +
+            '<div><b>' + (typeof t === 'function' ? t('tee_select') : 'Tee') + ':</b> ' + (typeof fmtTeePill === 'function' ? fmtTeePill(playerTee) : escapeHtml(playerTee)) + '</div>';
     } catch (e) { console.warn("[silent]", e); }
 }
 
@@ -210,7 +211,12 @@ function buildHoles() {
 }
 
 function goSc(h) {
+    if (scSaving) return;
+    h = Number(h);
+    if (!Number.isInteger(h) || h < 1 || h > 18) return;
+    if (typeof getRoundOrder === 'function' && getRoundOrder(scRound).indexOf(h) < 0) return;
     scChanging = true;
+    scDraft = false;
     scHole = h; scScore = 0;
     if (typeof rememberResumeHole === 'function') rememberResumeHole(scRid, scPid, h);
     if (typeof renderHole === 'function') renderHole();
@@ -240,8 +246,11 @@ function renderHole() {
 }
 
 function adjSc(d) {
+    if (scSaving) return;
     d = parseInt(d, 10);
-    scScore = Math.max(1, Math.min(15, scScore + d));
+    if (!Number.isFinite(d)) return;
+    scDraft = true;
+    scScore = Math.max(1, Math.min(20, scScore + d));
     if (typeof vib === 'function') vib();
     if (typeof updDisp === 'function') updDisp();
     if (typeof animateScoreElement === 'function') animateScoreElement('sc-disp');
@@ -291,7 +300,7 @@ function scSetSaving(on) {
 // больше не принимается: иначе «доигрывающая» группа получала правки в уже
 // сданную карточку, и результат переставал совпадать с протоколом.
 function scTargetClosed() {
-    if (!scRound || !scPid) return false;
+    if (!scRound || !scPid || !scRound.players || !scRound.players[scPid]) return true;
     if (typeof isPlayerFinishedRound === 'function' && isPlayerFinishedRound(scRound, scPid)) return true;
     if (typeof isRoundOpenForScoring === 'function') return !isRoundOpenForScoring(scRound, Date.now(), scPid);
     return false;
@@ -322,6 +331,7 @@ function scSaveStatus(ru, en) {
 
 function saveSc() {
     if (scScore < 1) { if (typeof toast === 'function' && typeof t === 'function') toast(t('msg_score_min'), 'error'); return; }
+    if (scRound && scRound.paused) { toast(t('round_paused'), 'error'); return; }
     if (scTargetClosed()) { scClosedMessage(); return; }
     // Защита от «пулемётного» нажатия кнопки: пока запись в базу не завершилась,
     // повторные вызовы игнорируем. Раньше каждый тап запускал свой saveSc →
@@ -330,8 +340,9 @@ function saveSc() {
     var parForGuard = typeof holePar === 'function' ? holePar(scHole) : 4;
     if (typeof pestovoConfirmUnusualScore === 'function' && !saveSc._confirmed &&
         typeof pestovoScoreIsUnusual === 'function' && pestovoScoreIsUnusual(scScore, parForGuard)) {
-        pestovoConfirmUnusualScore(scScore, parForGuard, scHole).then(function (ok) {
-            if (!ok) return;
+        var check = { rid: scRid, pid: scPid, hole: scHole, score: scScore };
+        pestovoConfirmUnusualScore(check.score, parForGuard, check.hole).then(function (ok) {
+            if (!ok || check.rid !== scRid || check.pid !== scPid || check.hole !== scHole || check.score !== scScore) return;
             saveSc._confirmed = true;
             try { saveSc(); } finally { saveSc._confirmed = false; }
         });
@@ -341,10 +352,12 @@ function saveSc() {
     scSetSaving(true);
     scSaveStatus('Отправляем счёт…', 'Sending score…');
     scChanging = true;
+    var savedScore = scScore;
     var savedHole = scHole;
     var scQueued = false;
-    var setPromise = pestovoScoreWrite(scRid, [{kind:'score',playerId:scPid,hole:savedHole,score:scScore}], scPid);
+    var setPromise = pestovoScoreWrite(scRid, [{kind:'score',playerId:scPid,hole:savedHole,score:savedScore}], scPid);
     setPromise.then(function(res) {
+        scDraft = false;
         var wentOffline = res && res.offline;
         if (wentOffline) { scQueued = true; return null; }
         if (typeof recordHoleCompletionTime === 'function') return recordHoleCompletionTime(scRid, scPid, savedHole, Date.now());
@@ -363,7 +376,7 @@ function saveSc() {
         scSaveStatus('Лунка ' + savedHole + ': счёт принят сервером.', 'Hole ' + savedHole + ': score accepted by the server.');
         if (scRound && scRound.players && scRound.players[scPid]) {
             scRound.players[scPid].scores = scRound.players[scPid].scores || {};
-            scRound.players[scPid].scores[savedHole] = scScore;
+            scRound.players[scPid].scores[savedHole] = savedScore;
             scRound.players[scPid].holeTimes = scRound.players[scPid].holeTimes || {};
             if (!(parseInt(scRound.players[scPid].holeTimes[savedHole]) > 0)) {
                 scRound.players[scPid].holeTimes[savedHole] = Date.now();
@@ -371,22 +384,22 @@ function saveSc() {
         }
         var ms = parseInt(scMarker[savedHole]) || 0;
         var langIsEn = (typeof currentLang !== 'undefined' && currentLang === 'en');
-        if (ms >= 1 && ms === scScore) {
+        if (ms >= 1 && ms === savedScore) {
             scSaveStatus('Лунка ' + savedHole + ': сохранено на сервере, подтверждено маркером.', 'Hole ' + savedHole + ': saved on server, confirmed by marker.');
 
-            if (typeof toast === 'function') toast(langIsEn ? ('✅ <b>Hole ' + escapeHtml(savedHole) + ' confirmed:</b> ' + escapeHtml(scScore)) : ('✅ <b>Лунка ' + escapeHtml(savedHole) + ' подтверждена:</b> ' + escapeHtml(scScore) + ' уд.'), 'success', { html: true });
+            if (typeof toast === 'function') toast(langIsEn ? ('✅ <b>Hole ' + escapeHtml(savedHole) + ' confirmed:</b> ' + escapeHtml(savedScore)) : ('✅ <b>Лунка ' + escapeHtml(savedHole) + ' подтверждена:</b> ' + escapeHtml(savedScore) + ' уд.'), 'success', { html: true });
             if (typeof vib === 'function') vib([50, 50]);
-        } else if (ms >= 1 && ms !== scScore) {
+        } else if (ms >= 1 && ms !== savedScore) {
             scSaveStatus('Лунка ' + savedHole + ': сохранено на сервере, счёт не совпадает — проверьте.', 'Hole ' + savedHole + ': saved on server, mismatch — please check.');
 
-            if (typeof toast === 'function') toast(langIsEn ? ('⚠️ <b>Mismatch on hole ' + escapeHtml(savedHole) + '!</b><br>You: <b>' + escapeHtml(scScore) + '</b>, marker: <b>' + escapeHtml(ms) + '</b>') : ('⚠️ <b>Несовпадение на лунке ' + escapeHtml(savedHole) + '!</b><br>Вы: <b>' + escapeHtml(scScore) + '</b>, маркер: <b>' + escapeHtml(ms) + '</b>'), 'error', { html: true });
-        } else {
+            if (typeof toast === 'function') toast(langIsEn ? ('⚠️ <b>Mismatch on hole ' + escapeHtml(savedHole) + '!</b><br>You: <b>' + escapeHtml(savedScore) + '</b>, marker: <b>' + escapeHtml(ms) + '</b>') : ('⚠️ <b>Несовпадение на лунке ' + escapeHtml(savedHole) + '!</b><br>Вы: <b>' + escapeHtml(savedScore) + '</b>, маркер: <b>' + escapeHtml(ms) + '</b>'), 'error', { html: true });
+        } else if (scRound.players[scPid].markedBy) {
             scSaveStatus('Лунка ' + savedHole + ': сохранено на сервере, ждём маркера.', 'Hole ' + savedHole + ': saved on server, waiting for marker.');
-            if (typeof toast === 'function') toast(langIsEn ? ('⏳ <b>Hole ' + escapeHtml(savedHole) + ':</b> your score <b>' + escapeHtml(scScore) + '</b> is saved. Waiting for marker.') : ('⏳ <b>Лунка ' + escapeHtml(savedHole) + ':</b> ваш счёт <b>' + escapeHtml(scScore) + '</b> сохранён. Ждём маркера.'), 'info', { html: true });
+            if (typeof toast === 'function') toast(langIsEn ? ('⏳ <b>Hole ' + escapeHtml(savedHole) + ':</b> your score <b>' + escapeHtml(savedScore) + '</b> is saved. Waiting for marker.') : ('⏳ <b>Лунка ' + escapeHtml(savedHole) + ':</b> ваш счёт <b>' + escapeHtml(savedScore) + '</b> сохранён. Ждём маркера.'), 'info', { html: true });
             if (typeof vib === 'function') vib();
         }
         var par = (typeof holePar === 'function' ? holePar(savedHole) : 4);
-        if (scScore === 1 || (scScore - par) <= -1) {
+        if (savedScore === 1 || (savedScore - par) <= -1) {
             if (typeof triggerVictoryConfetti === 'function') triggerVictoryConfetti();
         }
         var noticeEl = scGet('sc-notice');

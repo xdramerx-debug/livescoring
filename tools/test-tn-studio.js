@@ -29,7 +29,8 @@ var divisions = {
 eq(C.divisionOf('p1', divisions), 'men', 'игрок сопоставляется зачёту');
 eq(C.divisionOf('missing', divisions), null, 'игрок без зачёта');
 eq(C.courseHandicap(31.6, { cr: 75.2, sr: 136 }, 72), 41, 'course handicap учитывает рейтинг поля');
-eq(C.courseHandicap('+1', null, 72), 1, 'course handicap без рейтинга округляет HI');
+eq(C.courseHandicap('+1', null, 72), -1, 'плюсовой HI (+1) по WHS — отрицательный индекс');
+eq(C.courseHandicap('1.4', null, 72), 1, 'course handicap без рейтинга округляет HI');
 eq(C.strokesOnHole(5, 41), 3, 'положительная фора на SI 5');
 eq(C.strokesOnHole(18, 41), 2, 'положительная фора на SI 18');
 eq(C.strokesOnHole(18, -2), -1, 'плюсовой HI отнимает удар на самой лёгкой лунке');

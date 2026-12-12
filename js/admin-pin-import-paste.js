@@ -391,9 +391,9 @@ function pinImportPasteShowPreview(parsed) {
             : zone;
         html += '<tr>';
         html += '<td><strong>' + num + '</strong></td>';
-        html += '<td>' + (data.on || '-') + '</td>';
-        html += '<td>' + Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C') + '</td>';
-        html += '<td>' + data.depth + '</td>';
+        html += '<td>' + escapeHtml(data.on || '-') + '</td>';
+        html += '<td>' + escapeHtml(Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C')) + '</td>';
+        html += '<td>' + escapeHtml(data.depth) + '</td>';
         html += '<td><span class="zone-badge">' + zoneLabel + '</span></td>';
         html += '</tr>';
     });

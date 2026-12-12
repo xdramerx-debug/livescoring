@@ -664,34 +664,27 @@ function deletePlayer(id, name) {
 
 function clearPlayerHistory(userId, userName) {
     if (!userId) return;
-    var confirmMsg = currentLang === 'en'
-        ? 'Delete ALL round history for ' + (userName || 'player') + '?'
-        : 'Удалить ВСЮ историю раундов игрока ' + (userName || 'игрока') + '? Это действие необратимо!';
-
-    if (!confirm(confirmMsg)) return;
-
-    if (typeof db !== 'undefined') {
-        db.ref('users/' + userId + '/history').remove().then(function() {
-            db.ref('users/' + userId).update({
-                roundsPlayed: 0,
-                bestGross: null,
-                bestStableford: null
-            });
-
-            if (typeof pestovoLogPlayers === 'function') {
-                pestovoLogPlayers('player.history.clear', (currentLang === 'en' ? 'Round history cleared: ' : 'Очищена история раундов: ') + (userName || userId),
-                    { playerId: userId, playerName: userName || '' });
-            }
-            toast(currentLang === 'en' ? 'History cleared for ' + userName : 'История раундов игрока ' + userName + ' очищена', 'success');
-            if (typeof vib === 'function') vib([50, 30, 50]);
-            if (typeof loadAdmPlayers === 'function') loadAdmPlayers();
-        }).catch(function(err) {
-            toast('⚠️ Ошибка удаления истории: ' + err.message, 'error');
-        });
-    } else {
-        toast(currentLang === 'en' ? 'History cleared for ' + userName : 'История раундов игрока ' + userName + ' очищена', 'success');
-        if (typeof loadAdmPlayers === 'function') loadAdmPlayers();
+    var en = currentLang === 'en';
+    var name = userName || userId;
+    if (typeof db === 'undefined' || !db) {
+        toast(en ? 'Database unavailable' : 'База данных недоступна', 'error');
+        return;
     }
+    if (!confirm(en ? 'Clear saved history and records for ' + name + '? Shared rounds will remain visible.' :
+        'Очистить сохранённую историю и рекорды игрока ' + name + '? Общие раунды останутся видимыми.')) return;
+    var updates = {};
+    updates['users/' + userId + '/history'] = null;
+    return updatePlayerHistoryTotals(userId, updates, []).then(function() {
+        if (typeof pestovoLogPlayers === 'function') {
+            pestovoLogPlayers('player.history.clear', (en ? 'Round history cleared: ' : 'Очищена история раундов: ') + name,
+                { playerId: userId, playerName: name });
+        }
+        toast(en ? 'History cleared for ' + name : 'История раундов игрока ' + name + ' очищена', 'success');
+        if (typeof vib === 'function') vib([50, 30, 50]);
+        if (typeof loadAdmPlayers === 'function') loadAdmPlayers();
+    }, function(err) {
+        toast((en ? 'Could not clear history: ' : 'Ошибка удаления истории: ') + err.message, 'error');
+    });
 }
 
 function createPlayerInAdmin() {

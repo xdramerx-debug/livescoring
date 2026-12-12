@@ -26,7 +26,10 @@ if (typeof window !== 'undefined') {
 }
 
 export function fmtDate(ts){
-    if(!ts)return'—';
+    if (ts == null || ts === '') return '—';
+    if (typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ts.trim())) ts = tnDateTs(ts);
+    else if (/^\d{10,13}$/.test(String(ts))) ts = normalizeTimestampMs(ts);
+    if (!Number.isFinite(new Date(ts).getTime())) return '—';
     var lang = (typeof currentLang !== 'undefined' && currentLang) ? currentLang : 'ru';
     try {
         return new Date(ts).toLocaleDateString(lang === 'en' ? 'en-US' : 'ru-RU',{day:'2-digit',month:'short',year:'numeric'});
@@ -63,8 +66,9 @@ export function tnDateTs(dateStr) {
     if (!s) return NaN;
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     if (m) {
-        var ts = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0).getTime();
-        return isNaN(ts) ? NaN : ts;
+        var day = new Date(+m[1], +m[2] - 1, +m[3], 12);
+        if (day.getFullYear() !== +m[1] || day.getMonth() !== +m[2] - 1 || day.getDate() !== +m[3]) return NaN;
+        return day.getTime();
     }
     var parsed = Date.parse(s);
     return isNaN(parsed) ? NaN : parsed;

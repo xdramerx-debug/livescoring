@@ -55,18 +55,23 @@ function pestovoPadCurrentPar() {
 }
 
 function pestovoPadApply(n) {
-    n = Math.max(1, Math.min(15, parseInt(n, 10) || 0));
-    if (!(n >= 1)) return;
+    n = Number(n);
+    if (!Number.isInteger(n) || n < 1 || n > 20) return;
     var ctx = pestovoPadContext();
     if (ctx === 'sc') {
+        if (typeof scSaving !== 'undefined' && scSaving) return;
+        if (typeof scDraft !== 'undefined') scDraft = true;
         scScore = n;
         if (typeof updDisp === 'function') updDisp();
         if (typeof animateScoreElement === 'function') animateScoreElement('sc-disp');
     } else if (ctx === 'mk') {
+        if (typeof mkSaving !== 'undefined' && mkSaving) return;
+        if (typeof mkDraft !== 'undefined') mkDraft = true;
         mkScore = n;
         if (typeof updDisp === 'function') updDisp();
         if (typeof animateScoreElement === 'function') animateScoreElement('mk-disp');
     } else if (ctx === 'play') {
+        if (typeof saveHoleInFlight !== 'undefined' && saveHoleInFlight) return;
         var who = window.pestovoPadTarget === 'mark' ? 'mark' : 'my';
         if (who === 'mark' && typeof targetScore === 'number') {
             targetScore = n;
@@ -98,21 +103,23 @@ function pestovoLastSavedHole(scores, order) {
     return last;
 }
 
+var pestovoUndoBusy = false;
 function undoLastHole() {
+    if (pestovoUndoBusy) return;
     var isEn = pestovoPadIsEn();
     var ctx = pestovoPadContext();
     var order, scores, rid, pid, kind, actor;
-    if (ctx === 'sc' && scRound && scPid) {
+    if (ctx === 'sc' && scRound && scRound.players && scPid) {
         order = typeof getRoundOrder === 'function' ? getRoundOrder(scRound) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
         scores = (scRound.players[scPid] && scRound.players[scPid].scores) || {};
         rid = scRid; pid = scPid; kind = 'score'; actor = scPid;
-    } else if (ctx === 'mk' && mkRound && mkPid) {
+    } else if (ctx === 'mk' && mkRound && mkRound.players && mkPid) {
         order = typeof getRoundOrder === 'function' ? getRoundOrder(mkRound) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
         scores = mkScores || {};
         rid = mkRid; pid = mkPid; kind = 'marker';
         actor = (mkRound.players[mkPid] && mkRound.players[mkPid].markedBy) ||
             (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) || null;
-    } else if (ctx === 'play' && typeof curRoundData !== 'undefined' && curRoundData && typeof myUid !== 'undefined') {
+    } else if (ctx === 'play' && typeof curRoundData !== 'undefined' && curRoundData && curRoundData.players && typeof myUid !== 'undefined') {
         order = typeof getRoundOrder === 'function' ? getRoundOrder(curRoundData) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
         scores = (curRoundData.players[myUid] && curRoundData.players[myUid].scores) || {};
         rid = curRid; pid = myUid; kind = 'score'; actor = myUid;
@@ -125,21 +132,52 @@ function undoLastHole() {
         if (typeof toast === 'function') toast(isEn ? 'No saved hole yet' : 'Нет сохранённой лунки', 'info');
         return;
     }
+    var originalScore = scores[last];
+    function currentScores() {
+        if (ctx !== pestovoPadContext()) return null;
+        var round = ctx === 'sc' ? scRound : ctx === 'mk' ? mkRound : curRoundData;
+        if (!round || round.paused || !round.players || !round.players[pid]) return null;
+        if (typeof isRoundOpenForScoring === 'function' && !isRoundOpenForScoring(round, Date.now(), pid)) return null;
+        if (ctx === 'sc' && (rid !== scRid || pid !== scPid || scSaving)) return null;
+        if (ctx === 'mk' && (rid !== mkRid || pid !== mkPid || mkSaving)) return null;
+        if (ctx === 'play' && (rid !== curRid || pid !== myUid || !canEditGroup || saveHoleInFlight)) return null;
+        return ctx === 'mk' ? mkScores : (round.players[pid].scores || {});
+    }
+    if (!currentScores()) return;
+    // scoreWrite permits deletion only for an administrator. A player can
+    // revisit the hole and replace the value without erasing the audit trail.
+    if (typeof pestovoIsAdminViewer !== 'function' || !pestovoIsAdminViewer()) {
+        if (ctx === 'sc') goSc(last);
+        else if (ctx === 'mk') goMk(last);
+        else goPlayHole(last);
+        if (typeof toast === 'function') toast(isEn ? 'Correct the score and save it again.' : 'Исправьте счёт и сохраните его заново.', 'info');
+        return;
+    }
     var ask = isEn
         ? ('Clear the score on hole ' + last + '?')
         : ('Удалить счёт на лунке ' + last + '?');
     var go = function (ok) {
-        if (!ok) return;
+        if (!ok || pestovoUndoBusy) return;
+        var latest = currentScores();
+        if (!latest || latest[last] !== originalScore || !pestovoIsAdminViewer()) return;
         if (typeof pestovoScoreWrite !== 'function') return;
-        pestovoScoreWrite(rid, [{ kind: kind, playerId: pid, hole: last, score: null }], actor).then(function () {
+        pestovoUndoBusy = true;
+        return Promise.resolve().then(function () {
+            return pestovoScoreWrite(rid, [{ kind: kind, playerId: pid, hole: last, score: null }], actor);
+        }).then(function (result) {
+            if (result && result.offline) return; // Queue acknowledgement is not a confirmed delete.
+            var live = currentScores();
+            if (!live || (live[last] != null && live[last] !== originalScore)) return;
             if (ctx === 'sc') {
                 if (scRound.players[scPid].scores) delete scRound.players[scPid].scores[last];
+                if (typeof scDraft !== 'undefined') scDraft = false;
                 scHole = last; scScore = 0;
                 if (typeof renderHole === 'function') renderHole();
                 if (typeof buildHoles === 'function') buildHoles();
                 if (typeof renderCard === 'function') renderCard();
             } else if (ctx === 'mk') {
                 delete mkScores[last];
+                if (typeof mkDraft !== 'undefined') mkDraft = false;
                 mkHole = last; mkScore = 0;
                 if (typeof renderHole === 'function') renderHole();
                 if (typeof buildHoles === 'function') buildHoles();
@@ -150,7 +188,7 @@ function undoLastHole() {
             if (typeof vib === 'function') vib([30, 40, 30]);
         }).catch(function () {
             if (typeof toast === 'function') toast(isEn ? 'Could not undo' : 'Не удалось отменить', 'error');
-        });
+        }).finally(function () { pestovoUndoBusy = false; });
     };
     if (typeof uiConfirm === 'function') {
         uiConfirm({
@@ -160,7 +198,7 @@ function undoLastHole() {
             cancelLabel: isEn ? 'Back' : 'Назад',
             danger: true
         }).then(go);
-    } else go(true);
+    } else if (typeof confirm === 'function') go(confirm(ask));
 }
 
 function toggleLargeUi() {

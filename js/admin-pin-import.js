@@ -855,9 +855,9 @@ function pinImportShowParsedData(parsed) {
             : zone;
         html += '<tr>';
         html += '<td>' + num + '</td>';
-        html += '<td>' + (data.on || '-') + '</td>';
-        html += '<td>' + Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C') + '</td>';
-        html += '<td>' + data.depth + '</td>';
+        html += '<td>' + escapeHtml(data.on || '-') + '</td>';
+        html += '<td>' + escapeHtml(Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C')) + '</td>';
+        html += '<td>' + escapeHtml(data.depth) + '</td>';
         html += '<td>' + zoneLabel + '</td>';
         html += '</tr>';
     });

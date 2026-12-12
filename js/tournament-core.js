@@ -39,18 +39,16 @@
         var parsed = Date.parse(str(value));
         return isFinite(parsed) ? parsed : 0;
     }
-    function dateStart(value) {
-        var s = str(value);
-        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-        if (m) return new Date(+m[1], +m[2] - 1, +m[3], 0, 0, 0, 0).getTime();
-        return nowMs(value);
+    function dateBoundary(value, end) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(value));
+        if (!m) return nowMs(value);
+        var day = new Date(+m[1], +m[2] - 1, +m[3]);
+        if (day.getFullYear() !== +m[1] || day.getMonth() !== +m[2] - 1 || day.getDate() !== +m[3]) return 0;
+        if (end) day.setHours(23, 59, 59, 999);
+        return day.getTime();
     }
-    function dateEnd(value) {
-        var s = str(value);
-        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-        if (m) return new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59, 999).getTime();
-        return nowMs(value);
-    }
+    function dateStart(value) { return dateBoundary(value, false); }
+    function dateEnd(value) { return dateBoundary(value, true); }
     function firstDefined(values, fallback) {
         for (var i = 0; i < values.length; i++) {
             if (values[i] !== undefined && values[i] !== null && str(values[i]) !== '') return values[i];
@@ -119,7 +117,7 @@
         var reg = registrationConfig(t);
         if (!reg.enabled) return false;
         var ts = at == null ? Date.now() : nowMs(at) || Date.now();
-        if (reg.openAt && ts < dateStart(reg.openAt)) return false;
+        if (reg.openAt && (!dateStart(reg.openAt) || ts < dateStart(reg.openAt))) return false;
         if (reg.closeAt && ts > dateEnd(reg.closeAt)) return false;
         var end = firstDefined([t.finishedAt, t.endDate, t.date], '');
         if (end && dateEnd(end) < ts) return false;
@@ -178,8 +176,12 @@
         };
     }
 
+    function handicapValue(value) {
+        var text = str(value).replace(',', '.');
+        return text.charAt(0) === '+' ? -Math.abs(num(text)) : num(text);
+    }
     function applyHcpCut(exactHcp, gender, cut) {
-        var raw = exactHcp === '' || exactHcp == null ? 0 : parseFloat(exactHcp);
+        var raw = handicapValue(exactHcp);
         if (!isFinite(raw)) raw = 0;
         var out = { raw: raw, afterPercent: raw, capped: raw, effective: raw, cappedByMax: false, cutApplied: false };
         var cfg = cut || {}, eff = raw;
@@ -195,7 +197,7 @@
             : cfg.maxEnabled === true;
         var maxValue = gender === 'women' ? cfg.maxWomen : cfg.maxMen;
         maxValue = maxValue === '' || maxValue == null ? null : parseFloat(maxValue);
-        if (maxEnabled && isFinite(maxValue) && eff > maxValue) {
+        if (maxEnabled && maxValue != null && isFinite(maxValue) && eff > maxValue) {
             eff = maxValue;
             out.cappedByMax = true;
             out.cutApplied = true;
@@ -345,7 +347,7 @@
             seen[key] = true;
             if (name) seenNames[name] = true;
             p.name = name ? str(p.name || [p.lastName, p.firstName].filter(Boolean).join(' ')) : '—';
-            var h = p.handicap != null && p.handicap !== '' ? num(String(p.handicap).replace(',', '.')) : null;
+            var h = p.handicap != null && p.handicap !== '' ? handicapValue(p.handicap) : null;
             p.handicap = h == null || !isFinite(h) ? null : Math.round(h * 10) / 10;
             p.gender = p.gender === 'women' || p.gender === 'female' || p.gender === 'w' ? 'women' : 'men';
             p.status = str(p.status).toUpperCase() || 'PENDING';
@@ -354,18 +356,20 @@
     }
 
     function courseHoles(course) {
-        var holes = course && course.holes;
-        if (!holes || (Array.isArray(holes) && !holes.length)) {
-            holes = [];
-            for (var i = 1; i <= 18; i++) holes.push({ num: i, par: 4, si: i });
-        }
-        if (!Array.isArray(holes)) holes = Object.keys(holes).map(function (key) { return holes[key]; });
+        var raw = course && course.holes || {};
+        var zeroBased = raw[0] != null;
+        var holes = [];
+        Object.keys(raw).forEach(function (key) {
+            var h = raw[key];
+            if (!h) return;
+            var index = Number(key) + (zeroBased ? 1 : 0);
+            var number = parseInt(h.num, 10) || index || holes.length + 1;
+            holes.push({ num: number, par: num(h.par != null ? h.par : h.p, 4), si: num(h.si != null ? h.si : h.hcp, number) });
+        });
         if (!holes.length) {
-            for (var j = 1; j <= 18; j++) holes.push({ num: j, par: 4, si: j });
+            for (var i = 1; i <= 18; i++) holes.push({ num: i, par: typeof holePar === 'function' ? holePar(i) : 4, si: typeof holeHcp === 'function' ? holeHcp(i) : i });
         }
-        return holes.map(function (h, i) {
-            return { num: parseInt(h.num, 10) || i + 1, par: num(h.par, 4), si: num(h.si, i + 1) };
-        }).sort(function (a, b) { return a.num - b.num; });
+        return holes.sort(function (a, b) { return a.num - b.num; });
     }
     function allocation(handicap, holes) {
         // Каноничный расчёт — tn-engine (если загружен); локальный фолбэк
@@ -387,17 +391,16 @@
     }
     function stableford(gross, par, received) {
         var toPar = gross - received - par;
-        if (toPar <= -3) return 5;
-        if (toPar === -2) return 4;
-        if (toPar === -1) return 3;
-        if (toPar === 0) return 2;
-        if (toPar === 1) return 1;
-        return 0;
+        return Math.max(0, 2 - toPar);
     }
-    function roundStats(player, course) {
-        var holes = courseHoles(course), scores = player && player.scores || {}, hcp = num(player && (player.fieldHcp != null ? player.fieldHcp : player.handicap), 0), alloc = allocation(hcp, holes);
+    function roundStats(player, course, range) {
+        var holes = courseHoles(course), scores = player && player.scores || {};
+        var hcp = handicapValue(player && (player.fieldHcp != null ? player.fieldHcp : player.handicap));
+        // Allocate the 18-hole handicap before selecting a nine.
+        var alloc = allocation(hcp, holes);
         var gross = 0, net = 0, points = 0, played = 0, breakdown = [];
         holes.forEach(function (hole) {
+            if ((range === '1-9' && hole.num > 9) || (range === '10-18' && hole.num < 10)) return;
             var score = parseInt(scores[hole.num], 10);
             if (!isFinite(score) || score <= 0) return;
             var received = alloc[hole.num] || 0;
@@ -439,17 +442,25 @@
         return 0;
     }
     function buildLeaderboard(tournament, rounds, course) {
-        var map = {}, t = tournament || {}, rows = [], formatText = JSON.stringify(t.formats || []) + ' ' + JSON.stringify(t.wizard && t.wizard.scoring && t.wizard.scoring.systems || []);
+        var map = Object.create(null), t = tournament || {}, rows = [], formatText = JSON.stringify(t.formats || []) + ' ' + JSON.stringify(t.wizard && t.wizard.scoring && t.wizard.scoring.systems || []);
         var stable = /stableford/i.test(formatText), grossMode = !stable && /gross|stroke-gross/i.test(formatText), tieMethods = t.wizard && t.wizard.scoring && t.wizard.scoring.tieBreaks;
-        Object.keys(rounds || {}).forEach(function (rid) {
+        Object.keys(rounds || {}).sort(function (a, b) {
+            var x = rounds[a] || {}, y = rounds[b] || {};
+            return nowMs(x.startTime || x.createdAt) - nowMs(y.startTime || y.createdAt) || a.localeCompare(b);
+        }).forEach(function (rid) {
             var round = rounds[rid] || {};
             if (String(round.tournamentId || '') !== String(t._key || t.id || t.tournamentId || '')) return;
+            if (/^Match Play (1v1|2v2)$/.test(round.format)) return;
             Object.keys(round.players || {}).forEach(function (pid) {
                 var player = round.players[pid] || {}, key = String(player.uid || pid || player.name || '');
                 if (!key) return;
+                var status = str(player.status).toUpperCase();
+                var override = str(round.playerStatuses && round.playerStatuses[pid]).toUpperCase();
+                if (statusRank(override) > statusRank(status) || !status) status = override;
+                if (!statusRank(status)) status = status === 'FINAL' || round.status === 'completed' ? 'FINAL' : 'ACTIVE';
                 var row = map[key];
-                if (!row) row = map[key] = { key: key, name: player.name || '—', gender: player.gender === 'women' || player.gender === 'female' || player.gender === 'w' ? 'women' : 'men', handicap: player.exactHcp != null ? player.exactHcp : player.handicap, status: str(player.status || (round.playerStatuses && round.playerStatuses[pid])).toUpperCase() || 'ACTIVE', gross: 0, net: 0, stableford: 0, holes: 0, rounds: 0, byRound: {}, breakdown: [], _tieBreak: [] };
-                var stats = roundStats(player, course);
+                if (!row) row = map[key] = { key: key, name: player.name || '—', gender: player.gender === 'women' || player.gender === 'female' || player.gender === 'w' ? 'women' : 'men', handicap: player.exactHcp != null ? player.exactHcp : player.handicap, status: status, gross: 0, net: 0, stableford: 0, holes: 0, rounds: 0, byRound: {}, breakdown: [], _tieBreak: [] };
+                var stats = roundStats(player, course, round.holeRange);
                 row.name = row.name === '—' ? (player.name || '—') : row.name;
                 row.gross += stats.gross;
                 row.net += stats.net;
@@ -461,7 +472,7 @@
                 row._tieBreak = row._tieBreak.concat(stats.breakdown.map(function (hole) {
                     return { num: hole.hole, par: hole.par, si: hole.si, value: stable ? hole.stableford : (grossMode ? hole.gross : hole.net) };
                 }));
-                if (statusRank(player.status) > statusRank(row.status)) row.status = str(player.status).toUpperCase();
+                if (statusRank(status) >= statusRank(row.status)) row.status = status;
             });
         });
         // Explicit DNS/WD/DNF/DQ rows may be present in registration even if
@@ -469,10 +480,26 @@
         // final protocol, but ordinary pending registrations stay hidden.
         Object.keys(t.registeredPlayers || {}).forEach(function (pid) {
             var participant = t.registeredPlayers[pid] || {}, status = str(participant.status).toUpperCase(), key = String(participant.uid || pid);
-            if (!status || ['DNS', 'WD', 'DNF', 'DQ'].indexOf(status) === -1 || map[key] || map[pid]) return;
+            if (!status || ['DNS', 'WD', 'DNF', 'DQ'].indexOf(status) === -1) return;
+            var existing = map[key] || map[pid];
+            if (existing) {
+                if (statusRank(status) > statusRank(existing.status)) existing.status = status;
+                return;
+            }
             map[key] = { key: key, name: participant.name || '—', gender: participant.gender === 'women' || participant.gender === 'female' || participant.gender === 'w' ? 'women' : 'men', handicap: participant.handicap, status: status, gross: 0, net: 0, stableford: 0, holes: 0, rounds: 0, byRound: {}, breakdown: [], _tieBreak: [] };
         });
         rows = Object.keys(map).map(function (key) { return map[key]; });
+        // Live stroke totals are not comparable across different numbers of holes.
+        var liveStroke = !stable && rows.some(function (row) { return row.status === 'ACTIVE' && row.holes; });
+        var counts = rows.filter(function (row) { return row.holes && !statusRank(row.status); }).map(function (row) { return row.holes; });
+        var uneven = liveStroke && counts.some(function (count) { return count !== counts[0]; });
+        rows.forEach(function (row) {
+            var parPlayed = holesPar(row.breakdown);
+            row.toPar = row.holes > 0 ? row.gross - parPlayed : null;
+            row.thru = row.holes;
+            row.metric = stable ? row.stableford : (grossMode ? row.gross : row.net);
+            row._rankScore = row.metric - (liveStroke ? parPlayed : 0);
+        });
         rows.sort(function (a, b) {
             var ar = statusRank(a.status), br = statusRank(b.status);
             if (ar !== br) return ar - br;
@@ -480,8 +507,8 @@
             // поднимать игрока без единой лунки на первое место.
             var aPlayed = a.holes > 0 ? 0 : 1, bPlayed = b.holes > 0 ? 0 : 1;
             if (aPlayed !== bPlayed) return aPlayed - bPlayed;
-            var aMetric = stable ? a.stableford : grossMode ? a.gross : a.net, bMetric = stable ? b.stableford : grossMode ? b.gross : b.net;
-            if (aMetric !== bMetric) return stable ? bMetric - aMetric : aMetric - bMetric;
+            if (a._rankScore !== b._rankScore) return stable ? b._rankScore - a._rankScore : a._rankScore - b._rankScore;
+            if (uneven) return b.holes - a.holes || str(a.name).localeCompare(str(b.name));
             var tie = tieBreakCompare(a._tieBreak, b._tieBreak, tieMethods);
             if (tie !== 0) return stable ? -tie : tie;
             if (a.gross !== b.gross) return a.gross - b.gross;
@@ -490,16 +517,13 @@
         var previous = null;
         var place = 0;
         rows.forEach(function (row) {
-            var metric = stable ? row.stableford : grossMode ? row.gross : row.net;
+            var metric = row._rankScore;
             // Без сыгранных лунок места нет — прочерк, а не «1».
             if (row.holes <= 0 || (row.status !== 'ACTIVE' && row.status !== 'FINAL')) row.position = null;
-            else if (previous && previous.metric === metric && tieBreakCompare(previous.tie, row._tieBreak, tieMethods) === 0) row.position = previous.position;
+            else if (previous && previous.metric === metric && (uneven || tieBreakCompare(previous.tie, row._tieBreak, tieMethods) === 0)) row.position = previous.position;
             else { place++; row.position = place; }
             if (row.position != null) previous = { metric: metric, tie: row._tieBreak, position: row.position };
-            row.metric = metric;
-            var parPlayed = (row.breakdown || []).reduce(function (sum, h) { return sum + (num(h && h.par, 4) || 4); }, 0);
-            row.toPar = row.holes > 0 ? (row.gross - parPlayed) : null;
-            row.thru = row.holes;
+            delete row._rankScore;
             delete row._tieBreak;
         });
         return rows;
@@ -514,7 +538,7 @@
     }
     function buildNominations(rows, nominations) {
         var ids = nominations === undefined ? ['best-gross', 'best-net'] : (Array.isArray(nominations) ? nominations : []);
-        var eligible = (rows || []).filter(function (row) { return row && (row.status === 'ACTIVE' || row.status === 'FINAL' || !row.status); });
+        var eligible = (rows || []).filter(function (row) { return row && row.thru !== 0 && row.holes !== 0 && (row.status === 'ACTIVE' || row.status === 'FINAL' || !row.status); });
         return ids.map(function (item) {
             var id = typeof item === 'string' ? item : item && (item.id || item.kind);
             id = str(id) || 'best-net';

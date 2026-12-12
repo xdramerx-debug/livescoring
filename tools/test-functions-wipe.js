@@ -176,6 +176,10 @@ var STORE = {
     ok(r.err && r.err.code === 'unauthenticated', '1) без авторизации — unauthenticated');
     eq(Object.keys(r.db._store.users).length, 3, '1) база не тронута');
 
+    r = await runWipe({ scope: 'round' }, { auth: { uid: 'admin1', token: {} } }, STORE);
+    ok(r.err && r.err.code === 'invalid-argument', 'опечатка scope не означает полную очистку');
+    eq(Object.keys(r.db._store.users).length, 3, 'неверный scope: база не тронута');
+
     // 2. Обычный игрок
     r = await runWipe({ scope: 'all' }, { auth: { uid: 'u1', token: {} } }, STORE);
     ok(r.err && r.err.code === 'permission-denied', '2) обычный игрок — permission-denied');

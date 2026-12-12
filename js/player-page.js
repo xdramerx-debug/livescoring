@@ -26,7 +26,7 @@ function loadPlayerProfilePage(playerId, roundId) {
     var root = document.getElementById('pp-body');
     if (!root) return;
     if (!playerId) { renderPlayerProfileError(root); return; }
-    if (typeof db === 'undefined') return;
+    if (typeof db === 'undefined' || !db) { renderPlayerProfileError(root); return; }
     root.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
 
     var userPromise = db.ref('usersPublic/' + playerId).once('value')
@@ -46,7 +46,7 @@ function loadPlayerProfilePage(playerId, roundId) {
             var displayName = (typeof playerDisplayName === 'function') ? playerDisplayName(p, playerId) : (p.name || '—');
             u = {
                 name: displayName !== '—' ? displayName : ((currentLang === 'en') ? 'Guest' : 'Гость'),
-                handicap: (p.exactHcpRaw != null && p.exactHcpRaw !== '') ? p.exactHcpRaw : (p.exactHcp || null),
+                handicap: (p.exactHcpRaw != null && p.exactHcpRaw !== '') ? p.exactHcpRaw : (p.exactHcp == null ? null : p.exactHcp),
                 gender: p.gender || 'men',
                 isGuest: true,
                 roundsPlayed: 1
@@ -57,13 +57,11 @@ function loadPlayerProfilePage(playerId, roundId) {
 
         // Читаем историю раундов напрямую из rounds (открыт для гостей),
         // а не из users/$uid/history (требует авторизации).
-        loadPlayerHistoryFromRounds(playerId).then(function(allRounds) {
+        return loadPlayerHistoryFromRounds(playerId).then(function(allRounds) {
             renderPlayerProfilePage(root, playerId, u, rd, allRounds);
             if (allRounds.length > 0 && typeof pestovoInitProfileHistory === 'function') {
                 pestovoInitProfileHistory(playerId, u, allRounds);
             }
-        }).catch(function() {
-            renderPlayerProfilePage(root, playerId, u, rd, []);
         });
     }).catch(function () {
         renderPlayerProfileError(root);
@@ -97,27 +95,14 @@ function loadPlayerHistoryFromRounds(playerId) {
                 ? calcRoundStats(p.scores || {}, p.fieldHcp || 0, p.exactHcp || 0, order)
                 : null;
             if (!stats || !stats.gross) return;
-            var entry = {
-                _key: rid,
-                roundId: rid,
-                date: r.completedAt || r.createdAt || 0,
-                gross: stats.gross,
-                toPar: stats.toPar,
-                stablefordField: stats.stablefordField,
-                birdies: stats.birdies || 0,
-                eagles: stats.eagles || 0,
-                holeInOne: stats.holeInOne || 0,
-                holes: stats.holes || 0,
-                tee: p.tee || r.tee || 'wh'
-            };
-            if (r.tournamentId) entry.tournamentId = r.tournamentId;
-            if (r.tournamentName) entry.tournamentName = r.tournamentName;
+            // Тот же формат, что и при записи истории. ID раунда не является
+            // push-ключом в users/$uid/history и не годится для удаления.
+            var entry = roundHistoryEntry(rid, r, p, stats);
+            entry.date = r.completedAt || r.startTime || r.createdAt || 0;
             history.push(entry);
         });
         history.sort(function(a, b) { return (b.date || 0) - (a.date || 0); });
         return history;
-    }).catch(function() {
-        return [];
     });
 }
 
@@ -166,10 +151,10 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
         eagles += (r.eagles || 0);
         hio += (r.holeInOne || 0);
         holes += (r.holes || 0);
-        if (r.holes === 18 && r.gross) {
+        if (r.holes === 18 && !r.pickups && r.gross) {
             if (bestGross === null || r.gross < bestGross) bestGross = r.gross;
         }
-        if (r.holes === 18 && r.stablefordField) {
+        if (r.holes === 18 && r.stablefordField != null) {
             if (bestStable === null || r.stablefordField > bestStable) bestStable = r.stablefordField;
         }
     });

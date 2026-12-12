@@ -56,9 +56,8 @@
         if (typeof root.pestovoLogScores !== 'function') return;
         (events || []).forEach(function (ev) {
             if (!ev) return;
-            var action = ev.oldScore === null || ev.oldScore === undefined
-                ? (ev.newScore === null || ev.newScore === undefined ? 'score.saved_again' : 'score.entered')
-                : (ev.newScore === null || ev.newScore === undefined ? 'score.cleared' : 'score.corrected');
+            var action = ev.oldScore === ev.newScore ? 'score.saved_again'
+                : ev.oldScore == null ? 'score.entered' : ev.newScore == null ? 'score.cleared' : 'score.corrected';
             var who = ev.actorName || (ev.actorType === 'qr' ? (langEn() ? 'QR access' : 'доступ по QR') : (langEn() ? 'no sign-in' : 'без входа'));
             var msg = (ev.playerName || ev.playerId) +
                 ' · ' + (langEn() ? 'hole ' : 'лунка ') + ev.hole + ': ' +
@@ -90,6 +89,20 @@
         if (!p) return String(pid);
         return String(p.name || [p.lastName, p.firstName, p.middleName].filter(Boolean).join(' ') || pid);
     }
+    function invalidScore(message, code) {
+        var error = new Error(message);
+        error.code = code || 'invalid-argument';
+        throw error;
+    }
+    function validateScore(op) {
+        if (!op || !op.playerId || !Number.isInteger(op.hole) || op.hole < 1 || op.hole > 18 ||
+            !(op.score === null || (Number.isInteger(op.score) && op.score >= 1 && op.score <= 20))) {
+            invalidScore('Invalid score');
+        }
+    }
+    function duplicate(at) {
+        return { ok: true, fallback: true, duplicate: true, confirmedAt: at };
+    }
     function sendDirect(action) {
         var database = getDatabase();
         var now = Date.now();
@@ -105,27 +118,56 @@
                 hole: Number(action.hole), oldScore: null, newScore: action.score,
                 kind: 'studio', actorType: actorKind(action), actorName: actorName(action)
             }];
-            return database.ref().update(studioUpdates).then(function() {
-                // Старое значение турнирного счёта не читалось перед записью —
-                // поэтому в событии оно пустое (честнее, чем выдуманное).
-                logScoreEvents(studioEvents);
-                return { ok: true, fallback: true, duplicate: false, confirmedAt: now };
+            var base = 'tournaments/' + tid;
+            return Promise.all([
+                database.ref(base + '/_scoreAuditIds/' + action.requestId).once('value'),
+                database.ref(base + '/scores/' + dayId + '/' + pid + '/' + hole).once('value')
+            ]).then(function(snapshots) {
+                validateScore(action);
+                var at = snapshots[0].val();
+                if (at != null) return duplicate(at);
+                studioEvents[0].oldScore = snapshots[1].val();
+                return database.ref().update(studioUpdates).then(function() {
+                    logScoreEvents(studioEvents);
+                    return { ok: true, fallback: true, duplicate: false, confirmedAt: now };
+                });
             });
         }
         var rid = action.roundId;
         if (!rid) return Promise.reject(new Error('Missing roundId'));
-        function applyOps(players) {
+        function applyOps(round) {
+            var at = round._scoreAuditIds && round._scoreAuditIds[action.requestId];
+            if (at != null) return duplicate(at);
+            var players = round.players || {};
+            if (!Array.isArray(action.operations) || !action.operations.length || action.operations.length > 72) invalidScore('Invalid score batch');
+            var admin = typeof root.pestovoIsAdminViewer === 'function' && root.pestovoIsAdminViewer();
+            if (!admin && round.paused) invalidScore('Round paused', 'aborted');
             var updates = {};
+            var seen = new Set();
             var events = []; // журнал: что именно изменилось на каждой лунке
             (action.operations || []).forEach(function(op) {
-                if (!op || !op.playerId || !op.hole) return;
+                validateScore(op);
+                if (op.kind !== 'marker' && op.kind !== 'score') invalidScore('Invalid operation');
                 var pid = op.playerId;
                 var hole = String(op.hole);
-                var p = (players && players[pid]) || {};
+                var key = [op.kind, pid, hole].join('|');
+                if (seen.has(key)) invalidScore('Duplicate hole in batch');
+                seen.add(key);
+                if ((round.holeRange === '1-9' && op.hole > 9) || (round.holeRange === '10-18' && op.hole < 10)) invalidScore('Hole outside round');
+                var p = players[pid];
+                if (!p) invalidScore('Round or player not found', 'not-found');
+                // Обнуление счёта — только админ; маркер может править
+                // собственные отметки (kind 'marker'), это не «стирание счёта».
+                if (!admin && op.score === null && op.kind !== 'marker') invalidScore('Only administrators can clear a score', 'permission-denied');
+                if (!admin && ((typeof root.isPlayerFinishedRound === 'function' && root.isPlayerFinishedRound(round, pid)) ||
+                    (typeof root.isRoundOpenForScoring === 'function' && !root.isRoundOpenForScoring(round, now, pid)))) {
+                    invalidScore('Card already finished', 'failed-precondition');
+                }
+                var markerId = action.actorPlayerId || p.markedBy || (root.currentUser && root.currentUser.uid) || 'marker';
                 // Старое значение — до правки; нужно и журналу, и проверке ниже.
                 var before = op.kind === 'marker'
-                    ? ((p.markerScores && action.actorPlayerId && p.markerScores[action.actorPlayerId] &&
-                        p.markerScores[action.actorPlayerId][hole]) != null ? p.markerScores[action.actorPlayerId][hole] : null)
+                    ? ((p.markerScores && p.markerScores[markerId] &&
+                        p.markerScores[markerId][hole]) != null ? p.markerScores[markerId][hole] : null)
                     : (p.scores && p.scores[hole] != null ? p.scores[hole] : null);
                 events.push({
                     roundId: rid, tournamentId: '', playerId: pid,
@@ -133,41 +175,25 @@
                     oldScore: before, newScore: op.score, kind: op.kind || 'score',
                     actorType: actorKind(action), actorName: actorName(action)
                 });
-                var pScores = p.scores || {};
-                var pMarkerScores = p.markerScores || {};
                 if (op.kind === 'marker') {
-                    var markerId = action.actorPlayerId || p.markedBy || (root.currentUser && root.currentUser.uid) || 'marker';
-                    if (op.score === null) {
-                        updates['rounds/' + rid + '/players/' + pid + '/markerScores/' + markerId + '/' + hole] = null;
-                        updates['rounds/' + rid + '/players/' + pid + '/markerSubmitted/' + markerId + '/' + hole] = null;
-                        updates['markers/' + rid + '/' + pid + '/' + hole] = null;
-                    } else {
-                        updates['rounds/' + rid + '/players/' + pid + '/markerScores/' + markerId + '/' + hole] = op.score;
-                        updates['rounds/' + rid + '/players/' + pid + '/markerSubmitted/' + markerId + '/' + hole] = true;
-                        updates['markers/' + rid + '/' + pid + '/' + hole] = op.score;
-                    }
-                    var myScore = pScores[hole];
-                    if (myScore !== undefined && myScore !== null && op.score !== null) {
-                        updates['rounds/' + rid + '/players/' + pid + '/verified/' + hole] = (myScore === op.score);
-                    }
+                    updates['rounds/' + rid + '/players/' + pid + '/markerScores/' + markerId + '/' + hole] = op.score;
+                    updates['rounds/' + rid + '/players/' + pid + '/markerSubmitted/' + markerId + '/' + hole] = op.score === null ? null : true;
+                    updates['markers/' + rid + '/' + pid + '/' + hole] = op.score;
+                    p.markerScores = p.markerScores || {};
+                    p.markerScores[markerId] = p.markerScores[markerId] || {};
+                    p.markerScores[markerId][hole] = op.score;
                 } else {
-                    if (op.score === null) {
-                        updates['rounds/' + rid + '/players/' + pid + '/scores/' + hole] = null;
-                        updates['rounds/' + rid + '/players/' + pid + '/submitted/' + hole] = false;
-                    } else {
-                        updates['rounds/' + rid + '/players/' + pid + '/scores/' + hole] = op.score;
-                        updates['rounds/' + rid + '/players/' + pid + '/submitted/' + hole] = true;
-                    }
-                    var markedBy = p.markedBy;
-                    var markerVal = markedBy && pMarkerScores[markedBy] && pMarkerScores[markedBy][hole];
-                    if (markerVal !== undefined && markerVal !== null && op.score !== null) {
-                        updates['rounds/' + rid + '/players/' + pid + '/verified/' + hole] = (markerVal === op.score);
-                    } else if (!markedBy && op.score !== null) {
-                        // Маркера нет (одиночный раунд): счёт финальный сразу.
-                        updates['rounds/' + rid + '/players/' + pid + '/verified/' + hole] = true;
-                    }
+                    updates['rounds/' + rid + '/players/' + pid + '/scores/' + hole] = op.score;
+                    updates['rounds/' + rid + '/players/' + pid + '/submitted/' + hole] = op.score !== null;
+                    p.scores = p.scores || {};
+                    p.scores[hole] = op.score;
                 }
-                if (!(p.holeTimes && p.holeTimes[hole])) {
+                // Проверяем итог пары, включая предыдущие операции этой пачки.
+                var score = p.scores && p.scores[hole];
+                var mark = p.markedBy && p.markerScores && p.markerScores[p.markedBy] && p.markerScores[p.markedBy][hole];
+                updates['rounds/' + rid + '/players/' + pid + '/verified/' + hole] =
+                    !score || (p.markedBy && !mark) ? 'pending' : !p.markedBy || mark === score;
+                if (op.score !== null && !(p.holeTimes && p.holeTimes[hole])) {
                     updates['rounds/' + rid + '/players/' + pid + '/holeTimes/' + hole] = now;
                 }
             });
@@ -179,10 +205,8 @@
                 return { ok: true, fallback: true, duplicate: false, confirmedAt: now };
             });
         }
-        return database.ref('rounds/' + rid + '/players').once('value').then(function(snapshot) {
+        return database.ref('rounds/' + rid).once('value').then(function(snapshot) {
             return applyOps(snapshot.val() || {});
-        }).catch(function() {
-            return applyOps({});
         });
     }
     function actorId(roundId, id) {
@@ -267,6 +291,9 @@
         // Serialize attempts in this tab; a failed first attempt must join the
         // queue before the second action can overtake it on the server.
         var result = tail.then(function() {
+            if (!action.qrAccess && action.authUid !== ((root.currentUser && root.currentUser.uid) || null)) {
+                invalidScore('Account changed while saving score', 'unauthenticated');
+            }
             if ((typeof navigator !== 'undefined' && !navigator.onLine) || pending()) return queue(action);
             return send(action).catch(function(err) {
                 if (transient(err)) return queue(action);

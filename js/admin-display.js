@@ -969,6 +969,33 @@ function renderPestovoScoreVariantTiles(scope, draft) {
             '</button>';
         }).join('');
     }
+    // Раздельный счёт на телефоне: auto / split / stacked. Те же кнопки, что
+    // у размера цифр, но со схемой из двух половин — чтобы выбор был понятен
+    // без чтения подсказки.
+    var splitHost = document.getElementById('score-entry-display-mobile-split');
+    if (splitHost) {
+        splitHost.innerHTML = (PESTOVO_SCORE_MOBILE_SPLIT_MODES || []).map(function(key) {
+            var meta = PESTOVO_SCORE_MOBILE_SPLIT_META[key] || {};
+            var active = (draft.mobileSplit || 'auto') === key;
+            return '<button type="button" class="score-split-btn score-split-btn--' + escapeHtml(key) + (active ? ' is-active' : '') + '"' +
+                ' aria-pressed="' + (active ? 'true' : 'false') + '"' +
+                ' data-score-mobile-split="' + escapeHtml(key) + '"' +
+                ' data-act="setPestovoScoreMobileSplit" data-arg="' + escapeHtml(scope) + '" data-arg2="' + escapeHtml(key) + '">' +
+                '<span class="score-split-btn__preview" aria-hidden="true"><i></i><i></i></span>' +
+                '<span class="score-split-btn__text">' + escapeHtml(pestovoScoreMetaLabel(meta)) +
+                    '<small>' + escapeHtml(pestovoScoreMetaHint(meta)) + '</small></span>' +
+            '</button>';
+        }).join('');
+    }
+}
+function setPestovoScoreMobileSplit(scope, value) {
+    if (pestovoDisplayEditorSaving[scope]) return;
+    if ((PESTOVO_SCORE_MOBILE_SPLIT_MODES || []).indexOf(String(value)) === -1) return;
+    var draft = pestovoDisplayEditorDraft(scope);
+    draft.mobileSplit = String(value);
+    pestovoDisplayEditorDirty[scope] = true;
+    if (typeof vib === 'function') vib(20);
+    renderPestovoDisplayAdmin(scope);
 }
 function setPestovoScoreLayout(scope, value) {
     if (pestovoDisplayEditorSaving[scope]) return;
@@ -1062,7 +1089,10 @@ function renderPestovoDisplayPreview(scope, draft) {
         (isTournament ? (currentLang === 'en' ? 'Tournament page' : 'Страница турниров') : (currentLang === 'en' ? 'Score entry' : 'Экран ввода счёта')) +
         (isTournament
             ? '<span>' + escapeHtml(draft.layout) + '</span>'
-            : '<span>' + escapeHtml(pestovoScoreMetaLabel(layoutMeta)) + ' · ' + escapeHtml(pestovoScoreMetaLabel(PESTOVO_SCORE_DISPLAY_ACCENT_META[draft.accent || 'gold'])) + '</span>') + '</div>' +
+            : '<span>' + escapeHtml(pestovoScoreMetaLabel(layoutMeta)) + ' · ' + escapeHtml(pestovoScoreMetaLabel(PESTOVO_SCORE_DISPLAY_ACCENT_META[draft.accent || 'gold'])) +
+                ((draft.mobileSplit || 'auto') !== 'auto'
+                    ? ' · ' + escapeHtml(pestovoScoreMetaLabel(PESTOVO_SCORE_MOBILE_SPLIT_META[draft.mobileSplit]))
+                    : '') + '</span>') + '</div>' +
         '<div class="screen-display-preview-order">' + order.map(function(label, index) { return '<span><b>' + (index + 1) + '</b>' + escapeHtml(label) + '</span>'; }).join('') + '</div>' +
         '<p>' + (currentLang === 'en' ? 'Visible elements' : 'Показываются') + ': <strong>' + labels.length + '</strong></p>';
     var summaryHost = host.querySelector('.screen-display-preview-summary');

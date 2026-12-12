@@ -266,6 +266,8 @@
             root.setAttribute('data-entry-layout', draft.layout || 'classic');
             root.setAttribute('data-entry-accent', draft.accent || 'gold');
             root.setAttribute('data-entry-size', draft.scoreSize || 'normal');
+            // Раздельный счёт на телефоне — сразу в кадре, до сохранения.
+            root.setAttribute('data-entry-mobile-split', draft.mobileSplit || 'auto');
         });
         applyOrder(doc, draft.order);
         applyVisibility(doc, draft.visible);

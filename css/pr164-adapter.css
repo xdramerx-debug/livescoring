@@ -1165,3 +1165,98 @@ body .gs-compact-score {
 }
 body .gs-compact-score b { color: var(--white); font-size: 15px; }
 body.sun-mode .gs-compact-row { border-bottom-color: var(--border); }
+
+/* ==========================================================
+   РАЗДЕЛЬНЫЙ СЧЁТ НА ТЕЛЕФОНЕ (1.191.0)
+   В админке: «Оформление» → «Экран игры» → «Раздельный счёт на телефоне».
+   Значение живёт в settings/scoring_display.mobileSplit и приезжает на
+   .score-entry атрибутом data-entry-mobile-split:
+     auto     — как раньше: на телефоне половины друг под другом;
+     split    — принудительно две половины бок о бок и на телефоне;
+     stacked  — принудительно друг под другом даже на широком экране.
+
+   Почему это нужно. Ниже в этом же файле (и в css/style.css, и в
+   css/product-ux.css) есть mobile-правила, которые безусловно ставят
+   .dual-score-split-panel в одну колонку с 560 и 640 px. На живом телефоне
+   это выглядело как «два разных счёта друг под другом» даже в компоновке
+   «Разделённая», и админ не мог выбрать вид раздельного счёта принудительно.
+   Теперь режим задаётся сверху, а «auto» сохраняет прежнее поведение.
+   ========================================================== */
+.score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single):not([data-display-marker-hidden="true"]):not([data-display-my-hidden="true"]) {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr)!important;
+    gap:8px!important;
+    align-items:stretch;
+}
+.score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half {
+    display:flex!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    min-width:0!important;
+    padding:10px 6px!important;
+}
+.score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__head {
+    flex-direction:column!important;
+    min-height:0!important;
+}
+.score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__controls {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    width:100%;
+    gap:7px;
+    margin:8px 0 0;
+}
+.score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__controls .dual-btn {
+    width:100%!important;
+    min-width:44px!important;
+    max-width:none!important;
+}
+.score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-split-divider {
+    display:flex!important;
+    width:1px;
+    min-width:1px;
+}
+@media(max-width:560px) {
+    .score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__name { font-size:11.5px!important; }
+    .score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__score .score-disp { font-size:34px!important; min-height:44px!important; }
+    .score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__score .score-disp .entry-score-square { width:50px!important; font-size:30px!important; }
+}
+@media(max-width:360px) {
+    .score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half { padding:8px 4px!important; }
+    .score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__score .score-disp { font-size:30px!important; min-height:40px!important; }
+    .score-entry[data-entry-mobile-split="split"] .dual-score-split-panel:not(.single) .dual-half__score .score-disp .entry-score-square { width:44px!important; font-size:26px!important; }
+}
+
+/* «Всегда столбиком»: половины в одну колонку на любой ширине. */
+.score-entry[data-entry-mobile-split="stacked"] .dual-score-split-panel:not(.single) {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    gap:9px!important;
+}
+.score-entry[data-entry-mobile-split="stacked"] .dual-score-split-panel:not(.single) .dual-split-divider {
+    display:none!important;
+}
+.score-entry[data-entry-mobile-split="stacked"] .dual-score-split-panel:not(.single) .dual-half {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    gap:8px;
+    align-items:center!important;
+}
+.score-entry[data-entry-mobile-split="stacked"] .dual-score-split-panel:not(.single) .dual-half__head {
+    grid-column:1/-1;
+    min-height:0!important;
+}
+.score-entry[data-entry-mobile-split="stacked"] .dual-score-split-panel:not(.single) .dual-half__controls {
+    margin:0!important;
+    width:auto!important;
+}
+/* Скрытые половины (одиночный раунд, ручное скрытие элемента) остаются
+   скрытыми при любом режиме — иначе «Всегда раздельно» возвращало бы
+   пустую колонку маркера в одиночном раунде. */
+.score-entry[data-entry-mobile-split] .dual-score-split-panel .dual-half.hidden,
+.score-entry[data-entry-mobile-split] .dual-score-split-panel .dual-half[data-display-hidden="true"],
+.score-entry[data-entry-mobile-split] .dual-score-split-panel.single .dual-half--mark,
+.score-entry[data-entry-mobile-split] .dual-score-split-panel:has(.dual-half--mark.hidden) .dual-half--mark {
+    display:none!important;
+}

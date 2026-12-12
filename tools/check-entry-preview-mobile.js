@@ -85,6 +85,10 @@ function serve(req, res) {
 
 function frameReport(page, scope) {
     return page.evaluate(sel => {
+        // Число колонок в computed grid-template-columns. Простой split(' ')
+        // врёт на minmax(0px, 1fr): запятая внутри функции добавляет «токен»,
+        // и одна колонка выглядит как две.
+        const countTracks = value => String(value || '').replace(/minmax\([^)]*\)/g, 'minmax').split(' ').filter(Boolean).length;
         const frame = document.querySelector('iframe[data-entry-preview-frame="' + (sel || 'scoring') + '"]');
         if (!frame) return null;
         const doc = frame.contentDocument, win = frame.contentWindow;
@@ -98,13 +102,16 @@ function frameReport(page, scope) {
             innerWidth: win.innerWidth,
             sheets: Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map(l => l.getAttribute('href').split('?')[0]),
             layout: entry.getAttribute('data-entry-layout'),
+            mobileSplit: entry.getAttribute('data-entry-mobile-split'),
             accent: entry.getAttribute('data-entry-accent'),
             size: entry.getAttribute('data-entry-size'),
             order: Array.from(entry.children).filter(el => el.hasAttribute('data-entry-block'))
                 .map(el => el.getAttribute('data-entry-block')),
-            navColumns: win.getComputedStyle(doc.querySelector('.hole-nav')).gridTemplateColumns.split(' ').length,
+            navColumns: countTracks(win.getComputedStyle(doc.querySelector('.hole-nav')).gridTemplateColumns),
             entryPadding: win.getComputedStyle(entry).padding,
-            panelColumns: win.getComputedStyle(panel).gridTemplateColumns.split(' ').length,
+            panelColumns: countTracks(win.getComputedStyle(panel).gridTemplateColumns),
+            panelRaw: win.getComputedStyle(panel).gridTemplateColumns,
+            panelDisplay: win.getComputedStyle(panel).display,
             markerDisplay: marker ? win.getComputedStyle(marker).display : 'missing',
             bodyBg: win.getComputedStyle(doc.body).backgroundColor,
             hasSave: !!doc.getElementById('save-hole-btn'),
@@ -218,6 +225,37 @@ function frameReport(page, scope) {
                 'внутри телефона нет горизонтального переполнения: ' + width + 'px (' + report.scrollWidth + ')');
             assert(report.minTap >= 44, 'тач-цели внутри предпросмотра ≥44px: ' + width + 'px — ' + report.minTap);
         }
+
+        // ── 4b. Раздельный счёт на телефоне (1.191.0) ─────────────────────
+        // Выбор из админки меняет кадр сразу, без сохранения: «Всегда
+        // раздельно» оставляет два счёта бок о бок даже на 360px, «Всегда
+        // столбиком» ставит их друг под друга.
+        await page.locator('[data-act="setPestovoEntryPreviewMode"][data-arg="group"]').click();
+        // Компоновки «Разделённая»/«Карточки» сами держат две колонки на
+        // телефоне — режим проверяем на «Классике», где решает именно он.
+        await page.locator('#score-entry-display-layouts [data-score-layout="classic"]').click();
+        await page.locator('[data-score-mobile-split="auto"]').click();
+        await page.waitForTimeout(200);
+        report = await frameReport(page);
+        assert.strictEqual(report.mobileSplit, 'auto', 'по умолчанию в предпросмотре режим «как в виде экрана»');
+        assert.strictEqual(report.panelColumns, 1, 'auto: на телефоне половины друг под другом');
+        for (const width of [360, 390, 430]) {
+            await page.locator('[data-act="setPestovoEntryPreviewWidth"][data-arg="' + width + '"]').click();
+            await page.locator('[data-score-mobile-split="split"]').click();
+            await page.waitForTimeout(200);
+            report = await frameReport(page);
+            assert.strictEqual(report.mobileSplit, 'split', 'режим раздельного счёта попадает в кадр: ' + width + 'px');
+            assert(report.panelColumns >= 3, 'split: два счёта бок о бок в предпросмотре: ' + width + 'px');
+            assert.strictEqual(report.overflow, false, 'split: нет переполнения внутри телефона: ' + width + 'px');
+            assert(report.minTap >= 44, 'split: тач-цели ≥44px: ' + width + 'px — ' + report.minTap);
+        }
+        await page.locator('[data-score-mobile-split="stacked"]').click();
+        await page.waitForTimeout(200);
+        report = await frameReport(page);
+        assert.strictEqual(report.mobileSplit, 'stacked', 'режим «всегда столбиком» применяется в кадре');
+        assert.strictEqual(report.panelColumns, 1, 'stacked: одна колонка в предпросмотре');
+        await page.locator('[data-score-mobile-split="auto"]').click();
+        await page.waitForTimeout(150);
 
         // ── 5. Одиночный раунд ────────────────────────────────────────────
         await page.locator('[data-act="setPestovoEntryPreviewMode"][data-arg="single"]').click();

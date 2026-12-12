@@ -64,8 +64,12 @@ const html = [
             body: '<!doctype html><html lang="ru"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>'
         }));
         await page.goto('http://score-entry-layouts.test');
-        await page.addStyleTag({ path: path.join(root, 'css/style.css') });
-        await page.addStyleTag({ path: path.join(root, 'css/theme-v2.css') });
+        // Тот же набор CSS, что и на реальном setup-round.html: правила
+        // раздельной плашки (в том числе mobile-переопределения) живут в
+        // css/pr164.css, и без него проверка видела не тот телефон.
+        for (const css of ['style', 'theme-v2', 'product-ux', 'design-presets', 'entry-scorecard', 'pr164', 'pr164-adapter']) {
+            await page.addStyleTag({ path: path.join(root, 'css', css + '.css') });
+        }
         await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important;}' });
         await page.evaluate(source => {
             document.body.innerHTML = source;
@@ -121,6 +125,90 @@ const html = [
         }));
         assert.deepStrictEqual(draft, { layout: 'neon', accent: 'azure', size: 'xl' },
             'черновик админки следует за выбором');
+
+        // ── 1b. Раздельный счёт на телефоне (1.191.0) ─────────────────────
+        // Админ: три режима; «Всегда раздельно» действительно ставит половины
+        // бок о бок на узком телефоне, «Всегда столбиком» — друг под другом
+        // даже на широком экране. Одиночный раунд остаётся одной колонкой.
+        assert.strictEqual(await page.locator('#score-entry-display-mobile-split .score-split-btn').count(), 3,
+            'в админке три режима раздельного счёта');
+        assert.strictEqual(await page.locator('#score-entry-display-mobile-split .score-split-btn[aria-pressed="true"]').count(), 1,
+            'выбран ровно один режим раздельного счёта');
+        await page.locator('#score-entry-display-mobile-split [data-score-mobile-split="split"]').click();
+        assert.strictEqual(await page.evaluate(() =>
+            document.querySelector('#score-entry-display-mobile-split .is-active').getAttribute('data-score-mobile-split')),
+            'split', 'клик по «Всегда раздельно» выбирает режим');
+        const splitDraft = await page.evaluate(() => pestovoDisplayEditorDraft('scoring').mobileSplit);
+        assert.strictEqual(splitDraft, 'split', 'режим раздельного счёта попадает в черновик админки');
+
+        const panes = async (width, mode) => {
+            await page.setViewportSize({ width, height: 844 });
+            await page.evaluate(({ mode }) => {
+                setPestovoDisplaySettings('scoring', {
+                    layout: 'classic', accent: 'gold', scoreSize: 'normal', mobileSplit: mode,
+                    order: ['info', 'holes', 'input'], visible: {}
+                });
+            }, { mode });
+            return page.evaluate(() => {
+                const entry = document.querySelector('.score-entry:not([data-entry-preview])');
+                const panel = entry.querySelector('.dual-score-split-panel');
+                const my = entry.querySelector('.dual-half--my').getBoundingClientRect();
+                const mark = entry.querySelector('#marker-input-container').getBoundingClientRect();
+                const targets = Array.from(entry.querySelectorAll('.dual-btn'))
+                    .filter(el => el.getBoundingClientRect().height > 0)
+                    .map(el => el.getBoundingClientRect().height);
+                return {
+                    attr: entry.getAttribute('data-entry-mobile-split'),
+                    columns: getComputedStyle(panel).gridTemplateColumns.split(' ').length,
+                    sideBySide: Math.abs(my.top - mark.top) < 2,
+                    stacked: mark.top > my.bottom - 2,
+                    minTarget: targets.length ? Math.min.apply(null, targets) : 999,
+                    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+                    right: entry.getBoundingClientRect().right
+                };
+            });
+        };
+        for (const width of [320, 360, 390, 430]) {
+            const auto = await panes(width, 'auto');
+            assert.strictEqual(auto.attr, 'auto', 'auto-режим помечен на экране');
+            assert.strictEqual(auto.stacked, true, 'auto: на телефоне два счёта друг под другом (' + width + 'px)');
+            const split = await panes(width, 'split');
+            assert.strictEqual(split.attr, 'split', 'принудительный режим помечен на экране');
+            assert.strictEqual(split.sideBySide, true, 'split: оба счёта бок о бок на телефоне (' + width + 'px)');
+            assert.strictEqual(split.columns, 3, 'split: две колонки и разделитель (' + width + 'px)');
+            assert(split.minTarget >= 44, 'split: кнопки ± ≥44px (' + width + 'px) — ' + split.minTarget);
+            assert(!split.overflow && split.right <= width + 1, 'split: нет горизонтального переполнения (' + width + 'px)');
+        }
+        const stackedWide = await panes(768, 'stacked');
+        assert.strictEqual(stackedWide.stacked, true, 'stacked: половины друг под другом и на 768px');
+        // Одиночный раунд не должен показывать пустую колонку маркера ни в
+        // одном режиме.
+        for (const mode of ['auto', 'split', 'stacked']) {
+            const soloSplit = await page.evaluate(mode => {
+                setPestovoDisplaySettings('scoring', {
+                    layout: 'classic', accent: 'gold', scoreSize: 'normal', mobileSplit: mode,
+                    order: ['info', 'holes', 'input'], visible: {}
+                });
+                const entry = document.querySelector('.score-entry:not([data-entry-preview])');
+                const marker = entry.querySelector('#marker-input-container');
+                const panel = entry.querySelector('.dual-score-split-panel');
+                marker.classList.add('hidden');
+                panel.classList.add('single');
+                const display = getComputedStyle(entry.querySelector('.dual-half--mark')).display;
+                const columns = getComputedStyle(panel).gridTemplateColumns.split(' ').length;
+                marker.classList.remove('hidden');
+                panel.classList.remove('single');
+                return { display, columns };
+            }, mode);
+            assert.strictEqual(soloSplit.display, 'none', 'одиночный раунд: панели маркера нет в режиме ' + mode);
+            assert.strictEqual(soloSplit.columns, 1, 'одиночный раунд: одна колонка в режиме ' + mode);
+        }
+        await page.evaluate(() => {
+            setPestovoDisplaySettings('scoring', {
+                layout: 'classic', accent: 'gold', scoreSize: 'normal', mobileSplit: 'auto',
+                order: ['info', 'holes', 'input'], visible: {}
+            });
+        });
 
         // ── 2-4. Каждая компоновка на реальных экранах ────────────────────
         const fingerprints = {};
@@ -254,9 +342,20 @@ const html = [
             await page.evaluate(accent => {
                 setPestovoDisplaySettings('scoring', { layout: 'classic', accent: accent, scoreSize: 'normal', order: ['info', 'holes', 'input'], visible: {} });
             }, accent);
+            // Читаем сам акцент (CSS-переменную на корне карточки), а не
+            // border-top конкретной половины: часть компоновок (css/pr164.css)
+            // подкрашивает половины своими цветами, и проверка «каждый акцент
+            // даёт свой цвет» должна смотреть на источник, а не на одну
+            // перекрашенную грань.
             accentColors[accent] = await page.evaluate(() => {
                 const entry = document.querySelector('.score-entry:not([data-entry-preview])');
-                return getComputedStyle(entry.querySelector('.dual-half--my')).borderTopColor;
+                const value = getComputedStyle(entry).getPropertyValue('--entry-accent').trim();
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--entry-accent)';
+                document.body.appendChild(probe);
+                const color = getComputedStyle(probe).color;
+                probe.remove();
+                return value + '|' + color;
             });
         }
         assert.strictEqual(new Set(Object.values(accentColors)).size, accents.length,
@@ -291,7 +390,7 @@ const html = [
         assert(written && written.layout === 'scoreboard' && written.accent === 'crimson' && written.scoreSize === 'large',
             'вид, акцент и размер сохраняются в settings/scoring_display: ' + JSON.stringify(written && { layout: written.layout, accent: written.accent, scoreSize: written.scoreSize }));
         assert.deepStrictEqual(errors, [], 'нет необработанных ошибок страницы');
-        console.log('PASS: 10 компоновок ввода счёта — админ, применение, тач-цели, одиночный раунд');
+        console.log('PASS: 10 компоновок ввода счёта + раздельный счёт на телефоне — админ, применение, тач-цели, одиночный раунд');
     } finally {
         await browser.close();
     }

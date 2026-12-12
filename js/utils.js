@@ -10088,6 +10088,25 @@ var PESTOVO_SCORE_DISPLAY_LAYOUTS = [
 var PESTOVO_SCORE_DISPLAY_ACCENTS = ['gold', 'emerald', 'azure', 'violet', 'crimson'];
 // Размер цифр счёта: обычный, крупный, очень крупный.
 var PESTOVO_SCORE_DISPLAY_SIZES = ['normal', 'large', 'xl'];
+// Раздельный счёт на телефоне. По умолчанию (<560px) половины плашки
+// «Мой счёт» / «Счёт игрока» стоят друг под другом: на узком экране это
+// привычнее, но администратор может принудительно включить (или выключить)
+// режим «бок о бок» — на телефоне тоже. CSS: css/pr164.css, блок 1.191.0.
+var PESTOVO_SCORE_MOBILE_SPLIT_MODES = ['auto', 'split', 'stacked'];
+var PESTOVO_SCORE_MOBILE_SPLIT_META = {
+    auto: {
+        ru: 'Как в виде экрана', en: 'As in the layout',
+        ruHint: 'На телефоне половины идут друг под другом', enHint: 'On a phone the halves stack'
+    },
+    split: {
+        ru: 'Всегда раздельно', en: 'Always split',
+        ruHint: 'Два счёта бок о бок и на телефоне', enHint: 'Two scores side by side on a phone too'
+    },
+    stacked: {
+        ru: 'Всегда столбиком', en: 'Always stacked',
+        ruHint: 'Мой счёт, под ним счёт игрока', enHint: 'My score, the marked score below'
+    }
+};
 var PESTOVO_SCORE_DISPLAY_LAYOUT_META = {
     classic: { ru: 'Классика', en: 'Classic', ruHint: 'Текущий премиум-вид клуба', enHint: 'The club premium look' },
     compact: { ru: 'Компактная', en: 'Compact', ruHint: 'Больше блоков на экране телефона', enHint: 'Fits more on a phone screen' },
@@ -10212,6 +10231,7 @@ function normalizePestovoDisplaySettings(name, value) {
             layout: pestovoScoreDisplayChoice(source.layout, PESTOVO_SCORE_DISPLAY_LAYOUTS, 'classic'),
             accent: pestovoScoreDisplayChoice(source.accent, PESTOVO_SCORE_DISPLAY_ACCENTS, 'gold'),
             scoreSize: pestovoScoreDisplayChoice(source.scoreSize, PESTOVO_SCORE_DISPLAY_SIZES, 'normal'),
+            mobileSplit: pestovoScoreDisplayChoice(source.mobileSplit, PESTOVO_SCORE_MOBILE_SPLIT_MODES, 'auto'),
             order: pestovoDisplayOrder(source.order, PESTOVO_SCORE_DISPLAY_ORDER, PESTOVO_SCORE_DISPLAY_ORDER),
             visible: visible
         };
@@ -10308,6 +10328,9 @@ function pestovoApplyScoringDisplay(round) {
         root.setAttribute('data-entry-layout', config.layout || 'classic');
         root.setAttribute('data-entry-accent', config.accent || 'gold');
         root.setAttribute('data-entry-size', config.scoreSize || 'normal');
+        // Раздельный счёт на телефоне: 'split' — две половины бок о бок,
+        // 'stacked' — друг под другом, 'auto' — как в выбранном виде экрана.
+        root.setAttribute('data-entry-mobile-split', config.mobileSplit || 'auto');
         var blocks = Array.prototype.slice.call(root.children).filter(function(element) { return element.hasAttribute('data-entry-block'); });
         var sorted = config.order.map(function(key) {
             return blocks.find(function(element) { return element.getAttribute('data-entry-block') === key; });

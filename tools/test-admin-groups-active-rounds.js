@@ -1,7 +1,7 @@
 // Регресс-тест вкладки «Группы сейчас» в админке (js/admin-groups.js).
 // Запуск: node tools/test-admin-groups-active-rounds.js
 //
-// Версия 1.190.0: вкладка показывала ТОЛЬКО групповые раунды, у которых
+// Версия 1.191.0: вкладка показывала ТОЛЬКО групповые раунды, у которых
 // после фильтрации оставалось двое и больше игроков:
 //     roundData.status === 'active' && roundData.mode === 'group'
 //     && getPaceParticipants(roundData).length > 1

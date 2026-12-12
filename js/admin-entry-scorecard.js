@@ -85,16 +85,29 @@ function entryScAdmDemoRound() {
     return { name: 'Демо-раунд', status: 'active', holeRange: '1-18', startHole: 1, tee: 'wh', format: 'Stroke Play', players: players };
 }
 
+// Вид, который экран ввода наследует из общего оформления счётных карточек
+// (вкладка «Отображения счётных карточек», settings/scorecard_display).
+// Пустое значение черновика означает «как на сайте».
+function entryScAdmInheritedView() {
+    try {
+        if (typeof entryScInheritedVariant === 'function') return entryScInheritedVariant();
+    } catch (e) { console.warn('[entry-sc adm] inherited view failed', e); }
+    return '1';
+}
+
 function entryScAdmCfgForPreview() {
     var base = entryScAdmDraft[entryScAdmKind];
+    // Черновик может наследовать вид из общего оформления (variant = null):
+    // превью показывает именно то, что увидит игрок.
+    var inherited = entryScAdmInheritedView();
     if (entryScAdmCtx === 'tournament') {
         return {
-            variant: entryScAdmDraft.tournament[entryScAdmKind] || base.variant,
+            variant: entryScAdmDraft.tournament[entryScAdmKind] || base.variant || inherited,
             size: base.size,
             show: Object.assign({}, base.show)
         };
     }
-    return { variant: base.variant, size: base.size, show: Object.assign({}, base.show) };
+    return { variant: base.variant || inherited, size: base.size, show: Object.assign({}, base.show) };
 }
 
 function entryScAdmPreviewHTML() {
@@ -109,7 +122,6 @@ function entryScAdmPreviewHTML() {
 }
 
 var ENTRY_SC_ADM_THUMB_TOKENS = { l: 'l', h: 'h', f: 'f', g: 'g', b: 'b', r: 'r', n: 'n', w: 'w' };
-
 function entryScAdmThumbHTML(kind, variant) {
     var rows = ENTRY_SC_ADM_THUMBS[kind][variant] || [];
     var out = '<span class="esc-thumb" aria-hidden="true">';
@@ -154,8 +166,13 @@ function entryScAdmDraw() {
     html += '</div>';
 
     if (!inTn) {
+        var inherited = entryScAdmInheritedView();
         html += '<div class="sev-sec-title">Вид карточки</div>';
         html += '<p class="sev-sec-sub">Пять видов. Выберите — пример ниже обновится сразу.</p>';
+        html += '<div class="esc-tn-row" role="group" aria-label="Общий вид">';
+        html += '<button type="button" class="' + (!base.variant ? 'is-on' : '') + '" aria-pressed="' + (!base.variant) + '" data-esc-focus="inherit" data-act="pestovoEntryScAdmResetVariant">' +
+            'Как на сайте · вид ' + entryScEsc(inherited) + ' (по умолчанию)</button>';
+        html += '</div>';
         html += '<div class="esc-admin-variants">';
         ['1', '2', '3', '4', '5'].forEach(function(v, i) {
             var on = base.variant === v;
@@ -190,7 +207,7 @@ function entryScAdmDraw() {
         html += '<div class="sev-sec-title">Вид на турнирном вводе</div>';
         html += '<p class="sev-sec-sub">Вид для турнирного раунда (QR стартового листа). «Как в обычном раунде» — берётся вид из вкладки «Обычный раунд».</p>';
         html += '<div class="esc-tn-row" role="group" aria-label="Турнирный вид">';
-        html += '<button type="button" class="' + (!ov ? 'is-on' : '') + '" aria-pressed="' + (!ov) + '" data-esc-focus="tn-inherit" data-act="pestovoEntryScAdmResetVariant">Как в обычном раунде (' + base.variant + ')</button>';
+        html += '<button type="button" class="' + (!ov ? 'is-on' : '') + '" aria-pressed="' + (!ov) + '" data-esc-focus="tn-inherit" data-act="pestovoEntryScAdmResetVariant">Как в обычном раунде (вид ' + entryScEsc(base.variant || entryScAdmInheritedView()) + ')</button>';
         html += '</div>';
         html += '<div class="esc-admin-variants">';
         ['1', '2', '3', '4', '5'].forEach(function(v, i) {
@@ -211,7 +228,7 @@ function entryScAdmDraw() {
         '<button type="button" class="btn btn-ol" data-act="entryScAdmCancel"' + (dirty ? '' : ' disabled') + '><i class="fas fa-rotate-left" aria-hidden="true"></i> Отменить правки</button>' +
         '<button type="button" class="btn btn-ol" data-act="entryScAdmResetDefaults"><i class="fas fa-undo" aria-hidden="true"></i> Сбросить к настройкам по умолчанию</button>' +
         '<div class="sev-apply-text"><p class="sev-apply-hint">' +
-        (dirty ? 'Есть несохранённые изменения. ' : 'Изменения сохраняются для всех игроков и применяются сразу на открытых экранах.') +
+        (dirty ? 'Есть несохранённые изменения. ' : 'Изменения сохраняются для всех игроков и применяются сразу на открытых экранах. «Как на сайте» держит вид экрана ввода таким же, как в общем оформлении счётных карточек.') +
         '</p><p id="esc-admin-status" role="status" aria-live="polite">' + entryScEsc(entryScAdmStatus) + '</p></div></div>';
 
     html += '<div class="sev-sec-title">Предпросмотр</div>';
@@ -257,6 +274,9 @@ function entryScAdmSetVariant(value) {
     if (!entryScAdmDraft) return;
     if (entryScAdmCtx === 'tournament') {
         entryScAdmDraft.tournament[entryScAdmKind] = value === null ? null : (ENTRY_SC_VARIANTS.indexOf(String(value)) !== -1 ? String(value) : null);
+    } else if (value === null) {
+        // «Как на сайте»: вид наследуется из общего оформления счётных карточек.
+        entryScAdmDraft[entryScAdmKind].variant = null;
     } else if (ENTRY_SC_VARIANTS.indexOf(String(value)) !== -1) {
         entryScAdmDraft[entryScAdmKind].variant = String(value);
     }

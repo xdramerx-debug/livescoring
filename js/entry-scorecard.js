@@ -7,8 +7,14 @@
 // settings/entry_scorecard_display (localStorage — офлайн-кэш). Для турнирных раундов
 // можно задать отдельный вариант каждой карточки (null = как в обычном раунде).
 //
+// Вид по умолчанию НАСЛЕДУЕТСЯ из общего оформления счётных карточек
+// (settings/scorecard_display, вкладка «Отображения счётных карточек», view 1–5):
+// игрок, пришедший по QR в групповой раунд, видит тот же вид, который админ выбрал
+// для всех раундов, а не отдельный «вид по умолчанию 1». Явный номер во вкладке
+// «Карточки на вводе» остаётся переопределением только для экрана ввода.
+//
 // Остальные страницы (главная, лидерборд, профиль, печать) используют свои рендеры
-// из js/utils.js (renderClubScorecard / generateGroupHoleTableHTML) и не меняются.
+// из js/utils.js (renderClubScorecard / generateGroupHoleTableHTML).
 // Вызовы из setup-round идут через pestovoEntryCardsInto / pestovoEntryRoundCardHTML.
 
 var ENTRY_SC_STORAGE = 'pestovo_entry_scorecard_display';
@@ -65,13 +71,31 @@ function entryScBool(value, fallback) {
     return fallback !== false;
 }
 
-function entryScNormKind(src, kind) {
+// Версия документа настроек. До неё во вкладке «Карточки на вводе» не было
+// варианта «как на сайте»: сохранённый вид 1 был одновременно и выбором, и
+// неявным значением по умолчанию. Из-за этого игрок, пришедший по QR в
+// групповой раунд, видел вид 1, хотя в админке был выбран другой вид для всех
+// раундов. Документ без этой версии читается как «вид 1 = наследовать».
+var ENTRY_SC_SETTINGS_VERSION = 2;
+
+function entryScNormVariant(value, legacy) {
+    var v = String(value);
+    if (ENTRY_SC_VARIANTS.indexOf(v) === -1) return null;
+    // Старый документ: «1» был значением по умолчанию, а не осознанным выбором.
+    if (legacy && v === '1') return null;
+    return v;
+}
+
+function entryScNormKind(src, kind, legacy) {
     src = src && typeof src === 'object' ? src : {};
     var srcShow = src.show && typeof src.show === 'object' ? src.show : {};
     var show = {};
     ENTRY_SC_SHOW_KEYS[kind].forEach(function(key) { show[key] = entryScBool(srcShow[key], true); });
     return {
-        variant: ENTRY_SC_VARIANTS.indexOf(String(src.variant)) !== -1 ? String(src.variant) : '1',
+        // null — «как в общем оформлении» (settings/scorecard_display): вид берётся
+        // из вкладки «Отображения счётных карточек». Иначе экран ввода показывал бы
+        // свой вид 1, хотя админ выбрал другой для всех раундов.
+        variant: entryScNormVariant(src.variant, legacy),
         size: ENTRY_SC_SIZES.indexOf(String(src.size)) !== -1 ? String(src.size) : 'm',
         show: show
     };
@@ -80,11 +104,13 @@ function entryScNormKind(src, kind) {
 // Нормализация всего объекта настроек (и для БД, и для localStorage, и для драфта админки).
 function normalizeEntryScorecardSettings(value) {
     var src = value && typeof value === 'object' ? value : {};
+    var legacy = Number(src.v || 0) < ENTRY_SC_SETTINGS_VERSION;
     var tn = src.tournament && typeof src.tournament === 'object' ? src.tournament : {};
-    var override = function(v) { return ENTRY_SC_VARIANTS.indexOf(String(v)) !== -1 ? String(v) : null; };
+    var override = function(v) { return entryScNormVariant(v, legacy); };
     return {
-        general: entryScNormKind(src.general, 'general'),
-        hole: entryScNormKind(src.hole, 'hole'),
+        v: ENTRY_SC_SETTINGS_VERSION,
+        general: entryScNormKind(src.general, 'general', legacy),
+        hole: entryScNormKind(src.hole, 'hole', legacy),
         tournament: { general: override(tn.general), hole: override(tn.hole) }
     };
 }
@@ -133,9 +159,21 @@ function entryScIsTournament(round) {
 
 // Итоговые параметры карточки для раунда: вид (с учётом турнирного переопределения),
 // размер и видимые элементы.
+//
+// Вид без явного значения наследуется из общего оформления счётных карточек
+// (вкладка «Отображения счётных карточек», settings/scorecard_display). Поэтому
+// игрок, открывший QR группового раунда, видит тот же вид, что и админ выбрал
+// для всех раундов, если во вкладке «Карточки на вводе» не задан свой номер.
+function entryScInheritedVariant(round) {
+    try {
+        if (typeof getRoundScorecardView === 'function') return String(getRoundScorecardView(round) || '1');
+    } catch (e) { console.warn('[entry-sc] inherited view failed', e); }
+    return '1';
+}
+
 function entryScResolve(kind, round) {
     var base = entryScSettings[kind] || normalizeEntryScorecardSettings(null)[kind];
-    var variant = base.variant;
+    var variant = base.variant || entryScInheritedVariant(round);
     if (entryScIsTournament(round) && entryScSettings.tournament && entryScSettings.tournament[kind]) {
         variant = entryScSettings.tournament[kind];
     }

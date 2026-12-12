@@ -1,4 +1,4 @@
-const Z = "Пестово", xe = 72, ee = "МО, г. Мытищи, Никольская ул., 1, Румянцево", w = {
+const ee = "Пестово", xe = 72, ae = "МО, г. Мытищи, Никольская ул., 1, Румянцево", w = {
   1: { p: 4, hcp: 5, bk: 373, bl: 339, wh: 328, rd: 317 },
   2: { p: 4, hcp: 13, bk: 272, bl: 257, wh: 257, rd: 250 },
   3: { p: 5, hcp: 9, bk: 486, bl: 475, wh: 464, rd: 423 },
@@ -17,53 +17,53 @@ const Z = "Пестово", xe = 72, ee = "МО, г. Мытищи, Николь�
   16: { p: 4, hcp: 14, bk: 423, bl: 391, wh: 368, rd: 312 },
   17: { p: 3, hcp: 10, bk: 199, bl: 188, wh: 174, rd: 151 },
   18: { p: 4, hcp: 6, bk: 375, bl: 349, wh: 335, rd: 302 }
-}, O = { 1: 15, 2: 15, 3: 20, 4: 12, 5: 15, 6: 15, 7: 15, 8: 12, 9: 20, 10: 20, 11: 15, 12: 15, 13: 12, 14: 15, 15: 20, 16: 15, 17: 12, 18: 15 }, ae = { bk: "Чёрный", bl: "Синий", wh: "Белый", rd: "Красный" }, te = ["bk", "bl", "wh", "rd"], re = {
+}, O = { 1: 15, 2: 15, 3: 20, 4: 12, 5: 15, 6: 15, 7: 15, 8: 12, 9: 20, 10: 20, 11: 15, 12: 15, 13: 12, 14: 15, 15: 20, 16: 15, 17: 12, 18: 15 }, te = { bk: "Чёрный", bl: "Синий", wh: "Белый", rd: "Красный" }, re = ["bk", "bl", "wh", "rd"], oe = {
   men: { bk: { cr: 76, sr: 144 }, bl: { cr: 73.8, sr: 137 }, wh: { cr: 72, sr: 135 }, rd: { cr: 69.2, sr: 134 } },
   women: { bl: { cr: 80.8, sr: 153 }, wh: { cr: 78.6, sr: 143 }, rd: { cr: 75.2, sr: 136 } }
 };
-function oe(e) {
+function ne(e) {
   return w[e] ? w[e].p : 4;
 }
-function ne(e, a) {
+function ie(e, a) {
   return a = a || "wh", w[e] && w[e][a] || 0;
 }
-function ie(e) {
+function se(e) {
   return w[e] ? w[e].hcp : e;
 }
-function se(e) {
+function _e(e) {
   return O[e] || 15;
 }
-typeof window < "u" && Object.assign(window, { CLUB: Z, TOTAL_PAR: 72, ADDR: ee, HOLES: w, TIMINGS: O, TEES: ae, TEE_ORDER: te, COURSE_RATINGS: re, holePar: oe, holeDist: ne, holeHcp: ie, holeTiming: se });
-function _e(e) {
+typeof window < "u" && Object.assign(window, { CLUB: ee, TOTAL_PAR: 72, ADDR: ae, HOLES: w, TIMINGS: O, TEES: te, TEE_ORDER: re, COURSE_RATINGS: oe, holePar: ne, holeDist: ie, holeHcp: se, holeTiming: _e });
+function le(e) {
   return e == null || isNaN(e) ? "—" : e === 0 ? "E" : e > 0 ? "+" + e : "" + e;
 }
-function le(e) {
+function ue(e) {
   return e == null ? "" : e < 0 ? "s-un" : e > 0 ? "s-ov" : "s-ev";
 }
-function ue(e, a) {
+function de(e, a) {
   if (!e || e < 1 || !a) return "";
   var r = e - a;
   return r <= -2 ? "r-eag" : r === -1 ? "r-bir" : r === 0 ? "r-par" : r === 1 ? "r-bog" : "r-dbl";
 }
-function de(e, a) {
+function ce(e, a) {
   if (!e || !a) return "";
   if (e === 1) return t("res_hio");
   var r = e - a;
   return r <= -3 ? t("res_albatross") : r === -2 ? t("res_eagle") : r === -1 ? t("res_birdie") : r === 0 ? t("res_par") : r === 1 ? t("res_bogey") : r === 2 ? t("res_double") : "+" + r;
 }
 typeof window < "u" && Object.assign(window, {
-  fmtScore: _e,
-  scoreClass: le,
-  holeResClass: ue,
-  holeResName: de,
-  fmtDate: ce,
-  fmtTime: pe,
-  tnDateTs: fe,
-  normalizeTimestampMs: k,
+  fmtScore: le,
+  scoreClass: ue,
+  holeResClass: de,
+  holeResName: ce,
+  fmtDate: pe,
+  fmtTime: fe,
+  tnDateTs: B,
+  normalizeTimestampMs: S,
   isTodayTimestamp: he
 });
-function ce(e) {
-  if (!e) return "—";
+function pe(e) {
+  if (e == null || e === "" || (typeof e == "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.trim()) ? e = B(e) : /^\d{10,13}$/.test(String(e)) && (e = S(e)), !Number.isFinite(new Date(e).getTime()))) return "—";
   var a = typeof currentLang < "u" && currentLang ? currentLang : "ru";
   try {
     return new Date(e).toLocaleDateString(a === "en" ? "en-US" : "ru-RU", { day: "2-digit", month: "short", year: "numeric" });
@@ -72,14 +72,14 @@ function ce(e) {
     return (r.getDate() < 10 ? "0" : "") + r.getDate() + "." + (r.getMonth() + 1 < 10 ? "0" : "") + (r.getMonth() + 1) + "." + r.getFullYear();
   }
 }
-function pe(e) {
+function fe(e) {
   if (e == null || e === "") return "—";
   var a = /^(\d{1,2}):(\d{2})(:\d{2})?$/.exec(String(e).trim());
   if (a) {
     var r = parseInt(a[1], 10), o = parseInt(a[2], 10);
     if (r >= 0 && r < 24 && o >= 0 && o < 60) return (r < 10 ? "0" : "") + r + ":" + (o < 10 ? "0" : "") + o;
   }
-  var n = typeof k == "function" ? k(e) : Number(e);
+  var n = typeof S == "function" ? S(e) : Number(e);
   if (!n || !isFinite(n)) return "—";
   try {
     var i = new Date(n), s = i.getHours(), f = i.getMinutes();
@@ -88,56 +88,58 @@ function pe(e) {
     return "—";
   }
 }
-function fe(e) {
+function B(e) {
   if (typeof e == "number" && isFinite(e)) return e;
   var a = String(e ?? "").trim();
   if (!a) return NaN;
   var r = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a);
   if (r) {
-    var o = new Date(Number(r[1]), Number(r[2]) - 1, Number(r[3]), 12, 0, 0, 0).getTime();
-    return isNaN(o) ? NaN : o;
+    var o = new Date(+r[1], +r[2] - 1, +r[3], 12);
+    return o.getFullYear() !== +r[1] || o.getMonth() !== +r[2] - 1 || o.getDate() !== +r[3] ? NaN : o.getTime();
   }
   var n = Date.parse(a);
   return isNaN(n) ? NaN : n;
 }
-function k(e) {
+function S(e) {
   if (e instanceof Date) return e.getTime() || 0;
   var a = Number(e);
   return (!isFinite(a) || a <= 0) && (a = typeof e == "string" ? Date.parse(e) : 0), a > 0 && a < 1e11 && (a *= 1e3), isFinite(a) && a > 0 ? a : 0;
 }
 function he(e, a) {
-  var r = k(e);
+  var r = S(e);
   if (!r) return !1;
-  var o = new Date(k(a || Date.now())), n = new Date(r);
+  var o = new Date(S(a || Date.now())), n = new Date(r);
   return !isNaN(n.getTime()) && !isNaN(o.getTime()) && n.getFullYear() === o.getFullYear() && n.getMonth() === o.getMonth() && n.getDate() === o.getDate();
 }
-var R = ["today", "7d", "30d", "month", "year", "all"];
-function B(e) {
-  var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(e ?? "").trim());
-  if (!a) return null;
-  var r = new Date(Number(a[1]), Number(a[2]) - 1, Number(a[3]), 0, 0, 0, 0).getTime();
-  return isNaN(r) ? null : r;
-}
+var C = ["today", "7d", "30d", "month", "year", "all"];
 function V(e) {
   var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(e ?? "").trim());
   if (!a) return null;
-  var r = new Date(Number(a[1]), Number(a[2]) - 1, Number(a[3]), 23, 59, 59, 999).getTime();
-  return isNaN(r) ? null : r;
+  var r = new Date(Number(a[1]), Number(a[2]) - 1, Number(a[3]), 0, 0, 0, 0).getTime();
+  return isNaN(r) || P(r) !== a[0] ? null : r;
 }
-function E(e) {
-  if (!e) return "";
+function U(e) {
+  var a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(e ?? "").trim());
+  if (!a) return null;
+  var r = new Date(Number(a[1]), Number(a[2]) - 1, Number(a[3]), 23, 59, 59, 999).getTime();
+  return isNaN(r) || P(r) !== a[0] ? null : r;
+}
+function P(e) {
+  if (e == null || e === "") return "";
   var a = new Date(e), r = a.getMonth() + 1, o = a.getDate();
   return a.getFullYear() + "-" + (r < 10 ? "0" : "") + r + "-" + (o < 10 ? "0" : "") + o;
 }
-function U(e) {
-  return !e || typeof e != "object" ? 0 : Number(e.startTime) || Number(e.createdAt) || 0;
+function q(e) {
+  if (!e || typeof e != "object") return 0;
+  var a = typeof normalizeTimestampMs == "function" ? normalizeTimestampMs : Number;
+  return a(e.startTime) || a(e.createdAt) || 0;
 }
 function I(e) {
   var a = /* @__PURE__ */ new Date(), r = new Date(a.getFullYear(), a.getMonth(), a.getDate()), o = null;
-  return e === "today" ? o = r : e === "7d" ? o = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 6) : e === "30d" ? o = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 29) : e === "month" ? o = new Date(r.getFullYear(), r.getMonth(), 1) : e === "year" && (o = new Date(r.getFullYear(), 0, 1)), o ? { from: E(o.getTime()), to: E(r.getTime()) } : { from: "", to: "" };
+  return e === "today" ? o = r : e === "7d" ? o = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 6) : e === "30d" ? o = new Date(r.getFullYear(), r.getMonth(), r.getDate() - 29) : e === "month" ? o = new Date(r.getFullYear(), r.getMonth(), 1) : e === "year" && (o = new Date(r.getFullYear(), 0, 1)), o ? { from: P(o.getTime()), to: P(r.getTime()) } : { from: "", to: "" };
 }
-function C(e, a) {
-  var r = e && e.value || "", o = a && a.value || "", n = r ? B(r) : null, i = o ? V(o) : null, s = n !== null && i !== null && n > i;
+function A(e, a) {
+  var r = e && e.value || "", o = a && a.value || "", n = r ? V(r) : null, i = o ? U(o) : null, s = !!r && n === null || !!o && i === null || n !== null && i !== null && n > i;
   return {
     from: n,
     to: i,
@@ -149,22 +151,22 @@ function C(e, a) {
 }
 function be(e, a) {
   return !a || !a.active ? e.slice() : e.filter(function(r) {
-    var o = U(r && r[1]);
+    var o = q(r && r[1]);
     return !(!o || a.from !== null && o < a.from || a.to !== null && o > a.to);
   });
 }
-function q(e, a, r, o, n) {
+function j(e, a, r, o, n) {
   if (e) {
     var i = typeof currentLang < "u" && currentLang === "en", s = '<i class="fas fa-calendar-check"></i> ';
     if (a && a.active) {
-      var f = a.from !== null ? fmtDate(a.from) : i ? "the beginning" : "с начала", c = a.to !== null ? fmtDate(a.to) : i ? "today" : "сегодня";
+      var f = a.from !== null ? fmtDate(a.from) : i ? "the beginning" : "с начала", c = a.to !== null ? fmtDate(a.to) : i ? "no end date" : "без ограничения";
       s += '<span class="rs-period">' + escapeHtml(f + " — " + c) + '</span><span class="rs-sep">·</span>' + t("rounds_found_label") + ": <b>" + r + "</b>", typeof o == "number" && o !== r && (s += ' <span class="rs-dim">' + (i ? "of" : "из") + " " + o + "</span>");
     } else
       s += t("rounds_total_label") + ": <b>" + r + "</b>";
     n && n.windowed && n.limit && (s += ' <span class="rs-dim">' + escapeHtml(i ? "· latest " + n.limit + " loaded" : "· загружены последние " + n.limit) + "</span>"), e.innerHTML = s;
   }
 }
-var P = /* @__PURE__ */ Object.create(null);
+var T = /* @__PURE__ */ Object.create(null);
 function me(e) {
   if (!e) return null;
   var a = document.getElementById(e.fromId), r = document.getElementById(e.toId);
@@ -178,13 +180,13 @@ function me(e) {
     }
   }
   function c() {
-    var p = C(a, r);
+    var p = A(a, r);
     if (!p.fromValue && !p.toValue) return "all";
-    for (var g = 0; g < R.length; g++) {
-      var v = R[g];
+    for (var g = 0; g < C.length; g++) {
+      var v = C[g];
       if (v !== "all") {
-        var S = I(v);
-        if (S.from === p.fromValue && S.to === p.toValue) return v;
+        var k = I(v);
+        if (k.from === p.fromValue && k.to === p.toValue) return v;
       }
     }
     return "";
@@ -192,7 +194,7 @@ function me(e) {
   function d() {
     if (o) {
       var p = c();
-      o.innerHTML = R.map(function(g) {
+      o.innerHTML = C.map(function(g) {
         return '<button type="button" class="date-chip' + (p === g ? " active" : "") + '" data-preset="' + g + '">' + t("date_preset_" + g) + "</button>";
       }).join("");
     }
@@ -201,7 +203,7 @@ function me(e) {
     r.value ? a.setAttribute("max", r.value) : a.removeAttribute("max"), a.value ? r.setAttribute("min", a.value) : r.removeAttribute("min");
   }
   function l() {
-    var p = C(a, r).invalid;
+    var p = A(a, r).invalid;
     a.classList.toggle("is-invalid", p), r.classList.toggle("is-invalid", p), i && (i.textContent = p ? t("date_filter_invalid") : "", i.classList.toggle("hidden", !p));
   }
   function m() {
@@ -210,12 +212,12 @@ function me(e) {
   var u = {
     key: e.key,
     getRange: function() {
-      return C(a, r);
+      return A(a, r);
     },
     renderPresets: d,
     lastSummary: null,
     renderSummary: function(p, g, v) {
-      u.lastSummary = { count: p, total: g, opts: v || null }, q(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, g, v);
+      u.lastSummary = { count: p, total: g, opts: v || null }, j(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, g, v);
     },
     rerenderSummary: function() {
       u.lastSummary && u.renderSummary(u.lastSummary.count, u.lastSummary.total, u.lastSummary.opts);
@@ -234,52 +236,52 @@ function me(e) {
   }), o && o.addEventListener("click", function(p) {
     var g = p.target && p.target.closest ? p.target.closest(".date-chip") : null, v = g && g.getAttribute("data-preset");
     if (v) {
-      var S = I(v);
-      a.value = S.from, r.value = S.to, _(), f(), d(), m();
+      var k = I(v);
+      a.value = k.from, r.value = k.to, _(), f(), d(), m();
     }
   }), n && n.addEventListener("click", function() {
     a.value = "", r.value = "", _(), f(), d(), m();
-  }), _(), d(), l(), P[u.key] = u, u;
+  }), _(), d(), l(), T[u.key] = u, u;
 }
 function ge(e) {
-  return P[e] || null;
+  return T[e] || null;
 }
 function ye() {
-  Object.keys(P).forEach(function(e) {
-    var a = P[e];
+  Object.keys(T).forEach(function(e) {
+    var a = T[e];
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: R, dateInputToStartTs: B, dateInputToEndTs: V, tsToDateInputValue: E, getRoundFilterTs: U, datePresetRange: I, readDateRange: C, filterEntriesByDateRange: be, renderRoundsPeriodSummary: q, dateRangeFilters: P, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
-function j(e) {
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: C, dateInputToStartTs: V, dateInputToEndTs: U, tsToDateInputValue: P, getRoundFilterTs: q, datePresetRange: I, readDateRange: A, filterEntriesByDateRange: be, renderRoundsPeriodSummary: j, dateRangeFilters: T, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
+function z(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
 function ve() {
   for (var e = arguments[0], a = Array.prototype.slice.call(arguments, 1), r = "", o = 0; o < e.length; o++)
-    r += e[o], o < a.length && (r += j(a[o]));
+    r += e[o], o < a.length && (r += z(a[o]));
   return r;
 }
 function we(e, a) {
   e && (e.innerHTML = a == null ? "" : String(a));
 }
-typeof window < "u" && Object.assign(window, { esc: j, html: ve, setSafeHtml: we });
-var M = 3e3;
-function z() {
+typeof window < "u" && Object.assign(window, { esc: z, html: ve, setSafeHtml: we });
+var L = 3e3;
+function K() {
   if (typeof document > "u" || !document.body) return null;
   var e = document.getElementById("toast-root");
   return e || (e = document.createElement("div"), e.id = "toast-root", e.className = "toast-root", e.setAttribute("aria-live", "polite"), document.body.appendChild(e)), e;
 }
-function K(e) {
+function W(e) {
   return e === "error" ? '<i class="fas fa-triangle-exclamation"></i>' : e === "warn" ? '<i class="fas fa-bell"></i>' : e === "info" ? '<i class="fas fa-circle-info"></i>' : '<i class="fas fa-circle-check"></i>';
 }
-function H(e, a, r) {
+function M(e, a, r) {
   a = a || "success", r = r || {};
-  var o = parseInt(r.duration) > 0 ? parseInt(r.duration) : M;
+  var o = parseInt(r.duration) > 0 ? parseInt(r.duration) : L;
   try {
     if (typeof document > "u" || !document.body) return null;
-    var n = z();
+    var n = K();
     if (!n) return null;
     for (; n.children.length >= 3; )
       try {
@@ -291,8 +293,8 @@ function H(e, a, r) {
       }
     var s = document.createElement("div");
     s.className = "toast t-" + a + (r.clubNotification ? " t-club" : ""), s.setAttribute("role", "status");
-    var f = r.html ? e == null ? "" : String(e) : Q(e);
-    s.innerHTML = '<span class="toast-ico">' + K(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + o + 'ms"></span></span>';
+    var f = r.html ? e == null ? "" : String(e) : Y(e);
+    s.innerHTML = '<span class="toast-ico">' + W(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + o + 'ms"></span></span>';
     var c = !1, d = function(_) {
       if (!c) {
         c = !0;
@@ -336,15 +338,15 @@ function Se(e, a) {
   a = a || {};
   var r = (e || []).slice();
   if (r.length) {
-    var o = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, n = M + o;
+    var o = parseInt(a.gap) > 0 ? parseInt(a.gap) : 350, n = L + o;
     r.forEach(function(i, s) {
       setTimeout(function() {
-        typeof i == "string" ? H(i, a.type || "warn", a.toastOpts || {}) : H(i.msg || i.html || "", i.type || a.type || "warn", i.opts || a.toastOpts || {});
+        typeof i == "string" ? M(i, a.type || "warn", a.toastOpts || {}) : M(i.msg || i.html || "", i.type || a.type || "warn", i.opts || a.toastOpts || {});
       }, s * n);
     });
   }
 }
-function W(e) {
+function Q(e) {
   try {
     return localStorage.getItem(e) === "1";
   } catch {
@@ -354,7 +356,7 @@ function W(e) {
 function ke(e) {
   if (navigator.vibrate) {
     var a = e ?? 50;
-    W("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, o) {
+    Q("pestovo_strong_vibration") && (Array.isArray(a) ? a = a.map(function(r, o) {
       return o % 2 === 0 ? Math.min(650, Math.max(35, Math.round((parseInt(r) || 0) * 1.45))) : Math.min(260, Math.max(20, Math.round((parseInt(r) || 0) * 0.9)));
     }) : a = Math.min(650, Math.max(70, Math.round((parseInt(a) || 50) * 1.5))));
     try {
@@ -363,12 +365,12 @@ function ke(e) {
     }
   }
 }
-function Q(e) {
+function Y(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: M, ensureToastRoot: z, toastIconFor: K, toast: H, toastSequence: Se, isPlayerModeEnabled: W, vib: ke, escapeHtml: Q });
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: K, toastIconFor: W, toast: M, toastSequence: Se, isPlayerModeEnabled: Q, vib: ke, escapeHtml: Y });
 var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
@@ -473,8 +475,9 @@ var h = function() {
     ui_cc8aaf7006: "Открыть вкладку «Игроки»",
     ui_af947ab16f: "Примеры — демонстрационные данные. На сайте галочка появится автоматически у всех игроков, у кого гандикап уже синхронизирован (есть дата обновления).",
     ui_d827cf9eaa: "© Пестово — подбор варианта отображения гандикапа",
-    ui_43f0c259b7: "Счётные карточки на странице ввода результата (setup-round.html). Один игрок — «Счётная карточка по лункам», два и больше — «Общая карточка». Для каждой выберите вид, размер и элементы; для турнирного ввода можно задать свой вид.",
+    ui_43f0c259b7: "Счётные карточки на странице ввода результата (setup-round.html). Один игрок — «Счётная карточка по лункам», два и больше — «Общая карточка». По умолчанию вид наследуется из общего оформления (QR-раунд выглядит как все остальные); размер и элементы настраиваются для каждой карточки, для турнирного ввода можно задать свой вид.",
     ui_b939086787: "Эта вкладка меняет только экраны ввода счёта. Карточки на главной, в лидербордах и истории настраиваются во вкладке «Отображения счётных карточек».",
+    ui_entry_sc_inherit_note: "По умолчанию вид экрана ввода совпадает с общим оформлением: «Как на сайте». Выберите другое только если экран ввода должен выглядеть иначе, чем все остальные карточки.",
     ui_ae1ebf647f: "Гибко настройте элементы экрана, который открывается по QR-коду стартового листа. Эти параметры действуют для всех турниров и игроков; если турнирных переопределений нет, используются общие настройки ввода счёта.",
     ui_e4404ae752: "Ввод счёта и панель «Мой счёт» остаются включёнными. Для возврата к общим параметрам нажмите «Использовать настройки обычного раунда».",
     ui_828ac5a2bb: "Отмеченные элементы будут показаны на экранах ввода по турнирному QR.",
@@ -1116,7 +1119,7 @@ var h = function() {
     call_marshal: "Вызвать маршала",
     score_pad_par: "Пар",
     field_more: "Вызов судьи и маршала",
-    undo_last_hole: "Отменить лунку",
+    undo_last_hole: "Исправить лунку",
     large_ui_btn: "Крупно",
     call_sent: "Вызов отправлен",
     call_accepted: "принял вызов",
@@ -1682,8 +1685,9 @@ Catalina = Natalia`,
     ui_cc8aaf7006: "Open Players",
     ui_af947ab16f: "Examples use demo data. On the site, the check mark appears automatically for players whose handicaps have already been synchronized and have an update date.",
     ui_d827cf9eaa: "© Pestovo — handicap badge style preview",
-    ui_43f0c259b7: "Scorecards on the score-entry page (setup-round.html). One player uses a hole-by-hole scorecard; multiple players use a shared scorecard. Choose layout, size and elements for each; tournament entry can have a separate layout.",
+    ui_43f0c259b7: "Scorecards on the score-entry page (setup-round.html). One player uses a hole-by-hole scorecard; multiple players use a shared scorecard. By default the layout follows the shared appearance (a QR round looks like every other card); size and elements are set per card, and tournament entry can have a separate layout.",
     ui_b939086787: "This tab affects score-entry screens only. Home, leaderboard and history cards are configured under Scorecard appearance.",
+    ui_entry_sc_inherit_note: "By default the score-entry layout follows the shared appearance: Use site layout. Pick another one only if score entry must look different from all other cards.",
     ui_ae1ebf647f: "Customize the screen opened by a starting-sheet QR code. These settings apply to all tournaments and players; regular score-entry settings are used where no tournament override is set.",
     ui_e4404ae752: "Score entry and the My score panel remain enabled. To restore shared settings, select Use regular-round settings.",
     ui_828ac5a2bb: "Checked elements appear on tournament QR score-entry screens.",
@@ -2313,7 +2317,7 @@ Catalina = Natalia`,
     call_marshal: "Call Marshal",
     score_pad_par: "Par",
     field_more: "Call referee or marshal",
-    undo_last_hole: "Undo hole",
+    undo_last_hole: "Correct hole",
     large_ui_btn: "Large",
     call_sent: "Call sent",
     call_accepted: "accepted the call",
@@ -2798,7 +2802,7 @@ Catalina = Natalia`,
   var e = (/* @__PURE__ */ new Date()).getFullYear();
   b.ru && (b.ru.footer_club = "© " + e + " Пестово"), b.en && (b.en.footer_club = "© " + e + " Pestovo");
 })();
-function Y(e) {
+function J(e) {
   var a = typeof h < "u" && h ? h : "ru";
   try {
     if (b[a] && b[a][e] !== void 0)
@@ -2810,45 +2814,45 @@ function Y(e) {
   }
   return e;
 }
-function Pe() {
-  h = h === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = h);
+function Pe(e) {
+  e && typeof e.stopPropagation == "function" && e.stopPropagation(), h = h === "ru" ? "en" : "ru", typeof window < "u" && (window.currentLang = h);
   try {
     localStorage.setItem("pestovo_lang", h);
   } catch {
   }
   try {
     document.documentElement.setAttribute("lang", h);
-  } catch (n) {
-    console.warn("[silent]", n);
+  } catch (i) {
+    console.warn("[silent]", i);
   }
-  if (x(), J(), typeof updateSunModeButtons == "function" && updateSunModeButtons(), typeof applyPlayerModes == "function" && applyPlayerModes(), typeof refreshOfficialCallBindings == "function" && refreshOfficialCallBindings(), typeof renderAdmGroups == "function" && renderAdmGroups(), typeof loadAdmRounds == "function" && typeof hasAdminPanelAccess == "function" && hasAdminPanelAccess()) {
-    var e = document.getElementById("admin-content");
-    e && !e.classList.contains("hidden") && loadAdmRounds();
+  if (D(), $(), typeof updateSunModeButtons == "function" && updateSunModeButtons(), typeof applyPlayerModes == "function" && applyPlayerModes(), typeof refreshOfficialCallBindings == "function" && refreshOfficialCallBindings(), typeof renderAdmGroups == "function" && renderAdmGroups(), typeof loadAdmRounds == "function" && typeof hasAdminPanelAccess == "function" && hasAdminPanelAccess()) {
+    var a = document.getElementById("admin-content");
+    a && !a.classList.contains("hidden") && loadAdmRounds();
   }
   if (typeof buildMobileDrawer == "function") {
-    var a = document.getElementById("mobile-drawer-root"), r = a && a.classList.contains("open");
-    buildMobileDrawer(), r && a && a.classList.add("open");
+    var r = document.getElementById("mobile-drawer-root"), o = r && r.classList.contains("open");
+    buildMobileDrawer(), o && r && r.classList.add("open");
   }
   if (typeof initP0MobileEnhancements == "function") try {
     initP0MobileEnhancements();
-  } catch (n) {
-    console.warn("[silent]", n);
+  } catch (i) {
+    console.warn("[silent]", i);
   }
   if (typeof toast == "function" && toast(h === "en" ? "🇬🇧 English language enabled" : "🇷🇺 Выбран русский язык", "info"), typeof loadLiveRounds == "function" && loadLiveRounds(), typeof loadRecentResults == "function" && loadRecentResults(), typeof loadLB == "function" && loadLB(), typeof loadPlayers == "function" && loadPlayers(), typeof loadStats == "function" && loadStats(), typeof loadPestovoWeather == "function" && loadPestovoWeather("nav-weather-container"), typeof showGroupSetup == "function") {
-    var o = document.getElementById("group-setup") || document.getElementById("setup");
-    o && !o.classList.contains("hidden") && showGroupSetup();
+    var n = document.getElementById("group-setup") || document.getElementById("setup");
+    n && !n.classList.contains("hidden") && showGroupSetup();
   }
   typeof initRoundView == "function" && typeof curRid < "u" && curRid && initRoundView(), typeof initSoloView == "function" && initSoloView(), typeof updateHcpTable == "function" && updateHcpTable(), typeof loadClubStats == "function" && loadClubStats(), typeof loadMyActiveRounds == "function" && loadMyActiveRounds("my-active-rounds-container");
 }
-function J() {
+function $() {
   typeof document > "u" || document.querySelectorAll(".lang-btn").forEach(function(e) {
     e.innerHTML = h === "en" ? "🇬🇧 EN" : "🇷🇺 RU";
   });
 }
-function x() {
+function D() {
   typeof document > "u" || (document.querySelectorAll("[data-i18n]").forEach(function(e) {
     var a = e.getAttribute("data-i18n");
-    a && b[h] && b[h][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = b[h][a] + " — " + Y("brand_name") : e.innerHTML = b[h][a]);
+    a && b[h] && b[h][a] !== void 0 && (e.tagName === "TITLE" && a !== "brand_name" ? e.textContent = b[h][a] + " — " + J("brand_name") : e.innerHTML = b[h][a]);
   }), document.querySelectorAll("[data-i18n-placeholder]").forEach(function(e) {
     var a = e.getAttribute("data-i18n-placeholder");
     a && b[h] && b[h][a] !== void 0 && e.setAttribute("placeholder", b[h][a]);
@@ -2866,14 +2870,14 @@ try {
   console.warn("[silent]", e);
 }
 try {
-  x();
+  D();
 } catch (e) {
   console.warn("[silent]", e);
 }
 document.addEventListener("DOMContentLoaded", function() {
-  x(), N();
+  D(), F();
 });
-function N() {
+function F() {
   if (!(typeof document > "u")) {
     var e = (/* @__PURE__ */ new Date()).getFullYear();
     document.querySelectorAll(".footer-bottom p").forEach(function(a) {
@@ -2881,9 +2885,9 @@ function N() {
     });
   }
 }
-N();
-typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: Y, toggleLang: Pe, updateLangButtons: J, applyTranslations: x, updateFooterYear: N });
-function D(e, a, r, o, n) {
+F();
+typeof window < "u" && Object.assign(window, { currentLang: h, I18N: b, t: J, toggleLang: Pe, updateLangButtons: $, applyTranslations: D, updateFooterYear: F });
+function E(e, a, r, o, n) {
   var i = !!n, s = i ? escapeHtml : function(u) {
     return String(u);
   }, f = typeof fmtTime == "function" ? fmtTime(Date.now()) : (/* @__PURE__ */ new Date()).toLocaleTimeString("ru-RU"), c = e === "referee" ? "🚨 Вызов Судьи" : "🚨 Вызов Маршала", d = i ? "<b>" : "", _ = i ? "</b>" : "", l = [];
@@ -2894,8 +2898,8 @@ function D(e, a, r, o, n) {
   return m.length && l.push(d + "Состав флайта:" + _ + " " + s(m.join(", "))), l.join(`
 `);
 }
-function A(e) {
-  var a = A._state || (A._state = { at: 0, cfg: null, promise: null }), r = 5 * 60 * 1e3, o = { telegram: {}, vk: {}, mode: "client", readAt: 0 };
+function x(e) {
+  var a = x._state || (x._state = { at: 0, cfg: null, promise: null }), r = 5 * 60 * 1e3, o = { telegram: {}, vk: {}, mode: "client", readAt: 0 };
   return !e && a.cfg && Date.now() - a.at < r ? Promise.resolve(a.cfg) : !e && a.promise ? a.promise : typeof db > "u" || !db ? Promise.resolve(o) : (a.promise = Promise.all([
     db.ref("channels").once("value").catch(function(n) {
       return console.warn("[alerts] channels read failed", n && n.message), null;
@@ -2930,7 +2934,7 @@ function Te(e, a, r, o, n, i, s) {
     toast("⚠️ Укажите Bot Token и Chat ID / Username для " + (r || "Telegram"), "error");
     return;
   }
-  var f = D(o, n, i, s, !0), c = typeof AbortController < "u" ? new AbortController() : null, d = c ? setTimeout(function() {
+  var f = E(o, n, i, s, !0), c = typeof AbortController < "u" ? new AbortController() : null, d = c ? setTimeout(function() {
     try {
       c.abort();
     } catch (l) {
@@ -2960,9 +2964,9 @@ function Te(e, a, r, o, n, i, s) {
     console.error("❌ Telegram Fetch Error (" + r + "):", l), toast("❌ Ошибка сети / Таймаут Telegram: " + u, "error");
   });
 }
-function L(e, a, r, o, n, i) {
+function H(e, a, r, o, n, i) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
-  var s = D(r, o, n, i, !0), f = typeof AbortController < "u" ? new AbortController() : null, c = f ? setTimeout(function() {
+  var s = E(r, o, n, i, !0), f = typeof AbortController < "u" ? new AbortController() : null, c = f ? setTimeout(function() {
     try {
       f.abort();
     } catch (_) {
@@ -2986,9 +2990,9 @@ function L(e, a, r, o, n, i) {
   });
 }
 function Re(e, a, r, o, n, i) {
-  return T(e, a, r, o, i);
+  return R(e, a, r, o, i);
 }
-function F(e, a, r, o) {
+function N(e, a, r, o) {
   return e = (e || "").trim(), a = (a || "").trim(), !e || !a ? (o || toast("⚠️ Укажите VK Access Token и Peer ID в настройках", "error"), Promise.resolve("not_configured")) : new Promise(function(n) {
     var i = "_vkCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6), s = Math.floor(Math.random() * 2e9), f = null, c = null, d = !1, _ = function(u) {
       d || (d = !0, n(u));
@@ -3022,7 +3026,7 @@ function F(e, a, r, o) {
   });
 }
 function G(e, a, r, o) {
-  return D(e, a, r, o, !1);
+  return E(e, a, r, o, !1);
 }
 function Ce(e, a, r, o, n, i) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) {
@@ -3030,23 +3034,23 @@ function Ce(e, a, r, o, n, i) {
     return;
   }
   var s = G(r, o, n, i);
-  F(e, a, s, !1);
+  N(e, a, s, !1);
 }
-function $(e, a, r, o, n, i) {
+function X(e, a, r, o, n, i) {
   if (e = (e || "").trim(), a = (a || "").trim(), !e || !a) return Promise.resolve("not_configured");
   var s = G(r, o, n, i);
-  return F(e, a, s, !0);
+  return N(e, a, s, !0);
 }
 function Ae(e, a, r, o, n) {
-  return T(e, a, r, o, n);
+  return R(e, a, r, o, n);
 }
-function T(e, a, r, o, n) {
-  var i = T._state || (T._state = { done: {} }), s = n ? "id:" + n : "k:" + [e, a, r, Math.floor(Date.now() / 5e3)].join("|");
+function R(e, a, r, o, n) {
+  var i = R._state || (R._state = { done: {} }), s = n ? "id:" + n : "k:" + [e, a, r, Math.floor(Date.now() / 5e3)].join("|");
   if (i.done[s]) return i.done[s].promise;
   var f = typeof pestovoCheckGlobalNotificationsEnabled == "function" ? pestovoCheckGlobalNotificationsEnabled().catch(function() {
     return !0;
   }) : Promise.resolve(!0), c = f.then(function(d) {
-    return d === !1 ? { skipped: "notifications_disabled" } : A().then(function(_) {
+    return d === !1 ? { skipped: "notifications_disabled" } : x().then(function(_) {
       if (_.mode === "server")
         return typeof console < "u" && console.debug && console.debug("[alerts] delivery mode = server, browser stays silent"), { skipped: "server_mode" };
       var l = _.telegram || {}, m = _.vk || {}, u = {}, y = {
@@ -3054,14 +3058,14 @@ function T(e, a, r, o, n) {
         "telegram:channel": !!(l.channelToken && l.channelId),
         vk: !!(m.token && m.peerId)
       }, p = [];
-      return y["telegram:group"] ? p.push(L(l.groupToken, l.groupId, e, a, r, o).then(function(g) {
+      return y["telegram:group"] ? p.push(H(l.groupToken, l.groupId, e, a, r, o).then(function(g) {
         u["telegram:group"] = g;
-      })) : u["telegram:group"] = "not_configured", y["telegram:channel"] ? p.push(L(l.channelToken, l.channelId, e, a, r, o).then(function(g) {
+      })) : u["telegram:group"] = "not_configured", y["telegram:channel"] ? p.push(H(l.channelToken, l.channelId, e, a, r, o).then(function(g) {
         u["telegram:channel"] = g;
-      })) : u["telegram:channel"] = "not_configured", y.vk ? p.push($(m.token, m.peerId, e, a, r, o).then(function(g) {
+      })) : u["telegram:channel"] = "not_configured", y.vk ? p.push(X(m.token, m.peerId, e, a, r, o).then(function(g) {
         u.vk = g;
       })) : u.vk = "not_configured", !y["telegram:group"] && !y["telegram:channel"] && !y.vk && console.warn("[alerts] в channels/ ничего не настроено — вызов никуда не отправлен"), Promise.all(p).then(function() {
-        return X(n, u, y);
+        return Z(n, u, y);
       });
     });
   }).catch(function(d) {
@@ -3071,7 +3075,7 @@ function T(e, a, r, o, n) {
     Date.now() - i.done[d].at > 6e4 && delete i.done[d];
   }), c;
 }
-function X(e, a, r) {
+function Z(e, a, r) {
   var o = {
     by: "client",
     at: Date.now(),
@@ -3086,70 +3090,70 @@ function X(e, a, r) {
     return console.warn("[alerts] delivery report not saved", i && i.message), o;
   });
 }
-typeof window < "u" && Object.assign(window, { buildOfficialCallText: D, pestovoOfficialChannels: A, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: L, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: F, vkBuildAlertText: G, sendVKDirectAlert: Ce, sendVKSilentAlert: $, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: T, pestovoRecordClientDelivery: X });
+typeof window < "u" && Object.assign(window, { buildOfficialCallText: E, pestovoOfficialChannels: x, sendTelegramDirectAlert: Te, sendTelegramSilentAlert: H, sendTelegramOfficialAlert: Re, vkSendMessageJsonp: N, vkBuildAlertText: G, sendVKDirectAlert: Ce, sendVKSilentAlert: X, sendVKOfficialAlert: Ae, pestovoDeliverOfficialCall: R, pestovoRecordClientDelivery: Z });
 export {
-  ee as ADDR,
-  Z as CLUB,
-  re as COURSE_RATINGS,
-  R as DATE_RANGE_PRESETS,
+  ae as ADDR,
+  ee as CLUB,
+  oe as COURSE_RATINGS,
+  C as DATE_RANGE_PRESETS,
   w as HOLES,
   b as I18N,
-  ae as TEES,
-  te as TEE_ORDER,
+  te as TEES,
+  re as TEE_ORDER,
   O as TIMINGS,
-  M as TOAST_DURATION_MS,
+  L as TOAST_DURATION_MS,
   xe as TOTAL_PAR,
-  x as applyTranslations,
-  D as buildOfficialCallText,
+  D as applyTranslations,
+  E as buildOfficialCallText,
   h as currentLang,
-  V as dateInputToEndTs,
-  B as dateInputToStartTs,
+  U as dateInputToEndTs,
+  V as dateInputToStartTs,
   I as datePresetRange,
-  P as dateRangeFilters,
-  z as ensureToastRoot,
-  j as esc,
-  Q as escapeHtml,
+  T as dateRangeFilters,
+  K as ensureToastRoot,
+  z as esc,
+  Y as escapeHtml,
   be as filterEntriesByDateRange,
-  ce as fmtDate,
-  _e as fmtScore,
-  pe as fmtTime,
+  pe as fmtDate,
+  le as fmtScore,
+  fe as fmtTime,
   ge as getDateRangeFilter,
-  U as getRoundFilterTs,
-  ne as holeDist,
-  ie as holeHcp,
-  oe as holePar,
-  ue as holeResClass,
-  de as holeResName,
-  se as holeTiming,
+  q as getRoundFilterTs,
+  ie as holeDist,
+  se as holeHcp,
+  ne as holePar,
+  de as holeResClass,
+  ce as holeResName,
+  _e as holeTiming,
   ve as html,
   me as initDateRangeFilter,
-  W as isPlayerModeEnabled,
+  Q as isPlayerModeEnabled,
   he as isTodayTimestamp,
-  k as normalizeTimestampMs,
-  T as pestovoDeliverOfficialCall,
-  A as pestovoOfficialChannels,
-  X as pestovoRecordClientDelivery,
-  C as readDateRange,
+  S as normalizeTimestampMs,
+  R as pestovoDeliverOfficialCall,
+  x as pestovoOfficialChannels,
+  Z as pestovoRecordClientDelivery,
+  A as readDateRange,
   ye as refreshDateRangeFilters,
-  q as renderRoundsPeriodSummary,
-  le as scoreClass,
+  j as renderRoundsPeriodSummary,
+  ue as scoreClass,
   Te as sendTelegramDirectAlert,
   Re as sendTelegramOfficialAlert,
-  L as sendTelegramSilentAlert,
+  H as sendTelegramSilentAlert,
   Ce as sendVKDirectAlert,
   Ae as sendVKOfficialAlert,
-  $ as sendVKSilentAlert,
+  X as sendVKSilentAlert,
   we as setSafeHtml,
-  Y as t,
-  fe as tnDateTs,
-  H as toast,
-  K as toastIconFor,
+  J as t,
+  B as tnDateTs,
+  M as toast,
+  W as toastIconFor,
   Se as toastSequence,
   Pe as toggleLang,
-  E as tsToDateInputValue,
-  N as updateFooterYear,
-  J as updateLangButtons,
+  P as tsToDateInputValue,
+  F as updateFooterYear,
+  $ as updateLangButtons,
   ke as vib,
   G as vkBuildAlertText,
-  F as vkSendMessageJsonp
+  N as vkSendMessageJsonp
 };

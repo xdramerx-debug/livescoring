@@ -824,6 +824,25 @@ function tnGenderBoardHtml(tnId, en, title, icon, list) {
     return html;
 }
 
+// Состояние командных раундов турнира (Скрембл / Texas Scramble /
+// Greensomes) — тот же компактный вид, что и матчевые полосы (v1.193.0).
+// Возвращает '' для турниров без командных раундов.
+function tnTeamBoardHtml(teamRounds, en) {
+    if (!teamRounds || !teamRounds.length || typeof pestovoRoundStateStripHTML !== 'function') return '';
+    var html = '<div style="margin-top:12px;padding:12px;border:1px solid rgba(201,168,76,.45);border-radius:10px;background:rgba(201,168,76,.06);">';
+    html += '<div style="font-size:13px;font-weight:800;color:var(--gold);margin-bottom:6px;"><i class="fas fa-people-group"></i> ' +
+        (en ? 'Team rounds — current state' : 'Командные раунды — текущее состояние') + '</div>';
+    teamRounds.forEach(function(r) {
+        var label = r.roundName || r.protocolName || ((en ? 'Round' : 'Раунд') + (r.groupNo ? ' ' + r.groupNo : ''));
+        var strip = pestovoRoundStateStripHTML(r);
+        if (!strip) return;
+        html += '<div style="font-size:11px;color:var(--muted);font-weight:700;margin:6px 0 4px;">' + escapeHtml(label) + '</div>' +
+            '<div class="lwl-mp-strip" style="margin:0;">' + strip + '</div>';
+    });
+    html += '</div>';
+    return html;
+}
+
 // Блок результатов MATCH PLAY (1v1 / 2v2) в лидерборде турнира:
 // матчи по раундам (кто с кем, текущий счёт лунок) + сводка W/L.
 function tnMatchBoardHtml(matchRounds, en) {
@@ -1007,12 +1026,17 @@ function renderTnLeaderboard(tnId) {
     // Раунды турнира в матче формате считаются отдельно от зачёта на
     // удары: победитель = тот, кто взял больше лунок (команда — best ball).
     var matchRounds = [];
+    // Командные раунды (скрембл и т.п.) — не матч и не зачёт на удары:
+    // для них тоже показываем текущее состояние (v1.193.0).
+    var teamRounds = [];
     var strokeRoundExists = false;
     Object.keys(tnLbRounds).forEach(function(rid) {
         var r = tnLbRounds[rid] || {};
         if (r.tournamentId !== tnId) return;
         if (typeof pestovoIsMatchFormat === 'function' && pestovoIsMatchFormat(r.format)) {
             matchRounds.push(r);
+        } else if (typeof pestovoFormatType === 'function' && pestovoFormatType(r.format) === 'team') {
+            if (r.status !== 'scheduled') teamRounds.push(r);
         } else if (r.status === 'active' || r.status === 'completed') {
             strokeRoundExists = true;
         }
@@ -1152,6 +1176,8 @@ function renderTnLeaderboard(tnId) {
 
     // Результаты Match Play (1v1 / 2v2) — отдельный блок со счётом матчей.
     if (matchRounds.length) html += tnMatchBoardHtml(matchRounds, en);
+    // Состояние командных раундов — компактными полосами.
+    if (teamRounds.length) html += tnTeamBoardHtml(teamRounds, en);
 
     // Чисто матчевый турнир — зачёт на удары не применяется.
     if (onlyMatch) {

@@ -1260,3 +1260,72 @@ body.sun-mode .gs-compact-row { border-bottom-color: var(--border); }
 .score-entry[data-entry-mobile-split] .dual-score-split-panel:has(.dual-half--mark.hidden) .dual-half--mark {
     display:none!important;
 }
+
+/* ── Состояние матча / команды одной строкой (v1.193.0) ────────────────
+   Было: большая карточка «Match Play Status» (рамка + заголовок +
+   горизонтальная лента лунок). Стало: одна компактная полоса, которая
+   живёт под вводом счёта и над темпом игры, и тот же вид используется на
+   всех остальных страницах (главная, лидерборд, турниры, профиль игрока).
+   Полоса переносится по строкам — на 320px нет горизонтального скролла. */
+.mp-strip {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(201, 168, 76, 0.42);
+    background: rgba(201, 168, 76, 0.08);
+    color: var(--text, #eaeaea);
+    font-size: 12.5px;
+    line-height: 1.25;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+.mp-strip + .mp-strip { margin-top: 6px; }
+.mp-strip__icon { color: var(--gold, #c9a84c); font-size: 11px; flex: 0 0 auto; }
+.mp-strip__names {
+    font-weight: 700;
+    color: var(--white, #fff);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+}
+.mp-strip__score {
+    font-weight: 800;
+    color: var(--gold, #c9a84c);
+    white-space: nowrap;
+    /* Счёт матча не сжимается и не обрезается: сжимаются имена слева. */
+    flex: 0 0 auto;
+}
+.mp-strip__holes {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted, #9aa0a6);
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+.mp-strip[data-mp-state="final"] { border-color: rgba(46, 204, 113, 0.5); background: rgba(46, 204, 113, 0.08); }
+.mp-strip[data-mp-state="final"] .mp-strip__score { color: #2ecc71; }
+.mp-strip[data-mp-state="dormie"] .mp-strip__score { color: #e05a4a; }
+/* Список строк (главная, лидерборд, турниры, админка): полоса живёт
+   отдельным блоком ПОД свёрнутой шапкой карточки — шапка это flex/grid
+   строка, и вложенная в неё полоса сжималась до нуля. */
+.lwl-mp-strip {
+    display: block;
+    margin: 0;
+    padding: 0 12px 9px;
+    min-width: 0;
+}
+.lwl-mp-strip:empty { display: none; }
+.lwl-mp-strip .mp-strip { font-size: 12px; padding: 6px 9px; }
+/* Строка-метаданные: короткий текст состояния без отдельной плашки. */
+.lwl-state-text { font-size: 11.5px; font-weight: 700; color: var(--gold, #c9a84c); }
+@media(max-width: 380px) {
+    .mp-strip { font-size: 12px; padding: 5px 8px; gap: 6px; }
+    .mp-strip__holes { margin-left: 0; }
+}

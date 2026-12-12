@@ -553,6 +553,9 @@ function renderAdmRounds(data) {
         }
         html += '<button class="btn btn-r btn-sm" data-act="deleteRound" data-arg="' + escapeHtml(id) + '"><i class="fas fa-trash"></i></button>';
         html += '</div></div>';
+        // Состояние матча/команды (v1.193.0): видно и в свёрнутой строке админки.
+        var admStateStrip = (typeof pestovoRoundStateStripHTML === 'function') ? pestovoRoundStateStripHTML(r) : '';
+        if (admStateStrip) html += '<div class="lwl-mp-strip" style="margin:-2px 0 6px 4px;">' + admStateStrip + '</div>';
         html += '<div id="adm-r-' + escapeHtml(id) + '" class="' + (expanded ? '' : 'hidden') + '" style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-top:none;border-radius:0 0 10px 10px;padding:10px 12px;margin:-6px 0 6px;">' +
             admRoundDetailsHtml(id, r) + '</div>';
     });

@@ -7450,27 +7450,45 @@ function calcMatchPlayStatus(p1Scores, p2Scores, p1Name, p2Name, order) {
         p1Name || 'Игрок 1', p2Name || 'Игрок 2', order);
 }
 
+// Одна полоса состояния матча (v1.193.0). Блок «Match Play Status» был
+// большой карточкой с рамкой, заголовком и горизонтальной лентой лунок:
+// на экране ввода счёта он занимал больше места, чем сам ввод. Теперь это
+// одна компактная строка — «имена · счёт · N/M лунок», переносимая по
+// строкам на узком телефоне (320-430px) и без горизонтального скролла.
+// Возвращает '' без данных, чтобы на экране не появлялась пустая плашка.
 function renderMatchPlayTrackerHTML(matchStatus) {
     if (!matchStatus) return '';
-    var html = '<div class="card setup-card" style="border-color:var(--gold);background:rgba(201,168,76,0.06);margin-bottom:12px;">' +
-        '<div style="font-size:12px;color:var(--gold);font-weight:700;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;">' +
-        '<span><i class="fas fa-users"></i> Match Play Status</span>' +
-        '<span style="font-size:10px;color:var(--muted);">' + matchStatus.holesCompleted + '/' + matchStatus.holeCount + (currentLang === 'en' ? ' holes' : ' лунок') + '</span>' +
-        '</div>' +
-        '<div style="font-size:14px;font-weight:800;color:var(--white);text-align:center;padding:8px 0;background:rgba(0,0,0,0.3);border-radius:8px;margin-bottom:8px;">' +
-        escapeHtml(matchStatus.statusText) +
-        '</div>' +
-        '<div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;">';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var names = String(matchStatus.sideA || '') + (en ? ' vs ' : ' — ') + String(matchStatus.sideB || '');
+    var holes = (matchStatus.holesCompleted || 0) + '/' + (matchStatus.holeCount || 0);
+    var state = String(matchStatus.state || 'active');
+    return '<span class="mp-strip" data-mp-strip="1" data-mp-state="' + escapeHtml(state) + '" role="status" aria-live="polite">' +
+        '<i class="fas fa-users mp-strip__icon" aria-hidden="true"></i>' +
+        '<span class="mp-strip__names" title="' + escapeHtml(names) + '">' + escapeHtml(names) + '</span>' +
+        '<span class="mp-strip__score" title="' + escapeHtml(matchStatus.statusText || '') + '">' +
+        escapeHtml(pestovoShortMatchScore(matchStatus)) + '</span>' +
+        '<span class="mp-strip__holes">' + escapeHtml(holes) + ' ' + (en ? 'holes' : 'лунок') + '</span>' +
+        '</span>';
+}
 
-    for (var i = 0; i < matchStatus.holeHistory.length; i++) {
-        var item = matchStatus.holeHistory[i];
-        var bg = item.winner === 1 ? '#2ecc71' : (item.winner === 2 ? '#e05a4a' : 'var(--muted)');
-        var lbl = item.winner === 1 ? 'W1' : (item.winner === 2 ? 'W2' : 'AS');
-        html += '<div style="background:' + bg + ';color:#fff;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;white-space:nowrap;">Л.' + item.hole + ': ' + lbl + '</div>';
+// Короткий счёт матча для однострочной полосы: «2 UP», «DORMIE», «AS»,
+// «A 3&2» (финал). Полный текст statusText («🏆 ВЛАДИМИР ПОБЕДА 3 & 2»)
+// слишком длинный: в полосе имя лидера уже стоит слева отдельным полем.
+// Полный текст остаётся в title (нативный браузерный тултип) и в
+// pestovoRoundStateText для списков.
+function pestovoShortMatchScore(status) {
+    if (!status) return '';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var absLead = Math.abs(status.lead || 0);
+    var remaining = status.remaining == null ? null : status.remaining;
+    if (!absLead) return (remaining === 0) ? (en ? 'AS · final' : 'AS · финал') : 'AS';
+    if (status.state === 'final') {
+        // «3 & 2» — выиграно 3 лунки при 2 оставшихся; на последней лунке
+        // остаток нулевой, и чистый «N UP» понятнее.
+        return remaining ? absLead + '&' + remaining : absLead + ' UP';
     }
-
-    html += '</div></div>';
-    return html;
+    if (status.state === 'dormie') return 'DORMIE ' + absLead + ' UP';
+    return absLead + ' UP' + (remaining != null ? ' · ' + remaining + (en ? ' left' : ' л.') : '');
 }
 
 // ============================================================
@@ -7577,6 +7595,103 @@ function pestovoRoundMatches(round) {
         out.push({ a: a, b: b, sideAName: nameA, sideBName: nameB, status: status });
     }
     return out;
+}
+
+// ── КОМАНДНЫЕ ФОРМАТЫ: ТЕКУЩЕЕ СОСТОЯНИЕ РАУНДА (v1.193.0) ─────────────
+// Скрембл / Texas Scramble / Greensomes играются одной командой: на лунке
+// считается лучший удар участников (best ball). Матчевого соперника здесь
+// нет, поэтому «состояние матча» для команды — это её счёт к пару и
+// пройденные лунки. Возвращает null для нематчевых некомандных форматов.
+function pestovoTeamRoundStatus(round) {
+    if (!round || pestovoFormatType(round.format) !== 'team') return null;
+    var players = round.players || {};
+    var listed = Array.isArray(round.participantsList) ? round.participantsList.map(String) : [];
+    var ids = listed.filter(function(pid) { return !!players[pid]; });
+    Object.keys(players).forEach(function(pid) {
+        if (ids.indexOf(pid) === -1 && players[pid]) ids.push(pid);
+    });
+    if (!ids.length) return null;
+    var sides = ids.map(function(pid) {
+        var p = players[pid] || {};
+        return { pid: pid, name: privacyDisplayName(p, pid), scores: p.scores || {} };
+    });
+    var order = getRoundOrder(round);
+    var played = 0, gross = 0, parPlayed = 0, history = [];
+    for (var i = 0; i < order.length; i++) {
+        var h = order[i];
+        var best = pestovoSideHoleScore(sides, h);
+        if (best == null) continue;
+        played++;
+        gross += best;
+        parPlayed += holePar(h);
+        history.push({ hole: h, score: best });
+    }
+    var toPar = played > 0 ? gross - parPlayed : null;
+    return {
+        format: round.format,
+        players: sides,
+        names: sides.map(function(s) { return s.name; }).join(' + '),
+        holesPlayed: played,
+        holesCompleted: played,
+        holeCount: order.length,
+        gross: gross,
+        parPlayed: parPlayed,
+        toPar: toPar,
+        history: history
+    };
+}
+
+// Счёт к пару компактной строкой: «E», «−2», «+3», «—» (пусто).
+function pestovoToParText(toPar) {
+    if (toPar == null) return '—';
+    if (toPar === 0) return 'E';
+    return (toPar > 0 ? '+' : '−') + Math.abs(toPar);
+}
+
+// Одна полоса состояния командного раунда — тот же вид, что у матча.
+function renderTeamRoundStripHTML(team) {
+    if (!team) return '';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var label = (typeof pestovoFormatLabel === 'function') ? pestovoFormatLabel(team.format) : (team.format || '');
+    return '<span class="mp-strip mp-strip--team" data-mp-strip="1" data-mp-state="active" role="status" aria-live="polite">' +
+        '<i class="fas fa-people-group mp-strip__icon" aria-hidden="true"></i>' +
+        '<span class="mp-strip__names">' + escapeHtml(team.names || '') + '</span>' +
+        '<span class="mp-strip__score">' + escapeHtml(label) + ' · ' + escapeHtml(pestovoToParText(team.toPar)) + '</span>' +
+        '<span class="mp-strip__holes">' + (team.holesPlayed || 0) + '/' + (team.holeCount || 0) + ' ' + (en ? 'holes' : 'лунок') + '</span>' +
+        '</span>';
+}
+
+// Единая точка входа для всех страниц: текущее состояние матча или команды
+// одной строкой. Пустая строка — у обычного раунда на удары состояния нет.
+function pestovoRoundStateStripHTML(round) {
+    if (!round) return '';
+    if (pestovoIsMatchFormat(round.format)) {
+        var matches = (typeof pestovoRoundMatches === 'function') ? pestovoRoundMatches(round) : [];
+        return matches.map(function(m) { return renderMatchPlayTrackerHTML(m.status); }).join('');
+    }
+    return renderTeamRoundStripHTML(pestovoTeamRoundStatus(round));
+}
+
+// Короткий текст состояния для строк-метаданных (списки, бейджи, админка):
+// «MP · 2 UP (5 л. осталось)», «Scramble · −2 / 7 лунок». Без разметки,
+// чтобы его можно было ставить в title/aria и в узкие строки списков.
+function pestovoRoundStateText(round) {
+    if (!round) return '';
+    if (pestovoIsMatchFormat(round.format)) {
+        var matches = (typeof pestovoRoundMatches === 'function') ? pestovoRoundMatches(round) : [];
+        if (!matches.length) return '';
+        return matches.map(function(m) {
+            return m.status.remaining != null
+                ? (m.status.statusText || '') + ' · ' + m.status.holesCompleted + '/' + m.status.holeCount
+                : (m.status.statusText || '');
+        }).join(' | ');
+    }
+    var team = pestovoTeamRoundStatus(round);
+    if (!team) return '';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var label = (typeof pestovoFormatLabel === 'function') ? pestovoFormatLabel(team.format) : (team.format || '');
+    return label + ' · ' + pestovoToParText(team.toPar) + ' · ' +
+        team.holesPlayed + '/' + team.holeCount + ' ' + (en ? 'holes' : 'лунок');
 }
 
 // Командные итоги группы за раунд (для скрембла и аналогов):
@@ -10019,6 +10134,18 @@ if (typeof window !== 'undefined') {
     window.pestovoRoundFormats = pestovoRoundFormats;
     window.pestovoRoundFormatsLabel = pestovoRoundFormatsLabel;
     window.pestovoRoundFormatBadge = pestovoRoundFormatBadge;
+    // Состояние матча/команды (v1.193.0): одно и то же на всех страницах.
+    window.renderMatchPlayTrackerHTML = renderMatchPlayTrackerHTML;
+    window.pestovoFormatType = pestovoFormatType;
+    window.pestovoIsMatchFormat = pestovoIsMatchFormat;
+    window.pestovoRoundMatches = pestovoRoundMatches;
+    window.pestovoSideHoleScore = pestovoSideHoleScore;
+    window.pestovoTeamRoundStatus = pestovoTeamRoundStatus;
+    window.pestovoToParText = pestovoToParText;
+    window.renderTeamRoundStripHTML = renderTeamRoundStripHTML;
+    window.pestovoRoundStateStripHTML = pestovoRoundStateStripHTML;
+    window.pestovoRoundStateText = pestovoRoundStateText;
+    window.pestovoShortMatchScore = pestovoShortMatchScore;
     window.pestovoStartRow = pestovoStartRow;
     window.pestovoStartRows = pestovoStartRows;
     window.pestovoStartDisplayOrder = pestovoStartDisplayOrder;
@@ -10137,7 +10264,7 @@ function pestovoScoreDisplayChoice(value, allowed, fallback) {
 }
 var PESTOVO_SCORE_DISPLAY_KEYS = [
     'holeInfo', 'holeNumber', 'par', 'distance', 'deadline', 'holes', 'input',
-    'myScore', 'markerScore', 'scoreComparison', 'verification', 'pace',
+    'myScore', 'markerScore', 'scoreComparison', 'verification', 'matchState', 'pace',
     'scorecard', 'officials', 'qr', 'finish', 'stableford', 'timing', 'notice'
 ];
 var PESTOVO_SCORE_DISPLAY_ORDER = ['info', 'holes', 'input'];
@@ -10185,6 +10312,7 @@ var PESTOVO_SCORE_DISPLAY_META = {
     markerScore: { ru: 'Панель счёта маркируемого игрока', en: 'Marked player score panel' },
     scoreComparison: { ru: 'Сверка счёта игрока и маркера', en: 'Player and marker comparison' },
     verification: { ru: 'Статус подтверждения счёта', en: 'Score verification status' },
+    matchState: { ru: 'Состояние матча / команды (одна строка)', en: 'Match / team state (one line)' },
     pace: { ru: 'Темп игры и подсказки по времени', en: 'Pace of play and timing hints' },
     scorecard: { ru: 'Счётная карточка / сводка группы', en: 'Scorecard / group summary' },
     officials: { ru: 'Вызов судьи и маршала', en: 'Referee and marshal calls' },

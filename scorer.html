@@ -24,7 +24,7 @@
     <script defer src="js/clarity.js?v=2804c967"></script>
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/pr164.css?v=a5317bf8">
-    <link rel="stylesheet" href="css/pr164-adapter.css?v=0d82c9e5">
+    <link rel="stylesheet" href="css/pr164-adapter.css?v=accdfb25">
 </head>
 <body>
 <nav class="nav" id="main-nav"><div class="container nav-c">
@@ -114,6 +114,9 @@
 
         <div class="timing-info" id="sc-info" data-screen-display="scoring" data-display-key="timing"></div>
         <div id="sc-notice" data-screen-display="scoring" data-display-key="notice"></div>
+        <!-- Состояние матча / команды одной строкой (v1.193.0): тот же вид,
+             что на экране игры setup-round.html. -->
+        <div id="sc-match-strip" class="lwl-mp-strip" data-screen-display="scoring" data-display-key="matchState" style="margin-top:12px;"></div>
         <div id="sc-pace-assistant" data-screen-display="scoring" data-display-key="pace" style="margin-top:12px;"></div>
         <div class="card" data-screen-display="scoring" data-display-key="scorecard"><h2><i class="fas fa-table"></i> <span data-i18n="my_score">Мой счёт</span></h2><div id="sc-card"></div></div>
         <details class="clarity-disclosure" ><summary data-clarity-ru="Параметры раунда" data-clarity-en="Round preferences">Параметры раунда</summary><label class="clarity-input-choice"><span data-clarity-ru="Ввод счёта" data-clarity-en="Score input">Ввод счёта</span><select class="form-input" data-score-input-method><option value="pad" data-clarity-ru="Выбор числа" data-clarity-en="Number pad">Выбор числа</option><option value="stepper" data-clarity-ru="Плюс / минус" data-clarity-en="Plus / minus">Плюс / минус</option></select></label><label class="stableford-display-control" id="sc-stableford-control" data-screen-display="scoring" data-display-key="stableford">
@@ -123,7 +126,7 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.192.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.193.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
@@ -131,14 +134,14 @@
 <script defer src="js/log-center.js?v=85b44cac"></script>
 <script type="module" src="dist/livescoring-modules.js?v=72467b6a"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
-<script defer src="js/utils.js?v=00c844e6"></script>
+<script defer src="js/utils.js?v=4d2841e1"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
 <script defer src="js/score-display.js?v=7ece8f60"></script>
 <script defer src="js/score-pad.js?v=c6179c5f"></script>
 <script defer src="js/score-kiosk.js?v=fda399fb"></script>
 <script defer src="js/official-call.js?v=7ae05fbc"></script>
 <script defer src="js/pin-position.js?v=253228b2"></script>
-<script defer src="js/scorer.js?v=aba8e055"></script>
+<script defer src="js/scorer.js?v=c5e34f7b"></script>
 <script defer src="js/score-write.js?v=6417a1c8"></script>
 <script defer src="js/pwa.js?v=e550edbf"></script>
 </body>

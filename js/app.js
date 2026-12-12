@@ -632,6 +632,7 @@ function buildLiveWhoRowHTML(id, r, pid, p, players, isMyRound, forceOpen) {
         pvRoundProgressHtml(soloPlayed, soloTotal) +
         '<span class="lwl-start" title="' + (currentLang === 'en' ? 'Round start' : 'Старт раунда') + ' ' + fmtTime(r.startTime) + '"><i class="fas fa-clock"></i> ' + fmtTime(r.startTime) + '</span>' +
         '</div>' +
+        lwlMatchStateStripHtml(r) +
         details +
         '</div>';
     return rowHtml;
@@ -730,6 +731,7 @@ function buildLiveRoundRowHTML(id, r, players, isMyRound, forceOpen) {
         pvRoundProgressHtml(groupPlayed, groupTotal) +
         '<span class="lwl-start" title="' + (currentLang === 'en' ? 'Round start' : 'Старт раунда') + ' ' + fmtTime(r.startTime) + '"><i class="fas fa-clock"></i> ' + fmtTime(r.startTime) + '</span>' +
         '</div>' +
+        lwlMatchStateStripHtml(r) +
         '<div class="lwl-details" id="' + escapeHtml(panelId) + '">' +
         '<div class="lwl-actions" style="margin-bottom:10px;">' +
         (isMyRound ? '<a href="' + link + '" class="btn btn-g btn-sm"><i class="fas fa-gamepad"></i> ' + (currentLang === 'en' ? 'Continue round' : 'Продолжить раунд') + '</a>' : '') +
@@ -1348,6 +1350,16 @@ function buildRecentRowHTML(id, r) {
         '</div>' +
         details +
         '</div>';
+}
+
+// Полоса состояния матча/команды в карточке раунда (v1.193.0). Живёт
+// отдельным блоком ПОД свёрнутой шапкой, а не внутри неё: шапка — это
+// flex/grid-строка, и вложенная полоса там сжималась до нуля.
+// Ничего не рисует для раундов на удары (у них состояния нет).
+function lwlMatchStateStripHtml(r) {
+    if (typeof pestovoRoundStateStripHTML !== 'function') return '';
+    var strip = pestovoRoundStateStripHTML(r);
+    return strip ? '<div class="lwl-mp-strip">' + strip + '</div>' : '';
 }
 
 var homeLastRecentData = null;

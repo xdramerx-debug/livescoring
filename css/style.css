@@ -7391,27 +7391,60 @@ body.lb-tv main { padding-top: 12px !important; }
 .score-size-btn__sample--large{font-size:19px;}
 .score-size-btn__sample--xl{font-size:24px;}
 
-/* Живой макет выбранного вида внутри админки */
-.score-entry-mock{
-    margin-top:12px;padding:12px!important;border-radius:14px!important;
-    max-width:420px;pointer-events:none;
+/* ── Мобильный предпросмотр экрана игры в админке (1.189.0) ────────────────
+   Раньше здесь стоял «живой макет» .score-entry-mock: своя разметка, собранная
+   в js/admin-display.js, без ширины телефона. Он не совпадал с настоящим
+   setup-round.html и не попадал ни в один @media(max-width:560px), поэтому
+   админ видел одно, а игрок на телефоне — другое. Теперь предпросмотр — это
+   настоящая страница в iframe шириной 360–430px (js/admin-entry-preview.js). */
+.entry-preview { margin-top: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.entry-preview__head { display: flex; align-items: center; gap: 8px; color: var(--gold-l); font-size: 13px; font-weight: 800; line-height: 1.35; }
+.entry-preview__head i { flex: none; }
+.entry-preview__toolbar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.entry-preview__group {
+    display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(0,0,0,.22);
 }
-.score-entry-mock .hole-nav{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:4px!important;}
-.score-entry-mock .hole-btn{
-    display:flex!important;flex-direction:column;align-items:center;justify-content:center;
-    gap:2px;min-height:44px!important;padding:2px 0!important;border-radius:8px!important;
-    background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.015));
-    border:1px solid rgba(201,168,76,.20);
+.entry-preview__btn {
+    min-width: 44px; min-height: 44px; padding: 8px 12px;
+    border: 1px solid transparent; border-radius: 9px;
+    background: transparent; color: var(--muted); font-family: inherit; font-size: 12px; font-weight: 700;
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
-.score-entry-mock .dual-score-split-panel{margin-bottom:8px!important;}
-.score-entry-mock .dual-half{padding:8px 4px!important;gap:4px!important;--entry-dual-sq:54px;--entry-dual-fs:32px;}
-.score-entry-mock .dual-btn{height:38px;font-size:20px;max-width:48px;}
-.score-entry-mock .dual-half__name{font-size:10.5px!important;}
-.score-entry-mock .score-pad{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:6px 0;}
-.score-entry-mock .score-pad-key{min-height:36px;font-size:14px;display:flex;align-items:center;justify-content:center;}
-.score-entry-mock__save{
-    display:block;text-align:center;padding:9px;border-radius:10px;font-size:12px;font-weight:800;
-    margin-top:6px;
+.entry-preview__btn.is-active { border-color: var(--gold); background: rgba(201,168,76,.16); color: var(--gold-l); }
+.entry-preview__btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.entry-preview__stage { display: flex; justify-content: center; min-width: 0; overflow: hidden; }
+/* Корпус телефона: рамка, скругления и «динамическая» полоска сверху. */
+.entry-phone {
+    /* Ширина — по содержимому (iframe фиксированной ширины). max-width:100%
+       тут вреден: flex сжимал корпус, а кадр внутри оставался 390px и вылезал
+       из рамки. В узкую админку корпус вписывает js/admin-entry-preview.js
+       масштабом, не меняя ширину самого iframe. */
+    position: relative; flex: none; width: max-content; max-width: none;
+    padding: 10px 10px 12px; border-radius: 30px;
+    border: 1px solid rgba(255,255,255,.16);
+    background: linear-gradient(160deg, #1b2b20, #0a120d);
+    box-shadow: 0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.entry-phone__screen {
+    /* content-box: ширина экрана = ширина телефона, рамка снаружи. Иначе
+       iframe получал 388px вместо 390 и мобильные медиазапросы считались от
+       «не того» размера. */
+    position: relative; overflow: hidden; border-radius: 22px; box-sizing: content-box;
+    border: 1px solid rgba(0,0,0,.6); background: #0b1a0e;
+}
+.entry-phone__screen::before {
+    content: ''; position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 54px; height: 5px; border-radius: 999px; background: rgba(255,255,255,.22); z-index: 2;
+    pointer-events: none;
+}
+.entry-phone__frame { display: block; max-width: 100%; border: 0; background: #0b1a0e; }
+.entry-preview__hint { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.entry-preview__error { margin: 0; color: var(--red); font-size: 12px; }
+@media(max-width:560px) {
+    .entry-preview__stage { justify-content: flex-start; }
+    .entry-phone { padding: 8px 8px 10px; border-radius: 26px; }
+    .entry-phone__screen { border-radius: 19px; }
 }
 
 /* Размер цифр задаётся поверх компоновки: «Крупная» + «Очень крупный»

@@ -997,47 +997,6 @@ function setPestovoScoreSize(scope, value) {
     if (typeof vib === 'function') vib(20);
     renderPestovoDisplayAdmin(scope);
 }
-// Живой макет выбранного вида: та же разметка и CSS, что на телефоне игрока.
-function pestovoScoreEntryMockHTML(draft) {
-    var lang = currentLang === 'en';
-    var layout = escapeHtml(draft.layout || 'classic');
-    var accent = escapeHtml(draft.accent || 'gold');
-    var size = escapeHtml(draft.scoreSize || 'normal');
-    var holeBtn = function(n, active, done) {
-        return '<span class="hole-btn' + (active ? ' active' : '') + (done ? ' done' : '') + '">' +
-            '<span class="entry-hole-number">' + n + '</span>' +
-            '<span class="entry-score-square"><span class="score-gross">' + (n === 7 ? '4' : '·') + '</span></span>' +
-        '</span>';
-    };
-    var holes = [4, 5, 6, 7, 8, 9].map(function(n) { return holeBtn(n, n === 7, n < 7); }).join('');
-    return '<div class="score-entry score-entry-mock" data-entry-preview="1" data-entry-layout="' + layout + '"' +
-        ' data-entry-accent="' + accent + '" data-entry-size="' + size + '">' +
-        '<div class="hole-display">' +
-            '<div class="hole-box h-hole"><div class="hole-lbl">' + (lang ? 'Hole' : 'Лунка') + '</div><div class="hole-val">7</div></div>' +
-            '<div class="hole-box h-par"><div class="hole-lbl">' + (lang ? 'Par' : 'Пар') + '</div><div class="hole-val">4</div></div>' +
-            '<div class="hole-box h-dist"><div class="hole-lbl">' + (lang ? 'Meters' : 'Метры') + '</div><div class="hole-val">356</div></div>' +
-        '</div>' +
-        '<div class="hole-nav">' + holes + '</div>' +
-        '<div class="dual-score-split-panel">' +
-            '<div class="dual-half dual-half--my">' +
-                '<div class="dual-half__head"><span class="dual-half__name">' + (lang ? 'My score: Ivan Petrov' : 'Мой счёт: Иван Петров') + '</span></div>' +
-                '<div class="dual-half__score"><div class="score-disp"><span class="entry-score-square"><span class="score-gross">5</span></span></div></div>' +
-                '<div class="dual-half__controls"><span class="dual-btn dual-btn--minus">−</span><span class="dual-btn dual-btn--plus">+</span></div>' +
-            '</div>' +
-            '<div class="dual-split-divider"><span></span></div>' +
-            '<div class="dual-half dual-half--mark">' +
-                '<div class="dual-half__head"><span class="dual-half__name">' + (lang ? 'Score: Anna Petrova' : 'Счёт игрока: Анна Петрова') + '</span></div>' +
-                '<div class="dual-half__score"><div class="score-disp"><span class="entry-score-square"><span class="score-gross">4</span></span></div></div>' +
-                '<div class="dual-half__controls"><span class="dual-btn dual-btn--minus">−</span><span class="dual-btn dual-btn--plus">+</span></div>' +
-            '</div>' +
-        '</div>' +
-        '<div class="score-pad">' +
-            ['1','2','3','4','5'].map(function(n) { return '<span class="score-pad-key">' + n + '</span>'; }).join('') +
-        '</div>' +
-        '<span class="btn btn-g btn-block score-entry-mock__save">' + (lang ? 'Confirm ✓' : 'Подтвердить ✓') + '</span>' +
-    '</div>';
-}
-
 function renderPestovoDisplayAdmin(scope, force) {
     scope = scope || 'scoring';
     if (!PESTOVO_DISPLAY_CONFIGS || !PESTOVO_DISPLAY_CONFIGS[scope]) return;
@@ -1096,14 +1055,37 @@ function renderPestovoDisplayPreview(scope, draft) {
     var labels = shown.map(function(key) { return pestovoDisplayLabel(meta[key]); }).filter(Boolean);
     var order = draft.order.map(function(key) { return pestovoDisplayLabel(orderLabels[key]) || key; });
     var layoutMeta = !isTournament && PESTOVO_SCORE_DISPLAY_LAYOUT_META[draft.layout || 'classic'];
-    host.innerHTML = '<div class="screen-display-preview-head"><i class="fas ' + (isTournament ? 'fa-trophy' : 'fa-golf-ball-tee') + '"></i> ' +
+    // Сводка (заголовок, порядок блоков, число видимых элементов) живёт в
+    // отдельной обёртке: её можно перерисовать, не сбрасывая мобильный
+    // предпросмотр в iframe (иначе каждый клик по плитке перезагружал кадр).
+    var summary = '<div class="screen-display-preview-head"><i class="fas ' + (isTournament ? 'fa-trophy' : 'fa-golf-ball-tee') + '"></i> ' +
         (isTournament ? (currentLang === 'en' ? 'Tournament page' : 'Страница турниров') : (currentLang === 'en' ? 'Score entry' : 'Экран ввода счёта')) +
         (isTournament
             ? '<span>' + escapeHtml(draft.layout) + '</span>'
             : '<span>' + escapeHtml(pestovoScoreMetaLabel(layoutMeta)) + ' · ' + escapeHtml(pestovoScoreMetaLabel(PESTOVO_SCORE_DISPLAY_ACCENT_META[draft.accent || 'gold'])) + '</span>') + '</div>' +
         '<div class="screen-display-preview-order">' + order.map(function(label, index) { return '<span><b>' + (index + 1) + '</b>' + escapeHtml(label) + '</span>'; }).join('') + '</div>' +
-        '<p>' + (currentLang === 'en' ? 'Visible elements' : 'Показываются') + ': <strong>' + labels.length + '</strong></p>' +
-        (scope === 'scoring' ? pestovoScoreEntryMockHTML(draft) : '');
+        '<p>' + (currentLang === 'en' ? 'Visible elements' : 'Показываются') + ': <strong>' + labels.length + '</strong></p>';
+    var summaryHost = host.querySelector('.screen-display-preview-summary');
+    if (!summaryHost) {
+        host.innerHTML = '<div class="screen-display-preview-summary"></div>';
+        summaryHost = host.firstChild;
+    }
+    summaryHost.innerHTML = summary;
+    if (isTournament) return;
+    // Мобильный предпросмотр: настоящая страница setup-round.html в iframe
+    // шириной телефона (js/admin-entry-preview.js, 1.189.0). Раньше здесь
+    // рисовался отдельный макет, который расходился с телефоном игрока.
+    if (typeof pestovoEntryPreviewHTML === 'function' && typeof pestovoMountEntryPreview === 'function') {
+        if (!host.querySelector('.entry-preview')) {
+            host.insertAdjacentHTML('beforeend', pestovoEntryPreviewHTML());
+        }
+        pestovoEntryPreviewUpdate(scope, draft);
+        pestovoMountEntryPreview(scope);
+        return;
+    }
+    if (!host.querySelector('.entry-preview__error') && typeof pestovoEntryPreviewUnavailable === 'function') {
+        host.insertAdjacentHTML('beforeend', pestovoEntryPreviewUnavailable());
+    }
 }
 function setPestovoDisplayDraftVisible(scope, key, checked) {
     if (pestovoDisplayEditorSaving[scope]) return;

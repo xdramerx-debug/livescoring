@@ -62,6 +62,12 @@ jobs:
       - name: Scoring header mobile (QR)
         run: node tools/check-scoring-header-mobile.js
 
+      # Мобильный предпросмотр экрана игры в админке (1.189.0): настоящий
+      # setup-round.html в iframe шириной телефона — проверяем, что тумблеры
+      # админки действительно меняют кадр 360/390/430px.
+      - name: Admin entry preview (phone width)
+        run: node tools/check-entry-preview-mobile.js
+
       - name: Printcards preview
         run: node tools/check-printcards-preview.js
 

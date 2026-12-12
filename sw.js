@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pestovo-v1.188.0-f0aed4bf';
+const CACHE_NAME = 'pestovo-v1.189.0-e7008755';
 const CDN_CACHE = 'pestovo-cdn-v1';
 const OFFLINE_URL = 'offline.html';
 // Предел CDN-кэша (шрифты Google + Font Awesome с cdnjs). Ответы cross-origin
@@ -60,17 +60,17 @@ const STATIC_ASSETS = [
     'css/clarity.css?v=e5b0c97a',
     'css/design-presets.css?v=77ff3916',
     'css/entry-scorecard.css?v=a34f8c94',
-    'css/fontawesome-subset.css?v=ba7d2972',
+    'css/fontawesome-subset.css?v=a5c3fbc0',
     'css/fonts-local.css?v=8523462a',
     'css/pr164-adapter.css?v=fc8b6b09',
     'css/pr164.css?v=a5317bf8',
     'css/product-ux.css?v=ad3d977a',
     'css/stats-page.css?v=2d6ed233',
-    'css/style.css?v=0665e4fd',
+    'css/style.css?v=46978576',
     'css/theme-v2.css?v=265c7b83',
     'css/tn-studio.css?v=2e8b755f',
     'css/tournament-redesign.css?v=dc2bdd18',
-    'dist/livescoring-modules.js?v=3bda8846',
+    'dist/livescoring-modules.js?v=fccbcbee',
     'js/agr-registry.js?v=2cc97dc9',
     'js/app.js?v=477785d1',
     'js/auth-guard.js?v=d91e12ee',
@@ -132,7 +132,7 @@ const STATIC_ASSETS = [
     'img/logo.png',
     'fonts/fa-brands-400-subset-d97c8617.woff2',
     'fonts/fa-regular-400-subset-31ef8e9b.woff2',
-    'fonts/fa-solid-900-subset-308a00d4.woff2',
+    'fonts/fa-solid-900-subset-2d2c514e.woff2',
     'fonts/inter-cyrillic-400-normal.woff2',
     'fonts/inter-cyrillic-600-normal.woff2',
     'fonts/inter-cyrillic-700-normal.woff2',

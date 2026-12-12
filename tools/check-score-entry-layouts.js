@@ -14,7 +14,8 @@
 //   5. одиночный раунд: вторая (маркерная) панель скрыта — display:none,
 //      разделитель VS не показан, колонка одна (это был баг: .dual-half{display:flex}
 //      перебивал .hidden);
-//   6. административный макет .score-entry-mock рисуется и повторяет вид.
+//   6. мобильный предпросмотр админки: настоящий setup-round.html в iframe
+//      шириной телефона, настройки применяются к нему до сохранения.
 //
 // Запуск: node tools/check-score-entry-layouts.js
 // В песочнице без libnss3: bash tools/build-stub-libs.sh &&
@@ -90,7 +91,7 @@ const html = [
                 });
             });
         }, html);
-        for (const file of ['ui-events', 'course-config', 'format', 'dom', 'i18n', 'utils', 'admin-display']) {
+        for (const file of ['ui-events', 'course-config', 'date-range', 'format', 'dom', 'i18n', 'utils', 'admin-entry-preview', 'admin-display']) {
             await page.addScriptTag({ path: path.join(root, 'js', file + '.js') });
         }
 
@@ -116,13 +117,10 @@ const html = [
         const draft = await page.evaluate(() => ({
             layout: document.querySelector('#score-entry-display-layouts .is-active').getAttribute('data-score-layout'),
             accent: document.querySelector('#score-entry-display-accent .is-active').getAttribute('data-score-accent'),
-            size: document.querySelector('#score-entry-display-size .is-active').getAttribute('data-score-size'),
-            mock: document.querySelectorAll('.score-entry[data-entry-preview]').length,
-            mockLayout: document.querySelector('.score-entry[data-entry-preview]')
-                ? document.querySelector('.score-entry[data-entry-preview]').getAttribute('data-entry-layout') : null
+            size: document.querySelector('#score-entry-display-size .is-active').getAttribute('data-score-size')
         }));
-        assert.deepStrictEqual(draft, { layout: 'neon', accent: 'azure', size: 'xl', mock: 1, mockLayout: 'neon' },
-            'черновик и живой макет админки следуют за выбором');
+        assert.deepStrictEqual(draft, { layout: 'neon', accent: 'azure', size: 'xl' },
+            'черновик админки следует за выбором');
 
         // ── 2-4. Каждая компоновка на реальных экранах ────────────────────
         const fingerprints = {};

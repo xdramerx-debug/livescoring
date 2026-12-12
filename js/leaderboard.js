@@ -656,6 +656,8 @@ function renderRound(id, r) {
         metaLine +
         '<span class="lwl-chev" aria-hidden="true"><i class="fas fa-chevron-down"></i></span>' +
         '</button>' +
+        ((typeof pestovoRoundStateStripHTML === 'function') && pestovoRoundStateStripHTML(r)
+            ? '<div class="lwl-mp-strip">' + pestovoRoundStateStripHTML(r) + '</div>' : '') +
         details +
         '</div>';
 }

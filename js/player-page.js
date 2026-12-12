@@ -177,6 +177,12 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
         html += '<div class="card pp-section" style="padding:16px 18px;">';
         html += '<h3><i class="fas fa-table"></i> ' + (en ? 'Round Scorecard' : 'Счётная карточка раунда') +
             ' (' + pestovoRoundFormatBadge(rd, 'Stroke') + ' · ' + t('tee_select') + ': ' + fmtTeePill(roundPlayerTee) + ')</h3>';
+        // Текущее состояние матча/команды одной строкой (v1.193.0):
+        // в профиле по ссылке ?round=… раунд известен целиком.
+        if (typeof pestovoRoundStateStripHTML === 'function') {
+            var ppStrip = pestovoRoundStateStripHTML(rd);
+            if (ppStrip) html += '<div class="lwl-mp-strip" style="margin:6px 0 10px;">' + ppStrip + '</div>';
+        }
         if (typeof generatePestovoScorecardHTML === 'function') {
             html += generatePestovoScorecardHTML(roundPlayer, rd, { compact: true });
         }

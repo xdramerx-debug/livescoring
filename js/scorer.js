@@ -93,6 +93,12 @@ function loadSc() {
         }
         if (typeof updateRoundEventBanner === 'function') updateRoundEventBanner(scRound);
         if (typeof renderInfo === 'function') renderInfo();
+        // Состояние матча/команды на QR-экране игрока (v1.193.0) — тот же
+        // компактный вид, что и на экране игры (setup-round.html).
+        var mpStrip = scGet('sc-match-strip');
+        if (mpStrip) {
+            mpStrip.innerHTML = (typeof pestovoRoundStateStripHTML === 'function') ? pestovoRoundStateStripHTML(scRound) : '';
+        }
         if (typeof renderPaceAssistant === 'function') { try{ renderPaceAssistant('sc-pace-assistant', scRound); }catch (e) { console.warn("[silent]", e); } }
         if (typeof listenForOfficialCallState === 'function') {
             try{

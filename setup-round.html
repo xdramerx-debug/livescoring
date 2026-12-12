@@ -315,7 +315,7 @@
     <script defer src="js/clarity.js?v=2804c967"></script>
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/pr164.css?v=a5317bf8">
-    <link rel="stylesheet" href="css/pr164-adapter.css?v=0d82c9e5">
+    <link rel="stylesheet" href="css/pr164-adapter.css?v=accdfb25">
 </head>
 <body class="round-setup-page score-compact pv-ux pv-setup pv-has-bottomnav">
 <a class="pv-skip-link" href="#pv-main" data-i18n="pv_skip_content">К содержимому</a>
@@ -501,7 +501,6 @@
             </div>
 
             <div data-entry-block="input" data-screen-display="scoring" data-display-key="input">
-            <div id="match-play-tracker-container" style="margin-top:12px;"></div>
             <div id="play-verify-status" data-screen-display="scoring" data-display-key="verification" style="margin-top:12px;"></div>
             <div id="play-verify-status-mark" data-screen-display="scoring" data-display-key="verification" style="margin-top:6px;"></div>
             <div id="group-skipped-box" data-screen-display="scoring" data-display-key="notice"></div>
@@ -558,6 +557,11 @@
             </button>
             </div>
         </div>
+
+        <!-- Состояние матча / команды одной строкой (v1.193.0): под вводом
+             счёта, над блоком темпа игры. Раньше блок «Match Play Status»
+             был большой карточкой внутри ввода и раздувал экран. -->
+        <div id="match-play-tracker-container" data-screen-display="scoring" data-display-key="matchState" style="margin-top:12px;"></div>
 
         <div id="group-pace-assistant" data-screen-display="scoring" data-display-key="pace" style="margin-top:12px;"></div>
 
@@ -628,7 +632,7 @@
     <div class="container">
         <div class="footer-bottom">
             <p data-i18n="footer_club">&copy; 2024 Пестово</p>
-            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.192.0</span></p>
+            <p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.193.0</span></p>
         </div>
     </div>
 </footer>
@@ -647,7 +651,7 @@
     <script defer src="js/rusgolf-client.js?v=6683fc55"></script>
 <script defer src="js/name-variants.js?v=2b58f796"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
-<script defer src="js/utils.js?v=00c844e6"></script>
+<script defer src="js/utils.js?v=4d2841e1"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
 <script defer src="js/entry-scorecard.js?v=d7471e66"></script>
 <script defer src="js/score-kiosk.js?v=fda399fb"></script>
@@ -655,7 +659,7 @@
 <script defer src="js/official-call.js?v=7ae05fbc"></script>
 <script defer src="js/pin-position.js?v=253228b2"></script>
 <script defer src="js/score-display.js?v=7ece8f60"></script>
-<script defer src="js/live.js?v=95491230"></script>
+<script defer src="js/live.js?v=e8ba400a"></script>
 <script defer src="js/solo.js?v=8ebc1f83"></script>
 <script defer src="js/round-setup.js?v=c8e67df4"></script>
 <script defer src="js/score-write.js?v=6417a1c8"></script>

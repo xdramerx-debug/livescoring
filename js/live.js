@@ -1426,10 +1426,12 @@ function renderPlayHole() {
 
     var trackerEl = lGet('match-play-tracker-container');
     if (trackerEl) {
-        var match = pestovoRoundMatches(curRoundData).find(function(pair) {
-            return pair.a.concat(pair.b).some(function(p) { return p.pid === myUid; });
-        });
-        trackerEl.innerHTML = match ? renderMatchPlayTrackerHTML(match.status) : '';
+        // Состояние матча/команды одной строкой (v1.193.0). Матч-плей —
+        // счёт матча, командные форматы (скрембл и т.п.) — счёт к пару и
+        // пройденные лунки. У обычного раунда на удары строки нет.
+        trackerEl.innerHTML = (typeof pestovoRoundStateStripHTML === 'function')
+            ? pestovoRoundStateStripHTML(curRoundData)
+            : '';
     }
 
     checkPlayVerification();

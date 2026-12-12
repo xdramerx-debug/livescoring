@@ -1,6 +1,6 @@
 {
     "name": "pestovo-livescoring",
-    "version": "1.192.0",
+    "version": "1.193.0",
     "private": true,
     "description": "Pestovo Live Scoring — static web app + Firebase Cloud Functions",
     "scripts": {
@@ -31,7 +31,8 @@
         "check:entry-scorecards": "node tools/check-entry-scorecards.js",
         "check:entry-preview": "node tools/check-entry-preview-mobile.js",
         "check:scorecard-pwa": "node tools/check-scorecard-realtime-pwa.js",
-        "check:score-entry-layouts": "node tools/check-score-entry-layouts.js"
+        "check:score-entry-layouts": "node tools/check-score-entry-layouts.js",
+    "check:match-strip": "node tools/check-match-state-strip.js"
     },
     "engines": {
         "node": ">=18"

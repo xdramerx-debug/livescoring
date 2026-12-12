@@ -85,6 +85,12 @@ function section(html, id) {
     check(doc.querySelector('#score-entry-display-elements input[data-display-key="input"]').disabled &&
         doc.querySelector('#score-entry-display-elements input[data-display-key="myScore"]').disabled,
         'required score-entry blocks are visibly locked in the editor');
+    // v1.193.0: состояние матча/команды — отдельный элемент экрана, админ
+    // может его скрыть; по умолчанию он включён.
+    check(!!doc.querySelector('#score-entry-display-elements input[data-display-key="matchState"]'),
+        'the match / team state strip has its own visibility toggle in the admin panel');
+    check(win.normalizePestovoDisplaySettings('scoring', {}).visible.matchState === true,
+        'the match / team state strip is visible by default');
     check(!doc.getElementById('score-entry-list') && !doc.getElementById('score-entry-show') &&
         !doc.querySelector('[id^="v5-scoring-"]'), 'old numbered score-entry controls are removed');
     check(doc.querySelectorAll('#score-entry-display-layouts .score-layout-tile').length === 10,

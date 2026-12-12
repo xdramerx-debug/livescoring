@@ -352,7 +352,22 @@
             return round && round.tournamentId === t._key && typeof root.pestovoIsMatchFormat === 'function' && root.pestovoIsMatchFormat(round.format);
         });
         var matchHtml = matches.length && typeof root.tnMatchBoardHtml === 'function' ? root.tnMatchBoardHtml(matches, lang() === 'en') : '';
-        if (!rows.length && matchHtml) return matchHtml;
+        // Командные форматы (скрембл и т.п.): их состояние — счёт к пару по
+        // лучшему удару и пройденные лунки (v1.193.0). Раньше такие раунды
+        // выглядели обычной таблицей на удары, и «где идёт матч/команда»
+        // с публичной страницы понять было нельзя.
+        var teamHtml = '';
+        if (matches.length && typeof root.pestovoFormatType === 'function') {
+            var teams = listValue(state.rounds).filter(function (round) {
+                return round && round.tournamentId === t._key && round.status !== 'scheduled' &&
+                    root.pestovoFormatType(round.format) === 'team';
+            }).map(function (round) {
+                var one = typeof root.pestovoRoundStateStripHTML === 'function' ? root.pestovoRoundStateStripHTML(round) : '';
+                return one ? '<div class="lwl-mp-strip" style="margin:0 0 6px;">' + one + '</div>' : '';
+            }).filter(Boolean).join('');
+            if (teams) teamHtml = '<div class="tn-team-strip-wrap" style="margin-bottom:10px;">' + teams + '</div>';
+        }
+        if (!rows.length && (matchHtml || teamHtml)) return teamHtml + matchHtml;
         if (!rows.length) return '<div class="tn-public-empty"><i class="fas fa-ranking-star"></i><div>' + ru('Результатов пока нет.', 'No scores yet.') + '</div><small>' + ru('Лидерборд обновится автоматически после первого счёта.', 'The leaderboard updates automatically after the first score.') + '</small></div>';
         var formatText = JSON.stringify(t.formats || []) + JSON.stringify(t.wizard && t.wizard.scoring || {}), isStable = /stableford/i.test(formatText), isGross = !isStable && /gross|stroke-gross/i.test(formatText);
         var header = '<div class="tn-protocol-actions"><span class="tn-live-indicator"><i class="fas fa-circle"></i> ' + (classification(t).status === 'active' ? ru('LIVE · обновляется автоматически', 'LIVE · updates automatically') : ru('Последняя опубликованная версия', 'Last published version')) + '</span><span class="tn-public-chip">' + (isStable ? 'Stableford' : isGross ? ru('Stroke Play · Gross', 'Stroke Play · Gross') : ru('Stroke Play · Net', 'Stroke Play · Net')) + '</span></div>' +
@@ -368,7 +383,7 @@
             var position = r.position == null ? 'null' : String(r.position);
             return '<tr><td>' + esc(r.position == null ? '—' : r.position) + '</td><td class="' + (r.holes ? 'tn-live-name' : '') + '"><button type="button" data-tn-player-card="1" data-key="' + esc(key) + '" data-name="' + esc(name) + '" data-status="' + esc(status) + '" data-thru="' + esc(thru) + '" data-gross="' + esc(gross) + '" data-net="' + esc(net) + '" data-position="' + esc(position) + '" data-holes="' + esc(holesJson) + '" style="background:none;border:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline;">' + esc(name) + '</button></td><td>' + esc(r.thru == null ? '—' : r.thru) + '</td><td>' + esc(r.holes && r.gross != null ? r.gross : '—') + '</td><td>' + esc(r.holes && r.net != null ? r.net : '—') + '</td><td>' + esc(r.holes && r.stableford != null ? r.stableford : '—') + '</td><td>' + playerStatus(r) + '</td></tr>';
         }).join('');
-        return matchHtml + header + body + '</tbody></table></div>';
+        return teamHtml + matchHtml + header + body + '</tbody></table></div>';
     }
     function activeTournamentHtml(t) {
         var c = classification(t), badge = statusLabel(t, c), formats = tournamentFormats(t);

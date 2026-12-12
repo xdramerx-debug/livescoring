@@ -39,7 +39,7 @@ function section(html, id) {
         once: () => Promise.resolve({ val: () => null })
     }) };
 
-    ['ui-events', 'course-config', 'format', 'dom', 'i18n', 'utils', 'admin-display'].forEach(file => {
+    ['ui-events', 'course-config', 'format', 'dom', 'i18n', 'utils', 'admin-entry-preview', 'admin-display'].forEach(file => {
         win.eval(read('js/' + file + '.js'));
     });
 
@@ -102,8 +102,13 @@ function section(html, id) {
         doc.querySelector('#score-entry-display-accent .is-active').getAttribute('data-score-accent') === 'crimson' &&
         doc.querySelector('#score-entry-display-size .is-active').getAttribute('data-score-size') === 'large',
         'layout, accent and size pickers update the draft');
-    check(doc.querySelector('.score-entry[data-entry-preview]').getAttribute('data-entry-layout') === 'sand',
-        'admin preview mock follows the chosen layout');
+    check(doc.querySelector('#score-entry-display-preview .entry-preview-head, #score-entry-display-preview .screen-display-preview-summary'),
+        'admin preview falls back to a labelled summary without the removed synthetic mock');
+    check(doc.querySelector('#score-entry-display-preview').innerHTML.indexOf('entry-preview') !== -1 ||
+        doc.querySelector('#score-entry-display-preview').innerHTML.indexOf('Мобильный предпросмотр') !== -1,
+        'admin preview keeps the mobile preview panel or its explicit fallback');
+    check(!doc.querySelector('.score-entry[data-entry-preview]'),
+        'admin no longer renders a synthetic score-entry mock');
     win.setPestovoScoreLayout('scoring', 'nonsense');
     check(doc.querySelector('#score-entry-display-layouts .is-active').getAttribute('data-score-layout') === 'sand',
         'unknown layout values are rejected by the picker');
@@ -117,8 +122,8 @@ function section(html, id) {
     // экраны помечаем отдельно: у макета есть data-entry-preview.
     const roots = Array.from(doc.querySelectorAll('.score-entry:not([data-entry-preview])'));
     check(roots.length === 2, 'real unified round and QR score-entry markup is included');
-    check(doc.querySelectorAll('.score-entry[data-entry-preview]').length === 1,
-        'admin shows a live preview mock of the chosen score-entry view');
+    check(doc.querySelectorAll('.score-entry[data-entry-preview]').length === 0,
+        'admin no longer shows a synthetic preview mock (real page iframe instead)');
     roots.forEach(root => {
         check(root.querySelector('[data-entry-block="holes"]') === root.children[0],
             'shared block order is applied to a live score-entry screen');

@@ -215,6 +215,52 @@ function section(html, id) {
     });
     check(!/data-entry-view|data-entry-hide|st-scoring-v[2-5]/.test(read('css/style.css')),
         'legacy score-entry variant selectors are removed from CSS');
+
+    // ── 1.191.0: принудительный раздельный счёт на телефоне ────────────────
+    // settings/scoring_display.mobileSplit = auto | split | stacked.
+    check(JSON.stringify(win.PESTOVO_SCORE_MOBILE_SPLIT_MODES) === JSON.stringify(['auto', 'split', 'stacked']),
+        'mobile split modes are declared for the admin panel');
+    check(win.normalizePestovoDisplaySettings('scoring', {}).mobileSplit === 'auto',
+        'mobile split defaults to auto — the phone keeps stacking the two scores');
+    check(win.normalizePestovoDisplaySettings('scoring', { mobileSplit: 'split' }).mobileSplit === 'split',
+        'a forced split mode survives normalization');
+    check(win.normalizePestovoDisplaySettings('scoring', { mobileSplit: 'sideways' }).mobileSplit === 'auto',
+        'unknown mobile split values fall back to auto instead of breaking the screen');
+    win.renderPestovoDisplayAdmin('scoring', true);
+    check(doc.querySelectorAll('#score-entry-display-mobile-split .score-split-btn').length === 3,
+        'admin renders three mobile split options');
+    check(doc.querySelector('#score-entry-display-mobile-split .score-split-btn[aria-pressed="true"]').getAttribute('data-score-mobile-split') === 'auto',
+        'auto is pressed by default');
+    win.setPestovoScoreMobileSplit('scoring', 'split');
+    check(doc.querySelector('#score-entry-display-mobile-split .is-active').getAttribute('data-score-mobile-split') === 'split',
+        'choosing a mode updates the admin draft');
+    win.setPestovoScoreMobileSplit('scoring', 'diagonal');
+    check(doc.querySelector('#score-entry-display-mobile-split .is-active').getAttribute('data-score-mobile-split') === 'split',
+        'unknown modes are rejected by the picker');
+    win.setPestovoDisplaySettings('scoring', {
+        layout: 'classic', accent: 'gold', scoreSize: 'normal', mobileSplit: 'split',
+        order: ['info', 'holes', 'input'], visible: {}
+    });
+    check(doc.querySelectorAll('.score-entry:not([data-entry-preview])').length > 0 &&
+        Array.from(doc.querySelectorAll('.score-entry:not([data-entry-preview])'))
+            .every(root => root.getAttribute('data-entry-mobile-split') === 'split'),
+        'the forced split mode lands on every live score-entry screen');
+    win.savePestovoDisplaySettings('scoring');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const splitSave = writes.filter(item => item.path === 'settings/scoring_display').pop();
+    check(!!splitSave && splitSave.value.mobileSplit === 'split',
+        'the mobile split mode is saved with the shared score-entry settings');
+    check(!!splitSave && splitSave.value.accent === 'emerald' && splitSave.value.scoreSize === 'large',
+        'saving one more option never drops the other score-entry settings');
+    // css/pr164.css — неизменяемый снимок исторического дизайна (его побайтово
+    // проверяет tools/test-pr164-style.js), новые правила живут в адаптере.
+    const adapter = read('css/pr164-adapter.css');
+    check(/\.score-entry\[data-entry-mobile-split="split"\]/.test(adapter) &&
+        /\.score-entry\[data-entry-mobile-split="stacked"\]/.test(adapter),
+        'CSS ships forced split and forced stacked modes');
+    check(/\.score-split-btn\b/.test(read('css/style.css')), 'CSS ships the admin split-mode buttons');
+    check(read('admin.html').includes('id="score-entry-display-mobile-split"'),
+        'admin.html exposes the mobile split selector on the score-entry tab');
     console.log('PASS: flexible score-entry settings — ' + passed.length + ' checks');
     app.window.close();
 })().catch(error => { console.error(error); process.exit(1); });

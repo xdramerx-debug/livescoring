@@ -1,6 +1,6 @@
 {
     "name": "pestovo-livescoring",
-    "version": "1.189.0",
+    "version": "1.190.0",
     "private": true,
     "description": "Pestovo Live Scoring — static web app + Firebase Cloud Functions",
     "scripts": {
@@ -25,6 +25,7 @@
         "check:round-setup-mobile": "node tools/check-round-setup-mobile.js",
         "check:tournaments-mobile": "node tools/check-tournaments-display-mobile.js",
         "check:admin-display-mobile": "node tools/check-display-settings-mobile.js",
+        "check:admin-groups": "node tools/check-admin-groups-tab.js",
         "check:display-mobile": "node tools/check-round-setup-mobile.js && node tools/check-tournaments-display-mobile.js && node tools/check-display-settings-mobile.js",
         "check:printcards": "node tools/check-printcards-preview.js",
         "check:entry-scorecards": "node tools/check-entry-scorecards.js",

@@ -94,5 +94,12 @@ jobs:
       - name: Admin display settings mobile
         run: node tools/check-display-settings-mobile.js
 
+      # Вкладка «Сейчас играют» (1.190.0): в списке должны быть ВСЕ активные
+      # раунды — соло, группы, турнирные группы на одного игрока — с
+      # отставанием от графика. Раньше фильтр брал только mode==='group' и
+      # >1 участника, поэтому вкладка могла остаться пустой при живом раунде.
+      - name: Admin groups tab (all active rounds)
+        run: npm run check:admin-groups
+
       - name: Simplified interface mobile regression
         run: node tools/check-clarity-mobile.js

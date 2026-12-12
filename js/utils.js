@@ -1298,7 +1298,7 @@ function buildMobileDrawer() {
             '<div class="mobile-drawer-footer">' +
             '<div style="display:flex;gap:6px;margin-bottom:12px;">' +
                 '<button class="sun-mode-btn" style="flex:1;justify-content:center;" data-act="toggleSunMode"><i class="' + sunPrefix + ' fa-sun"></i> ' + sunTxt + '</button>' +
-                    '<button class="lang-btn" style="flex:1;justify-content:center;" data-act="toggleLang">' + (isEn ? '🇬🇧 EN' : '🇷🇺 RU') + '</button>' +
+                    '<button class="lang-btn" style="flex:1;justify-content:center;" data-act="toggleLang" data-stop="1">' + (isEn ? '🇬🇧 EN' : '🇷🇺 RU') + '</button>' +
                 '</div>' +
                 '<div id="mobile-drawer-auth">' + authBtnMarkup + '</div>' +
             '</div>' +
@@ -1565,7 +1565,7 @@ function onAuthReady(u, d) {
 }
 
 function doLogout(){if(typeof pestovoLogAuth==='function'){var nm=(typeof currentUserData!=='undefined'&&currentUserData&&currentUserData.name)||'';pestovoLogAuth('logout',(typeof currentLang!=='undefined'&&currentLang==='en'?'Sign-out':'Выход из системы')+(nm?': '+nm:''),{});}if(typeof auth!=='undefined'&&auth&&auth.signOut){auth.signOut().then(function(){window.location.reload();});}else{window.location.reload();}}
-function holeOrder(sh){var o=[],h=parseInt(sh)||1;for(var i=0;i<18;i++){o.push(h);h=h>=18?1:h+1;}return o;}
+function holeOrder(sh){var o=[],h=parseInt(sh,10)||1;if(h<1||h>18)h=1;for(var i=0;i<18;i++){o.push(h);h=h>=18?1:h+1;}return o;}
 
 // ==========================================
 // ВЫБОР КОЛИЧЕСТВА ЛУНОК (holeRange)
@@ -1645,6 +1645,7 @@ function getHoleVerifyState(p, h) {
     // Фактические данные приоритетнее флага: флаг мог не обновиться,
     // если маркер ввёл счёт позже игрока или счёт исправили
     if (ps >= 1 && ms >= 1) return (ps === ms) ? 'confirmed' : 'mismatch';
+    if (!ps) return 'none';
     if (v === false) return 'mismatch';
     if (v === true) return 'confirmed';
     if (ps >= 1) return 'pending';
@@ -2933,9 +2934,9 @@ function parseExactHcp(val) {
 }
 
 function fmtExactHcp(val) {
-    if (val === null || val === undefined || isNaN(val) || val === '') return '—';
-    var num = parseFloat(val);
-    if (isNaN(num)) return '—';
+    var text = String(val == null ? '' : val).trim().replace(',', '.');
+    if (!text || !Number.isFinite(Number(text))) return '—';
+    var num = parseExactHcp(text);
     if (num < 0) {
         return '+' + Math.abs(num).toFixed(1);
     }
@@ -3473,7 +3474,7 @@ function calcRoundStats(scores,fieldHcp,exactHcp,holesOrder){
     holesOrder=holesOrder||[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18];
     var played=[],remaining=[],gross=0,parPlayed=0,netTotal=0,stblField=0,stblExact=0;
     var birdies=0,eagles=0,pars=0,bogeys=0,doubles=0,hio=0,currentHole=null;
-    var maxPlayedIdx=-1;
+    var maxPlayedIdx=-1, pickups=0;
 
     for(var i=0;i<holesOrder.length;i++){
         var h=holesOrder[i], rawScore = (scores && scores[h] != null) ? scores[h] : '';
@@ -3482,8 +3483,9 @@ function calcRoundStats(scores,fieldHcp,exactHcp,holesOrder){
         var s = (!isPickup && rawStr) ? parseInt(rawStr, 10) : 0;
         var par=holePar(h);
         if(s>=1 || isPickup){
-            played.push(h);parPlayed+=par;
+            played.push(h);
             if (s>=1) {
+                parPlayed+=par;
                 gross+=s;
                 netTotal+=calcNettScore(s,par,holeHcp(h),fieldHcp||0);
                 var diff=s-par;
@@ -3492,6 +3494,7 @@ function calcRoundStats(scores,fieldHcp,exactHcp,holesOrder){
                 stblField+=stablefordField(s,h,fieldHcp||0);
                 stblExact+=stablefordExact(s,h,exactHcp||0);
             } else {
+                pickups++;
                 doubles++;
             }
             if(i>maxPlayedIdx) maxPlayedIdx=i;
@@ -3501,15 +3504,14 @@ function calcRoundStats(scores,fieldHcp,exactHcp,holesOrder){
     }
     if(maxPlayedIdx>=0){
         if(maxPlayedIdx+1<holesOrder.length) currentHole=holesOrder[maxPlayedIdx+1];
-        else currentHole=null;
+        else currentHole=remaining.length ? remaining[0] : null;
     }else{
         currentHole=holesOrder.length?holesOrder[0]:null;
     }
-    var toPar=played.length>0?gross-parPlayed:null;
-    var netToPar=played.length>0?netTotal-parPlayed:null;
-    var courseTotalPar = (typeof TOTAL_PAR !== 'undefined' ? TOTAL_PAR : 72);
-    var projected=played.length>0?gross+(courseTotalPar-parPlayed):null;
-    return{played:played,remaining:remaining,holesPlayed:played.length,holesRemaining:remaining.length,currentHole:currentHole,gross:gross,parPlayed:parPlayed,toPar:toPar,net:netTotal,netToPar:netToPar,projected:projected,stablefordField:stblField,stablefordExact:stblExact,birdies:birdies,eagles:eagles,pars:pars,bogeys:bogeys,doubles:doubles,holeInOne:hio};
+    var toPar=played.length>pickups?gross-parPlayed:null;
+    var netToPar=played.length>pickups?netTotal-parPlayed:null;
+    var projected = played.length && !pickups ? remaining.reduce(function(total, hole) { return total + holePar(hole); }, gross) : null;
+    return{played:played,remaining:remaining,pickups:pickups,holesPlayed:played.length,holesRemaining:remaining.length,currentHole:currentHole,gross:gross,parPlayed:parPlayed,toPar:toPar,net:netTotal,netToPar:netToPar,projected:projected,stablefordField:stblField,stablefordExact:stblExact,birdies:birdies,eagles:eagles,pars:pars,bogeys:bogeys,doubles:doubles,holeInOne:hio};
 }
 
 // ==========================================
@@ -3807,7 +3809,7 @@ function pestovoInitProfileHistory(playerId, u, rounds) {
     __pestovoProfileHistory[playerId] = {
         rounds: rounds || [],
         u: u,
-        tab: 'club',
+        tab: rounds && rounds.length && rounds.every(pestovoProfileIsTournamentRound) ? 'tn' : 'club',
         sort: 'date_desc',
         onlyFull: false
     };
@@ -3943,7 +3945,8 @@ function pestovoProfileRoundCardHtml(playerId, u, r) {
     h += '<button type="button" class="btn btn-og btn-sm" data-act="toggleProfileRoundCard" data-stop="1" data-arg="' + escapeHtml(cardId) + '"><span id="' + btnTxtId + '">' + (en ? 'Expand scorecard' : 'Развернуть карточку') + '</span></button>';
 
     var isAdminOrOwner = (currentUser && (currentUser.uid === playerId || (currentUserData && currentUserData.role === 'admin') || pestovoIsAdminViewer()));
-    if (isAdminOrOwner) {
+    // У производной карточки из rounds нет ключа users/$uid/history/$hid.
+    if (isAdminOrOwner && r._key) {
         h += '<button type="button" class="btn btn-r btn-sm" data-act="deletePlayerHistoryRecord" data-stop="1" data-arg="' + escapeHtml(playerId) + '" data-arg2="' + escapeHtml(r._key) + '" title="' + (en ? 'Delete Round' : 'Удалить из истории') + '"><i class="fas fa-trash"></i></button>';
     }
     h += '</div>';
@@ -4060,38 +4063,40 @@ function toggleProfileRoundCard(cardId) {
     }
 }
 
+// Publish the same aggregate fields in one update, but never create a nameless
+// public profile (usersPublic requires a name). Shared rounds are not removed.
+function updatePlayerHistoryTotals(userId, updates, rounds) {
+    var totals = pestovoHistoryBestStats(rounds);
+    return db.ref('usersPublic/' + userId + '/name').once('value').then(function(sn) {
+        Object.keys(totals).forEach(function(key) {
+            updates['users/' + userId + '/' + key] = totals[key];
+            if (sn.val()) updates['usersPublic/' + userId + '/' + key] = totals[key];
+        });
+        return db.ref().update(updates);
+    });
+}
+
 function deletePlayerHistoryRecord(userId, historyKey) {
     if (!userId || !historyKey) return;
     var confirmMsg = currentLang === 'en' ? 'Delete this round from history?' : 'Удалить этот раунд из истории?';
     if (!confirm(confirmMsg)) return;
-
-    db.ref('users/' + userId + '/history/' + historyKey).remove().then(function() {
-        db.ref('users/' + userId + '/history').once('value').then(function(sn) {
-            var history = sn.val() || {};
-            var rounds = Object.values(history);
-            var count = rounds.length;
-            var bestG = null;
-            var bestS = null;
-
-            rounds.forEach(function(r) {
-                if (r.holes === 18 && r.gross) {
-                    if (bestG === null || r.gross < bestG) bestG = r.gross;
-                }
-                if (r.holes === 18 && r.stablefordField) {
-                    if (bestS === null || r.stablefordField > bestS) bestS = r.stablefordField;
-                }
-            });
-
-            db.ref('users/' + userId).update({
-                roundsPlayed: count,
-                bestGross: bestG,
-                bestStableford: bestS
-            });
-
-            toast(currentLang === 'en' ? 'Round deleted from history' : 'Раунд удалён из истории', 'info');
-            if (typeof vib === 'function') vib(30);
-            if (typeof openPlayerProfileModal === 'function') openPlayerProfileModal(userId);
+    var path = 'users/' + userId + '/history';
+    return db.ref(path).once('value').then(function(sn) {
+        var history = sn.val() || {};
+        var selected = history[historyKey];
+        if (!selected) return false;
+        var updates = {};
+        var remaining = Object.entries(history).filter(function(pair) {
+            if (pair[0] !== historyKey && (!selected.roundId || pair[1].roundId !== selected.roundId)) return true;
+            updates[path + '/' + pair[0]] = null;
+            return false;
         });
+        return updatePlayerHistoryTotals(userId, updates, pestovoPickHistoryUnique(remaining));
+    }).then(function(result) {
+        if (result === false) return;
+        toast(currentLang === 'en' ? 'Round deleted from history' : 'Раунд удалён из истории', 'info');
+        if (typeof vib === 'function') vib(30);
+        if (typeof openPlayerProfileModal === 'function') openPlayerProfileModal(userId);
     }).catch(function(err) {
         toast('⚠️ Ошибка: ' + err.message, 'error');
     });
@@ -4241,13 +4246,15 @@ function saveUserProfileData(playerId) {
     Object.keys(updates).forEach(function (key) { profileUpdates['users/' + playerId + '/' + key] = updates[key]; });
     Object.keys(publicProfile).forEach(function (key) { profileUpdates['usersPublic/' + playerId + '/' + key] = publicProfile[key]; });
     db.ref().update(profileUpdates).then(function() {
-        if (currentUserData) {
+        if (currentUserData && currentUser && currentUser.uid === playerId) {
             Object.assign(currentUserData, updates);
         }
         toast(t('msg_profile_saved'), 'success');
         openPlayerProfileModal(playerId);
         if (typeof loadPlayers === 'function') loadPlayers();
         if (typeof loadLB === 'function') loadLB();
+    }).catch(function() {
+        toast(currentLang === 'en' ? 'Profile was not saved' : 'Не удалось сохранить профиль', 'error');
     });
 }
 
@@ -4541,10 +4548,13 @@ function roundResume(roundId, roundData, userName, userId) {
 // ==========================================
 function pestovoTournamentFieldHcp(hi, tee, gender) {
     if (hi === null || hi === undefined || hi === '' || !isFinite(Number(hi))) return null;
+    // '+2.4' → −2.4 (WHS-канон): Number() потерял бы знак плюса, и
+    // плюсовый игрок попал бы не в свою строку таблицы полевых гандикапов.
+    var parsed = parseExactHcp(hi);
     if (typeof getFieldHcp === 'function') {
-        try { return getFieldHcp(Number(hi), tee || 'wh', gender || 'men'); } catch (e) { console.warn("[silent]", e); }
+        try { return getFieldHcp(parsed, tee || 'wh', gender || 'men'); } catch (e) { console.warn("[silent]", e); }
     }
-    return Math.round(Number(hi));
+    return Math.round(parsed);
 }
 
 function pestovoSyncHcpToTournaments(userId, hcp, opts) {
@@ -4695,6 +4705,7 @@ function roundForceFinishPlayer(roundId, a2, a3, a4, a5) {
     var pending = Object.keys((roundData && roundData.players) || {}).filter(function(id) { return !finMap[id]; });
 
     if (!pending.length) {
+        finishUpdate.partialFinish = false;
         finishUpdate.status = 'completed';
         finishUpdate.completedAt = now;
         finishUpdate.completedBy = pid;
@@ -4757,6 +4768,7 @@ function roundForceFinishAll(roundId, roundData, reason, finisherName) {
     roundData = round || roundData;
     var finishUpdate = {
         status: 'completed',
+        partialFinish: false,
         completedAt: now,
         forcedFinish: true,
         forcedReason: String(reason || '').trim(),
@@ -5537,7 +5549,7 @@ function saveHistory(roundId,rd){
     return Promise.all(promises);
 }
 
-function saveHistoryEntry(userId,roundId,rd,p,stats){
+function roundHistoryEntry(roundId,rd,p,stats){
     // Турнирные раунды помечаем турниром: в профиле игрока показываем название
     // турнира и дату (без дублирования «Пестово · Пестово»). Для раундов,
     // заведённых через протокол турнира (без tournamentId), название берём
@@ -5550,8 +5562,8 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
         roundId:roundId,date:rd.completedAt||Date.now(),tee:(p&&p.tee)||rd.tee||'wh',format:rd.format||'Stroke Play',
         mode:rd.mode||'group',startHole:rd.startHole||1,holeRange:rd.holeRange||'1-18',gross:stats.gross,toPar:stats.toPar,
         net:stats.net,netToPar:stats.netToPar,stablefordField:stats.stablefordField,stablefordExact:stats.stablefordExact,
-        holes:stats.holesPlayed,scores:p.scores||{},birdies:stats.birdies,eagles:stats.eagles,
-        pars:stats.pars,holeInOne:stats.holeInOne,exactHcp:p.exactHcp||0,
+        holes:stats.holesPlayed,pickups:stats.pickups||0,scores:p.scores||{},birdies:stats.birdies,eagles:stats.eagles,
+        pars:stats.pars,bogeys:stats.bogeys,doubles:stats.doubles,holeInOne:stats.holeInOne,exactHcp:p.exactHcp||0,
         exactHcpRaw:(p.exactHcpRaw!=null&&p.exactHcpRaw!=='')?p.exactHcpRaw:(p.exactHcp||0),
         fieldHcp:p.fieldHcp||0,gender:p.gender||'men',status:'completed'
     };
@@ -5561,6 +5573,11 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
     var roundName=(rd.roundName||rd.protocolName||'').toString().trim();
     if((rd.tournamentId||rd.protocolId||tnName)&&roundName)entry.roundName=roundName;
 
+    return entry;
+}
+
+function saveHistoryEntry(userId,roundId,rd,p,stats){
+    var entry = roundHistoryEntry(roundId, rd, p, stats);
     function writeEntry() {
         var writes = [];
         var ensurePub = Promise.resolve();
@@ -5600,10 +5617,10 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
         try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
             return db.ref('usersPublic/'+userId+'/roundsPlayed').transaction(function(v){return(v||0)+1;});
         })); } catch (e) {}
-        if(stats.holesPlayed===getRoundHoleCount(rd)){
-            try { writes.push(db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
+        if(stats.holesPlayed===18){
+            if (!stats.pickups) try { writes.push(db.ref('users/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;})); } catch (e) {}
             try { writes.push(db.ref('users/'+userId+'/bestStableford').transaction(function(v){if(!v||stats.stablefordField>v)return stats.stablefordField;return v;})); } catch (e) {}
-            try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
+            if (!stats.pickups) try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
                 return db.ref('usersPublic/'+userId+'/bestGross').transaction(function(v){if(!v||stats.gross<v)return stats.gross;return v;});
             })); } catch (e) {}
             try { writes.push(Promise.resolve(ensurePub).catch(function(){}).then(function() {
@@ -5691,10 +5708,10 @@ function pestovoPickHistoryUnique(entries) {
 function pestovoHistoryBestStats(rounds) {
     var bestG = null, bestS = null;
     (rounds || []).forEach(function(item) {
-        if (item && item.holes === 18 && item.gross) {
+        if (item && item.holes === 18 && !item.pickups && item.gross) {
             if (bestG === null || item.gross < bestG) bestG = item.gross;
         }
-        if (item && item.holes === 18 && item.stablefordField) {
+        if (item && item.holes === 18 && item.stablefordField != null) {
             if (bestS === null || item.stablefordField > bestS) bestS = item.stablefordField;
         }
     });
@@ -5722,9 +5739,9 @@ function pestovoDedupeUserHistory(userId, userVal) {
         removeKeys.forEach(function(k) { updates['users/' + userId + '/history/' + k] = null; });
         if ((u.roundsPlayed || 0) !== stats.roundsPlayed) updates['users/' + userId + '/roundsPlayed'] = stats.roundsPlayed;
         if ((u.bestGross || null) !== stats.bestGross) updates['users/' + userId + '/bestGross'] = stats.bestGross;
-        if ((u.bestStableford || null) !== stats.bestStableford) updates['users/' + userId + '/bestStableford'] = stats.bestStableford;
+        if ((u.bestStableford == null ? null : u.bestStableford) !== stats.bestStableford) updates['users/' + userId + '/bestStableford'] = stats.bestStableford;
         if (!Object.keys(updates).length) return false;
-        return db.ref().update(updates).then(function() { return true; }).catch(function() { return false; });
+        return updatePlayerHistoryTotals(userId, updates, unique).then(function() { return true; }).catch(function() { return false; });
     };
     if (userVal) {
         try { return Promise.resolve(run(userVal)); } catch (e) { return Promise.resolve(false); }
@@ -5940,12 +5957,21 @@ function pestovoFinalizeTournamentRounds(tnId, mode) {
         return pestovoTournamentRoundIdsFull(tnId).then(function(ids) {
             out.rounds = ids.length;
             if (!ids.length) return out;
-            return Promise.all(ids.map(function(rid) {
-                return db.ref('rounds/' + rid).once('value').then(function(rs) {
-                    var rd = (rs && rs.val()) || {};
-                    return pestovoRemoveRoundFromPlayers(rid, rd.players || {});
-                }).catch(function() { return 0; });
-            })).then(function(list) {
+            // Последовательно, а не Promise.all: у одного игрока может быть
+            // история в НЕСКОЛЬКИх раундах турнира, и параллельный
+            // read-modify-write перезаписывал статистику (roundsPlayed /
+            // bestGross) устаревшим снимком — гонка последнего писателя.
+            return ids.reduce(function(chain, rid) {
+                return chain.then(function(list) {
+                    return db.ref('rounds/' + rid).once('value').then(function(rs) {
+                        var rd = (rs && rs.val()) || {};
+                        return pestovoRemoveRoundFromPlayers(rid, rd.players || {});
+                    }).catch(function() { return 0; }).then(function(touched) {
+                        list.push(touched || 0);
+                        return list;
+                    });
+                });
+            }, Promise.resolve([])).then(function(list) {
                 out.players = list.reduce(function(a, b) { return a + (b || 0); }, 0);
                 var updates = {};
                 ids.forEach(function(rid) {
@@ -6060,20 +6086,7 @@ function pestovoRemoveRoundFromPlayers(rid, players) {
                 else remaining.push(item);
             });
             if (!hit) return null;
-            var bestG = null, bestS = null;
-            remaining.forEach(function(item) {
-                if (item.holes === 18 && item.gross) {
-                    if (bestG === null || item.gross < bestG) bestG = item.gross;
-                }
-                if (item.holes === 18 && item.stablefordField) {
-                    if (bestS === null || item.stablefordField > bestS) bestS = item.stablefordField;
-                }
-            });
-            touched++;
-            updates['users/' + pid + '/roundsPlayed'] = remaining.length;
-            updates['users/' + pid + '/bestGross'] = bestG;
-            updates['users/' + pid + '/bestStableford'] = bestS;
-            return db.ref().update(updates).catch(function() {});
+            return updatePlayerHistoryTotals(pid, updates, remaining).then(function() { touched++; });
         }).catch(function() { return null; });
     })).then(function() { return touched; });
 }
@@ -7425,67 +7438,9 @@ function renderScoringDistributionBar(rounds) {
 
     return html;
 }
-function calcMatchPlayStatus(p1Scores, p2Scores, p1Name, p2Name) {
-    p1Name = p1Name || 'Игрок 1';
-    p2Name = p2Name || 'Игрок 2';
-    p1Scores = p1Scores || {};
-    p2Scores = p2Scores || {};
-
-    var p1HolesWon = 0;
-    var p2HolesWon = 0;
-    var holesCompleted = 0;
-    var holeHistory = [];
-
-    for (var h = 1; h <= 18; h++) {
-        var s1 = p1Scores[h];
-        var s2 = p2Scores[h];
-
-        if (s1 != null && s1 > 0 && s2 != null && s2 > 0) {
-            holesCompleted++;
-            if (s1 < s2) {
-                p1HolesWon++;
-                holeHistory.push({ hole: h, winner: 1 });
-            } else if (s2 < s1) {
-                p2HolesWon++;
-                holeHistory.push({ hole: h, winner: 2 });
-            } else {
-                holeHistory.push({ hole: h, winner: 0 });
-            }
-        }
-    }
-
-    var lead = p1HolesWon - p2HolesWon;
-    var absLead = Math.abs(lead);
-    var remaining = 18 - holesCompleted;
-
-    var statusText = '';
-    var state = 'active';
-
-    if (absLead > remaining && holesCompleted > 0) {
-        state = 'final';
-        var winnerName = lead > 0 ? p1Name : p2Name;
-        statusText = '🏆 ПОБЕДА ' + winnerName.toUpperCase() + ' ' + absLead + ' & ' + remaining;
-    } else if (absLead === remaining && remaining > 0) {
-        state = 'dormie';
-        var leaderName = lead > 0 ? p1Name : p2Name;
-        statusText = '🔥 ' + leaderName.toUpperCase() + ' ' + absLead + ' UP (DORMIE)';
-    } else if (lead === 0) {
-        statusText = '⚖️ ALL SQUARE (Ничья)';
-    } else {
-        leaderName = lead > 0 ? p1Name : p2Name;
-        statusText = '⚡ ' + leaderName.toUpperCase() + ' ' + absLead + ' UP (' + remaining + ' л. осталось)';
-    }
-
-    return {
-        p1HolesWon: p1HolesWon,
-        p2HolesWon: p2HolesWon,
-        holesCompleted: holesCompleted,
-        remaining: remaining,
-        lead: lead,
-        state: state,
-        statusText: statusText,
-        holeHistory: holeHistory
-    };
+function calcMatchPlayStatus(p1Scores, p2Scores, p1Name, p2Name, order) {
+    return calcMatchPlayStatusSides([{ scores: p1Scores }], [{ scores: p2Scores }],
+        p1Name || 'Игрок 1', p2Name || 'Игрок 2', order);
 }
 
 function renderMatchPlayTrackerHTML(matchStatus) {
@@ -7493,10 +7448,10 @@ function renderMatchPlayTrackerHTML(matchStatus) {
     var html = '<div class="card setup-card" style="border-color:var(--gold);background:rgba(201,168,76,0.06);margin-bottom:12px;">' +
         '<div style="font-size:12px;color:var(--gold);font-weight:700;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;">' +
         '<span><i class="fas fa-users"></i> Match Play Status</span>' +
-        '<span style="font-size:10px;color:var(--muted);">' + matchStatus.holesCompleted + '/18 holes</span>' +
+        '<span style="font-size:10px;color:var(--muted);">' + matchStatus.holesCompleted + '/' + matchStatus.holeCount + (currentLang === 'en' ? ' holes' : ' лунок') + '</span>' +
         '</div>' +
         '<div style="font-size:14px;font-weight:800;color:var(--white);text-align:center;padding:8px 0;background:rgba(0,0,0,0.3);border-radius:8px;margin-bottom:8px;">' +
-        matchStatus.statusText +
+        escapeHtml(matchStatus.statusText) +
         '</div>' +
         '<div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;">';
 
@@ -7549,74 +7504,70 @@ function pestovoSideHoleScore(sideScores, hole) {
 // Матч между двумя сторонами (по 1 или по 2 игрока). Считается по
 // лункам: ниже удары — взята лунка; равные — на равных. Финал,
 // когда перевес больше оставшихся лунок (как в 1v1).
-function calcMatchPlayStatusSides(sideAScores, sideBScores, nameA, nameB) {
-    var aWon = 0, bWon = 0, holesDone = 0;
-    var history = [];
-    for (var h = 1; h <= 18; h++) {
+function calcMatchPlayStatusSides(sideAScores, sideBScores, nameA, nameB, order) {
+    order = order || holeOrder(1);
+    var aWon = 0, bWon = 0, history = [];
+    for (var i = 0; i < order.length; i++) {
+        var h = order[i];
         var sa = pestovoSideHoleScore(sideAScores, h);
         var sb = pestovoSideHoleScore(sideBScores, h);
-        if (sa != null && sb != null) {
-            holesDone++;
-            if (sa < sb) { aWon++; history.push({ hole: h, winner: 1 }); }
-            else if (sb < sa) { bWon++; history.push({ hole: h, winner: 2 }); }
-            else { history.push({ hole: h, winner: 0 }); }
-        }
+        if (sa == null || sb == null) continue;
+        if (sa < sb) aWon++;
+        if (sb < sa) bWon++;
+        history.push({ hole: h, winner: sa < sb ? 1 : sb < sa ? 2 : 0 });
+        // Счёт после решающей лунки уже не меняет результат матча.
+        if (Math.abs(aWon - bWon) > order.length - history.length) break;
     }
-    var lead = aWon - bWon;
-    var absLead = Math.abs(lead);
-    var remaining = 18 - holesDone;
-    var state = 'active', statusText = '';
-    var leadName = lead >= 0 ? nameA : nameB;
-    var trailName = lead >= 0 ? nameB : nameA;
-    if (absLead > remaining && holesDone > 0) {
+    var lead = aWon - bWon, absLead = Math.abs(lead);
+    var remaining = order.length - history.length;
+    var state = 'active', statusText;
+    var en = typeof currentLang !== 'undefined' && currentLang === 'en';
+    var leader = lead > 0 ? nameA : nameB;
+    var title = String(leader || '—').toUpperCase();
+    if (!lead) {
+        if (!remaining) state = 'final';
+        statusText = en ? '⚖️ ALL SQUARE' : '⚖️ ALL SQUARE (Ничья)';
+    } else if (absLead > remaining) {
         state = 'final';
-        statusText = '\u{1F3C6} ' + (lead > 0 ? nameA : nameB).toUpperCase() +
-            ' \u041F\u041E\u0411\u0415\u0414\u0418\u041B ' + absLead + ' & ' + remaining;
-    } else if (absLead === remaining && remaining > 0) {
+        statusText = '🏆 ' + title + (en ? ' WINS ' : ' ПОБЕДА ') + absLead + (remaining ? ' & ' + remaining : ' UP');
+    } else if (absLead === remaining) {
         state = 'dormie';
-        statusText = '\uD83D\uDD25 ' + leadName.toUpperCase() + ' ' + absLead + ' UP (DORMIE)';
-    } else if (lead === 0) {
-        statusText = '\u2696\uFE0F ALL SQUARE (\u041D\u0438\u0447\u044C\u044F)';
+        statusText = '🔥 ' + title + ' ' + absLead + ' UP (DORMIE)';
     } else {
-        statusText = '\u26A1 ' + leadName.toUpperCase() + ' ' + absLead + ' UP (' + remaining + ' \u043B. \u043E\u0441\u0442.)';
+        statusText = '⚡ ' + title + ' ' + absLead + ' UP (' + remaining + (en ? ' left)' : ' л. осталось)');
     }
     return {
-        sideA: nameA, sideB: nameB,
-        aWon: aWon, bWon: bWon,
-        holesDone: holesDone, remaining: remaining,
+        sideA: nameA, sideB: nameB, aWon: aWon, bWon: bWon,
+        p1HolesWon: aWon, p2HolesWon: bWon, holesCompleted: history.length,
+        holesDone: history.length, remaining: remaining, holeCount: order.length,
         lead: lead, state: state, statusText: statusText,
-        winner: state === 'final' ? (lead > 0 ? nameA : nameB) : (absLead > 0 ? leadName : null),
-        holeHistory: history
+        winner: state === 'final' && lead ? leader : null, holeHistory: history
     };
 }
 
-// Матчи раунда: игроки группы паруются ПО ПОРЯДКУ (как при старте):
-// 1v1 — (1-й с 2-м), (3-й с 4-м) …; 2v2 — (1-2) против (3-4), (5-6) против (7-8).
-// Возвращает массив { a, b, status }, где a/b — массивы игроков {pid,name}.
+// Формируем пары по стартовому листу, а не по сортировке ключей Firebase
+// или назначению маркеров. Для старых раундов остаётся порядок players.
 function pestovoRoundMatches(round) {
+    if (!round || !pestovoIsMatchFormat(round.format)) return [];
+    var players = round.players || {};
+    var listed = Array.isArray(round.participantsList) ? round.participantsList : [];
+    var ids = Array.from(new Set(listed.map(String).concat(Object.keys(players))));
+    var pids = ids.filter(function(id) { return Object.prototype.hasOwnProperty.call(players, id) && players[id]; });
+    var size = round.format === 'Match Play 2v2' ? 4 : 2;
+    var order = getRoundOrder(round);
     var out = [];
-    if (!round || !pestovoIsMatchFormat(round.format)) return out;
-    var is2v2 = String(round.format) === 'Match Play 2v2';
-    var pids = Object.keys(round.players || {});
-    var size = is2v2 ? 4 : 2;
-    for (var i = 0; i + size - 1 < pids.length; i += size) {
-        var chunk = pids.slice(i, i + size);
-        var a = [], b = [];
-        (is2v2 ? chunk.slice(0, 2) : chunk.slice(0, 1)).forEach(function(pid) {
-            a.push({ pid: pid, name: (round.players[pid] || {}).name || '—', scores: (round.players[pid] || {}).scores || {} });
-        });
-        (is2v2 ? chunk.slice(2, 4) : chunk.slice(1, 2)).forEach(function(pid) {
-            b.push({ pid: pid, name: (round.players[pid] || {}).name || '—', scores: (round.players[pid] || {}).scores || {} });
-        });
-        if (!a.length || !b.length) continue;
-        out.push({
-            a: a, b: b,
-            sideAName: is2v2 ? a.map(function(p) { return p.name; }).join(' + ') : a[0].name,
-            sideBName: is2v2 ? b.map(function(p) { return p.name; }).join(' + ') : b[0].name,
-            status: calcMatchPlayStatusSides(a, b,
-                is2v2 ? a.map(function(p) { return p.name; }).join(' + ') : a[0].name,
-                is2v2 ? b.map(function(p) { return p.name; }).join(' + ') : b[0].name)
-        });
+    function member(pid) {
+        var p = players[pid];
+        return { pid: pid, name: privacyDisplayName(p, pid), scores: p.scores || {} };
+    }
+    function sideName(side) { return side.map(function(p) { return p.name; }).join(' + '); }
+    for (var i = 0; i + size <= pids.length; i += size) {
+        var a = pids.slice(i, i + size / 2).map(member);
+        var b = pids.slice(i + size / 2, i + size).map(member);
+        var nameA = sideName(a), nameB = sideName(b);
+        var status = size === 2 ? calcMatchPlayStatus(a[0].scores, b[0].scores, nameA, nameB, order)
+            : calcMatchPlayStatusSides(a, b, nameA, nameB, order);
+        out.push({ a: a, b: b, sideAName: nameA, sideBName: nameB, status: status });
     }
     return out;
 }
@@ -9058,7 +9009,7 @@ function initPrivacySettings() {
     } catch (e) { pestovoPrivacy.loaded = true; }
 }
 
-// Текущий пользователь — администратор (по данным профиля или флагу сессии).
+// Текущий пользователь — администратор по профилю или подтверждённой мастер-сессии.
 // Нужен для служебных уведомлений, которые видны только админу
 // (завершение турнира, доступность протокола результатов).
 function pestovoIsAdminViewer() {
@@ -9066,8 +9017,8 @@ function pestovoIsAdminViewer() {
         if (typeof hasAdminPanelAccess === 'function') return !!hasAdminPanelAccess();
     } catch (e) { console.warn("[silent]", e); }
     try {
-        if (typeof currentUserData !== 'undefined' && currentUserData && currentUserData.role === 'admin') return true;
-        if (typeof sessionStorage !== 'undefined' && sessionStorage && sessionStorage.getItem('pestovo_is_admin') === 'true') return true;
+        if (typeof currentUserData !== 'undefined' && currentUserData && (currentUserData.role === 'admin' || currentUserData.admin === true)) return true;
+        if (typeof pestovoMasterSessionActive === 'function' && pestovoMasterSessionActive()) return true;
     } catch (e) { console.warn("[silent]", e); }
     return false;
 }
@@ -9384,7 +9335,7 @@ function tnDivisionGenderText(g) {
 // только максимумом по полу или и тем, и другим сразу.
 // Возвращает { raw, afterPercent, capped, effective, cappedByMax, cutApplied }.
 function tnApplyHcpCut(exactHcp, gender, cut) {
-    var raw = (exactHcp === '' || exactHcp == null) ? 0 : parseFloat(exactHcp);
+    var raw = parseExactHcp(exactHcp);
     if (isNaN(raw)) raw = 0;
     var out = { raw: raw, afterPercent: raw, capped: raw, effective: raw, cappedByMax: false, cutApplied: false };
     cut = cut || {};
@@ -9522,7 +9473,9 @@ function roundScheduledStartTs(r) {
 function isRoundOpenForScoring(r, nowTs, playerId) {
     if (!r || typeof r !== 'object') return false;
     var st = String(r.status || 'active');
+    if (st !== 'scheduled' && st !== 'active' && st !== 'completed') return false;
     if (st === 'scheduled') {
+        if (playerId && (!(r.players && r.players[playerId]) || isPlayerFinishedRound(r, playerId))) return false;
         var startTs = roundScheduledStartTs(r);
         if (!startTs) return false;             // без времени старта не открываем
         return (parseInt(nowTs, 10) || Date.now()) >= startTs;
@@ -10006,8 +9959,7 @@ function pestovoBroadcastFeed(data, ctx, limit) {
             try {
                 db.ref('users/' + user.uid).once('value').then(function(sn) {
                     var u = sn && sn.val();
-                    var isAdmin = (u && u.role === 'admin') ||
-                        (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('pestovo_is_admin') === 'true');
+                    var isAdmin = u && (u.role === 'admin' || u.admin === true);
                     if (isAdmin) {
                         setTimeout(function() {
                             try { pestovoDedupeAllPlayerHistoryOnce(); } catch (e) { console.warn("[silent]", e); }

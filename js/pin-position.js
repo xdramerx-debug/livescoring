@@ -717,8 +717,8 @@ function pinRenderTournamentCard(activeHole, activePin) {
     
     // Получаем дату из pinPositionsState или используем сегодняшнюю
     var dateText = '';
-    if (pinPositionsState && pinPositionsState.importDate) {
-        dateText = pinPositionsState.importDate;
+    if (pinPositionsState && pinPositionsState.importedDate) {
+        dateText = pinPositionsState.importedDate;
     } else if (pinPositionsState && pinPositionsState.updatedAt) {
         var d = new Date(pinPositionsState.updatedAt);
         dateText = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -763,14 +763,9 @@ function pinRenderTournamentCard(activeHole, activePin) {
             }
             depth = measure.depth ? measure.depth.toFixed(0) : '';
         } else if (zoneMeta) {
-            // Если нет точных измерений, показываем зону
-            on = zoneMeta.up ? zoneMeta.up : '';
-            if (zoneMeta.side) {
-                var sideLetter2 = p.sideLetter || 'C';
-                side = zoneMeta.side + ' ' + sideLetter2;
-            } else {
-                side = 'C';
-            }
+            // Без точных измерений ON неизвестен, сторона — центр. В
+            // PIN_ZONE_META нет полей up/side (раньше читались здесь зря).
+            side = 'C';
         }
         
         holesData.push({
@@ -817,11 +812,14 @@ function pinRenderTournamentCard(activeHole, activePin) {
 }
 
 function pinTournamentRow(data, group) {
-    var cls = data.isActive ? ' class="pin-tournament-active"' : '';
-    return '<td' + cls + ' class="pin-td-' + (group || 'front') + '"><b>' + data.hole + '</b></td>' +
-           '<td' + cls + ' class="pin-td-' + (group || 'front') + '">' + data.on + '</td>' +
-           '<td' + cls + ' class="pin-td-' + (group || 'front') + '">' + data.side + '</td>' +
-           '<td' + cls + ' class="pin-td-' + (group || 'front') + '">' + data.depth + '</td>';
+    // Один class-атрибут на ячейку (двойной class терялся бы у активной строки)
+    // и escapeHtml: on/side/depth — строки из settings/pin_positions, on —
+    // свободный текст (см. §12 журнала: stored XSS закрыт здесь).
+    var cellClass = 'pin-td-' + (group || 'front') + (data.isActive ? ' pin-tournament-active' : '');
+    return '<td class="' + cellClass + '"><b>' + data.hole + '</b></td>' +
+           '<td class="' + cellClass + '">' + escapeHtml(data.on || '') + '</td>' +
+           '<td class="' + cellClass + '">' + escapeHtml(data.side || '') + '</td>' +
+           '<td class="' + cellClass + '">' + escapeHtml(data.depth || '') + '</td>';
 }
 
 // Состояние «свёрнуто/развёрнуто» живёт в классе: CSS анимирует transform,

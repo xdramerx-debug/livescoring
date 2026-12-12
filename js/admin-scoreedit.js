@@ -11,6 +11,7 @@
 // Активные, запланированные и завершённые раунды: поиск по ФИО/дате/статусу,
 // раскрытие карточки, правка счёта любой лунки любого игрока, сохранение.
 // ==========================================
+var seSaving = new Set();
 var seCache = null;          // снимок rounds
 var seOpenId = null;         // раскрытый раунд
 var seDraft = {};            // черновик правок: { roundId: { pid: { hole: value } } }
@@ -95,12 +96,13 @@ function seToggleRound(rid) {
 
 // Правка черновика: ввод счёта лунки
 function seDraftSet(rid, pid, h, val) {
+    if (val == null) return;
     if (!seDraft[rid]) seDraft[rid] = {};
     if (!seDraft[rid][pid]) seDraft[rid][pid] = {};
     var num = String(val).trim();
     if (num === '') delete seDraft[rid][pid][h];
     // Лимит согласован с сервером (scoreWrite принимает 1..20); 0 = удалить счёт.
-    else seDraft[rid][pid][h] = Math.max(0, Math.min(20, parseInt(num, 10) || 0));
+    else seDraft[rid][pid][h] = Number(num);
     // Подсветка заполненных клеток — без полной перерисовки (не терять фокус)
     var inp = seGet('se-inp-' + rid + '-' + pid + '-' + h);
     if (inp) inp.classList.toggle('has-score', num !== '');
@@ -109,29 +111,47 @@ function seDraftSet(rid, pid, h, val) {
 // Сохранение всех правок раскрытого раунда
 function seSaveRound(rid) {
     if (typeof db === 'undefined' || !db) return;
+    if (seSaving.has(rid)) return;
     var draft = seDraft[rid];
     if (!draft) { toast(currentLang === 'en' ? 'No changes' : 'Нет изменений', 'info'); return; }
     var operations = [];
-    var changed = 0;
+    var invalid = false;
     Object.keys(draft).forEach(function(pid) {
         Object.keys(draft[pid]).forEach(function(h) {
             var v = draft[pid][h];
+            if (!Number.isInteger(v) || v < 0 || v > 20) { invalid = true; return; }
             operations.push({kind:'score',playerId:pid,hole:Number(h),score:v || null});
-            changed++;
-            // Если у игрока есть маркер — синхронизируем его markerScores (карточка «как введено маркером»)
         });
     });
+    if (invalid) {
+        toast(currentLang === 'en' ? 'Enter 1–20 strokes or 0 to clear' : 'Введите от 1 до 20 ударов или 0 для удаления', 'error');
+        return;
+    }
+    var changed = operations.length;
     if (!changed) { toast(currentLang === 'en' ? 'No changes' : 'Нет изменений', 'info'); return; }
     var batches = [];
     for (var i=0;i<operations.length;i+=72) batches.push(operations.slice(i,i+72));
     var queued = false;
-    batches.reduce(function(p, batch) { return p.then(function() { return pestovoScoreWrite(rid, batch).then(function(res) { if (res && res.offline) queued = true; }); }); }, Promise.resolve()).then(function() {
+    seSaving.add(rid);
+    return batches.reduce(function(chain, batch) {
+        return chain.then(function() { return pestovoScoreWrite(rid, batch); }).then(function(res) {
+            if (res && res.offline) queued = true;
+            // Не стираем новые правки, сделанные во время запроса, и не
+            // отправляем подтверждённую пачку снова при сбое следующей.
+            batch.forEach(function(op) {
+                var row = draft[op.playerId];
+                if (row[op.hole] === (op.score || 0)) delete row[op.hole];
+            });
+        });
+    }, Promise.resolve()).then(function() {
         if (!queued) toast((currentLang === 'en' ? '✅ Saved: ' : '✅ Сохранено лунок: ') + changed, 'success');
         else toast(currentLang === 'en' ? 'Waiting for server confirmation' : 'В очереди, ждём подтверждения сервера', 'warn');
-        delete seDraft[rid];
-        seRender();
+        if (seDraft[rid] === draft && Object.values(draft).every(function(row) { return !Object.keys(row).length; })) delete seDraft[rid];
     }).catch(function(err) {
         toast('❌ ' + (err && err.message ? err.message : err), 'error');
+    }).finally(function() {
+        seSaving.delete(rid);
+        seRender();
     });
 }
 
@@ -193,8 +213,8 @@ function seRender() {
                 order.forEach(function(h) {
                     var cur = (pd[h] !== undefined) ? pd[h] : (parseInt(scores[h]) || 0);
                     var isCur = pd[h] !== undefined;
-                    html += '<input type="number" min="0" max="15" class="form-input se-hole-inp' + (cur > 0 ? ' has-score' : '') + (isCur ? ' is-cur' : '') + '" ' +
-                        'id="se-inp-' + escapeHtml(rid) + '-' + escapeHtml(pid) + '-' + h + '" value="' + (cur > 0 ? cur : '') + '" placeholder="' + h + '"' +
+                    html += '<input type="number" min="0" max="20" class="form-input se-hole-inp' + (cur > 0 ? ' has-score' : '') + (isCur ? ' is-cur' : '') + '" ' +
+                        'id="se-inp-' + escapeHtml(rid) + '-' + escapeHtml(pid) + '-' + h + '" value="' + (isCur || cur > 0 ? cur : '') + '" placeholder="' + h + '"' +
                         ' title="' + h + ' (пар ' + seHolePar(h) + ')"' +
                         ' data-act="seDraftSet" data-arg="' + escapeHtml(rid) + '" data-arg2="' + escapeHtml(pid) + '" data-arg3="' + h + '">';
                 });

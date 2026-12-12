@@ -349,7 +349,7 @@ function bcSendBroadcast(title, body, link, audience, res) {
         try { bcRefreshAudienceCount(); } catch (eRef) { console.warn("[silent]", eRef); }
         if (typeof pestovoLogPush === 'function') {
             pestovoLogPush('push.broadcast', bcT('Отправлен анонс: ', 'Announcement sent: ') + rec.title + ' → ' + who,
-                { title: rec.title, audience: type, link: rec.link || '' });
+                { title: rec.title, audience: audience.type, link: rec.link || '' });
         }
         toast('📢 ' + bcT('Анонс отправлен: ', 'Announcement sent to ') + who);
         if (typeof loadBroadcastAudienceOptions === 'function') { try { loadBroadcastAudienceOptions(); } catch (e) { console.warn("[silent]", e); } }

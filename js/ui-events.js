@@ -99,6 +99,13 @@ function pestovoHandleAction(kind, e, prefix) {
     var attr = 'data-' + prefix + 'act';
     var el = e.target && e.target.closest ? e.target.closest('[' + attr + ']') : null;
     if (!el || el.disabled) return;
+    // Клик по полю — это фокус, а не правка. Для дискретных контролов
+    // браузер посылает и input, и change: обрабатываем только change.
+    if (!prefix && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(button|submit|reset|image)$/.test(el.type)) {
+        if (kind === 'click' && el.getAttribute('data-val') !== '1') return;
+        if (kind === 'input' && (el.tagName === 'SELECT' || /^(checkbox|radio|file)$/.test(el.type))) return;
+        if (kind === 'change' && el.getAttribute('data-ev') === 'input') return;
+    }
     var keySpec = el.getAttribute('data-' + prefix + 'key');
     if (keySpec && !(e && pestovoKeyMatches(keySpec, e.key))) return;
     if (el.getAttribute('data-prevent') === '1' && e.preventDefault) e.preventDefault();

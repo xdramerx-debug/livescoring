@@ -488,6 +488,7 @@ var WIPE_ROUNDS_DB_BRANCHES = ['rounds', 'markers', 'markerAssignments', 'alerts
 
 var WIPE_PATH_LABELS = {
     users: { ru: 'игроки', en: 'players' },
+    stats: { ru: 'история и статистика игроков', en: 'player history and statistics' },
     usersPublic: { ru: 'публичные профили', en: 'public profiles' },
     rounds: { ru: 'раунды', en: 'rounds' },
     tournaments: { ru: 'турниры', en: 'tournaments' },
@@ -510,9 +511,7 @@ function wipeIsEn() {
     return (typeof currentLang !== 'undefined' && currentLang === 'en');
 }
 
-// Есть ли серверная Firebase-сессия. В «локальном» входе по 55555 (когда
-// callable недоступна) auth.currentUser пуст, и любая запись в базу будет
-// отклонена правилами. Отдельный случай: мастер залогинен, но custom-token
+// Перед очисткой проверяем серверную сессию: если токен мастера
 // уже истёк (tournamentMasterUntil в прошлом) — панель ещё открыта, а вот
 // серверная функция и правила БД удаление отклонят, из-за чего игроки/раунды
 // останутся. Поэтому для мастера проверяем срок токена до попытки очистки.
@@ -553,13 +552,6 @@ function wipeSessionProblem() {
     });
 }
 
-function wipeHasServerSession() {
-    try {
-        if (typeof auth !== 'undefined' && auth && !auth.currentUser) return false;
-    } catch (e) { console.warn("[silent]", e); }
-    return true;
-}
-
 function wipeCurrentUid() {
     try {
         if (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) return currentUser.uid;
@@ -591,10 +583,6 @@ function wipeSessionToast(problem) {
             : '⚠️ Нет серверной сессии: войдите в админку заново (мастер-пароль или аккаунт администратора) — данные НЕ удалены';
     }
     toast('⚠️ ' + msg, 'error');
-}
-
-function wipeNoSessionToast() {
-    wipeSessionToast(null);
 }
 
 // ── Удаление из браузера (когда Cloud Function недоступна) ─────────────────
@@ -711,7 +699,7 @@ function wipeRoundsResetPlayersStats() {
             updates['usersPublic/' + uid + '/bestStableford'] = null;
         });
         return Object.keys(updates).length ? db.ref().update(updates) : null;
-    }).catch(function(err) { console.warn('[wipe] stats reset skipped', err); });
+    });
 }
 
 // При полном удалении (scope=all) аккаунт текущего админа сохраняем, но его
@@ -726,7 +714,7 @@ function wipeResetKeptUserStats(uid) {
     updates['usersPublic/' + uid + '/roundsPlayed'] = 0;
     updates['usersPublic/' + uid + '/bestGross'] = null;
     updates['usersPublic/' + uid + '/bestStableford'] = null;
-    return db.ref().update(updates).catch(function(err) { console.warn('[wipe] kept-user stats reset skipped', err); });
+    return db.ref().update(updates);
 }
 
 function wipeServerCall(scope) {
@@ -748,11 +736,16 @@ function wipeServerCall(scope) {
 // 1) серверная функция (Admin SDK) — правил БД не боится;
 // 2) браузерный фолбэк — по доступным путям.
 function wipeDatabase(scope) {
+    if (scope !== 'all' && scope !== 'rounds') return Promise.reject(new Error('Invalid wipe scope'));
     var branches = scope === 'rounds' ? WIPE_ROUNDS_DB_BRANCHES : WIPE_ALL_DB_BRANCHES;
     var keepUid = scope === 'rounds' ? null : wipeKeepSelfUid();
     return wipeServerCall(scope).then(function(res) {
         return { ok: true, via: 'server', failures: [], keptSelf: !!res.keptSelf };
     }).catch(function(serverErr) {
+        // Явный отказ сервера не означает, что функция недоступна.
+        var code = String(serverErr && serverErr.code || '').replace(/^functions\//, '').toLowerCase().replace(/_/g, '-');
+        if (code && !['not-found', 'unavailable', 'internal', 'unimplemented', 'unknown'].includes(code)) throw serverErr;
+        if (!keepUid && wipeCurrentUid() !== 'tournament-master' && scope === 'all') throw serverErr;
         try { console.warn('[wipe] server wipe unavailable, browser fallback', serverErr); } catch (e) {}
         var results = [];
         var chain = Promise.resolve();
@@ -766,8 +759,10 @@ function wipeDatabase(scope) {
                 }).then(function(r) { results.push(r); });
             });
         });
-        if (scope === 'rounds') chain = chain.then(wipeRoundsResetPlayersStats);
-        if (scope === 'all' && keepUid) chain = chain.then(function() { return wipeResetKeptUserStats(keepUid); });
+        chain = chain.then(function() {
+            var reset = scope === 'rounds' ? wipeRoundsResetPlayersStats() : wipeResetKeptUserStats(keepUid);
+            return reset.catch(function(err) { results.push({ path: 'stats', ok: false, error: err }); });
+        });
         return chain.then(function() {
             var failures = results.filter(function(r) { return !r.ok; }).map(function(r) {
                 return { path: r.path, error: r.error };
@@ -962,14 +957,8 @@ function wipeEverything() {
     if (!confirm(msg1)) return;
     var typed = null;
     try { typed = prompt(msg2, ''); } catch (e) { typed = null; }
-    if (typed === null) {
-        // Некоторые webview блокируют prompt() и возвращают null — даём
-        // запасной confirm, иначе кнопка выглядит «неработающей».
-        var fallbackMsg = en
-            ? 'Confirmation dialog was unavailable. Press OK to permanently delete EVERYTHING.'
-            : 'Окно ввода подтверждения недоступно. Нажмите OK, чтобы безвозвратно удалить АБСОЛЮТНО ВСЕ данные.';
-        if (!confirm(fallbackMsg)) return;
-    } else if (String(typed).trim().toUpperCase() !== word && String(typed).trim().toUpperCase() !== 'DELETE') {
+    if (typed === null) return; // Отмена или недоступный prompt — подтверждения нет.
+    if (String(typed).trim().toUpperCase() !== word && String(typed).trim().toUpperCase() !== 'DELETE') {
         toast(en ? 'Cancelled: confirmation word did not match' : 'Отменено: слово подтверждения не совпало', 'info');
         return;
     }
@@ -1001,7 +990,8 @@ function wipeEverything() {
         if (typeof pestovoLogData === 'function') {
             pestovoLogData('data.clear.everything', (en ? 'Wipe-all was done without a database (local caches only)' : 'Полная очистка без базы (только локальные кэши)'), { via: 'offline' });
         }
-        finish({ ok: true, via: 'offline', failures: [], keptSelf: false });
+        wipeAllLocalData();
+        toast(en ? 'Only local caches cleared. Server data was not deleted.' : 'Очищены только локальные кэши. Данные на сервере не удалены.', 'warn');
         return Promise.resolve();
     }
     return wipeSessionProblem().then(function(sessionErr) {

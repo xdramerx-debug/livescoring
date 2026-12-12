@@ -136,6 +136,7 @@ function pestovoBuildHoles(ctx) {
  * @param {Function} ctx.get       доступ к узлу по id (mkGet / scGet)
  * @param {Object} ctx.ids         { hole, par, dist?, dl? } — id узлов шапки
  * @param {string} [ctx.tee]       чашка игрока для дальности ('wh' по умолчанию)
+ * @param {Object} [ctx.scores]   собственные удары маркера вместо карточки игрока
  * @param {Function} ctx.setScore  (value) — записать счёт в глобал страницы
  * @param {Function} ctx.update    () — обновить блок счёта (updDisp страницы)
  * @param {boolean} [ctx.strict]   без игрока в раунде шапку не продолжать
@@ -168,7 +169,7 @@ function pestovoRenderHole(ctx) {
 
     var player = ctx.round && ctx.round.players ? ctx.round.players[ctx.pid] : null;
     if (!player && ctx.strict) return;
-    var scores = player ? (player.scores || {}) : {};
+    var scores = ctx.scores || (player && player.scores) || {};
     var saved = parseInt(scores[ctx.hole]) || 0;
     ctx.setScore(saved >= 1 ? saved : par);
     if (typeof ctx.update === 'function') ctx.update();

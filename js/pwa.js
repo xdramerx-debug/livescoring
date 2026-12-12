@@ -116,7 +116,7 @@ function permanentScoreError(err) {
         // Настоящий отказ правил Firebase приходит с текстом permission_denied.
         return /permission[_ ]denied/i.test(msg);
     }
-    return ['invalid-argument','permission-denied','failed-precondition','not-found','unauthenticated','unimplemented'].indexOf(code) >= 0;
+    return ['invalid-argument','permission-denied','failed-precondition','not-found','unimplemented'].indexOf(code) >= 0;
 }
 
 // Удаляет действие из очереди (по requestId либо path+timestamp). true — нашли и удалили.
@@ -170,7 +170,10 @@ function syncOfflineScores(){
                 if(typeof pestovoScoreSend!=='function') throw new Error('Score server unavailable');
                 var expected=item.action.authUid;
                 var actual=(typeof currentUser!=='undefined'&&currentUser&&currentUser.uid)||null;
-                if(!item.action.qrAccess && expected && actual && expected!==actual) throw new Error('Sign in with the original account to sync this score');
+                // null/undefined = гостевое или легаси-действие без
+                // привязки к аккаунту — его не блокируем ложной ошибкой
+                // «original account»; несовпадение реальных uid режем.
+                if(!item.action.qrAccess && expected != null && expected!==actual) throw new Error('Sign in with the original account to sync this score');
                 if(item.action.legacyMarker && !item.action.actorPlayerId) {
                     write=db.ref('rounds/'+item.action.roundId+'/players/'+item.action.operations[0].playerId+'/markedBy').once('value').then(function(sn) {
                         var markerId=sn.val();

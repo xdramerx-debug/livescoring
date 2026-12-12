@@ -808,7 +808,7 @@ function tnGenderBoardHtml(tnId, en, title, icon, list) {
             (en ? 'Net</th>' : '<th>Нетто</th>') + '<th>' + (en ? 'Stbl</th>' : '<th>Стбл</th>') + '</tr></thead><tbody>';
         list.forEach(function(en2) {
             var posHtml = tnLbPosHtml(en2, true);
-            var thru = en2.holes > 0 ? en2.holes + '/18' : '—';
+            var thru = en2.holes > 0 ? en2.holes + '/' + en2.holeCount : '—';
             html += '<tr><td><strong style="color:var(--gold);">' + posHtml + '</strong></td>' +
                 '<td class="lb-card-main"><strong style="color:var(--white);">' + escapeHtml(en2.dispName) + '</strong>' +
                 (en2.live ? ' <span class="tn-lb-live" style="font-size:10px;">●</span>' : '') + '</td>' +
@@ -834,7 +834,7 @@ function tnMatchBoardHtml(matchRounds, en) {
     html += '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">' +
         (en ? 'A hole is won by the side with fewer strokes (team — best ball of the pair).' : 'Лунку выигрывает сторона с меньшим числом ударов (команда — лучший удар пары).') + '</div>';
 
-    var summary = {};
+    var summary = Object.create(null);
     matchRounds.forEach(function(r) {
         var label = r.roundName || r.protocolName || ((en ? 'Round' : 'Раунд') + (r.groupNo ? ' ' + r.groupNo : ''));
         var labelTxt = label + (r.startTime ? ' · ' + fmtTime(r.startTime) : '');
@@ -851,25 +851,25 @@ function tnMatchBoardHtml(matchRounds, en) {
             var stateCls = st.state === 'final' ? '#2ecc71' : (st.state === 'dormie' ? '#e05a4a' : 'var(--muted)');
             [m.a, m.b].forEach(function(side) {
                 side.forEach(function(p) {
-                    summary[p.name || p.pid] = summary[p.name || p.pid] || { w: 0, l: 0, holes: 0 };
+                    summary[p.pid] = summary[p.pid] || { name: p.name, w: 0, l: 0 };
                 });
             });
-            if (st.state === 'final') {
-                (st.lead > 0 ? m.a : m.b).forEach(function(p) { summary[p.name || p.pid].w++; });
-                (st.lead > 0 ? m.b : m.a).forEach(function(p) { summary[p.name || p.pid].l++; });
+            if (st.state === 'final' && st.lead) {
+                (st.lead > 0 ? m.a : m.b).forEach(function(p) { summary[p.pid].w++; });
+                (st.lead > 0 ? m.b : m.a).forEach(function(p) { summary[p.pid].l++; });
             }
             html += '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 10px;margin-top:4px;background:rgba(0,0,0,.25);border-radius:8px;font-size:13px;align-items:center;">';
             html += '<span style="font-weight:700;color:var(--text);">' + escapeHtml(m.sideAName) +
                 ' <span style="color:var(--muted);font-weight:400;">vs</span> ' + escapeHtml(m.sideBName) + '</span>';
             html += '<span style="font-weight:800;color:' + stateCls + ';">' + escapeHtml(st.statusText) +
-                ' <span style="font-weight:400;color:var(--muted);font-size:11px;">(' + st.holesDone + '/18)</span></span>';
+                ' <span style="font-weight:400;color:var(--muted);font-size:11px;">(' + st.holesDone + '/' + st.holeCount + ')</span></span>';
             html += '</div>';
         });
     });
 
     // Сводка W/L по турниру (если матчей больше одного).
     if (matchRounds.length > 1 || Object.keys(summary).length > 2) {
-        var rows = Object.keys(summary).map(function(n) { return { name: n, w: summary[n].w, l: summary[n].l }; });
+        var rows = Object.values(summary);
         rows.sort(function(a, b) { return (b.w - a.w) || (a.l - b.l) || a.name.localeCompare(b.name); });
         if (rows.length) {
             html += '<div style="font-size:12px;font-weight:700;color:var(--muted);margin-top:10px;">' +
@@ -935,7 +935,7 @@ function renderTnLeaderboard(tnId) {
                     hcpPlayed: (p.exactHcp != null ? p.exactHcp : null),
                     fieldHcp: (p.fieldHcp != null ? p.fieldHcp : null),
                     isGuest: tnIsGuestPlayer(pid, p),
-                    gross: 0, parPlayed: 0, net: 0, stbl: 0, holes: 0, live: false, upd: 0,
+                    gross: 0, parPlayed: 0, net: 0, stbl: 0, holes: 0, holeCount: 0, live: false, upd: 0,
                     rounds: []
                 };
             }
@@ -967,6 +967,7 @@ function renderTnLeaderboard(tnId) {
             cur.net += stats.net || 0;
             cur.stbl += stats.stablefordField || 0;
             cur.holes += stats.holesPlayed || 0;
+            cur.holeCount += order ? order.length : 18;
             if (roundIsLive(r) && stats.holesPlayed > 0) cur.live = true;
             var ts = r.updatedAt || r.createdAt || 0;
             if (ts > cur.upd) cur.upd = ts;
@@ -988,7 +989,7 @@ function renderTnLeaderboard(tnId) {
         regByFio[tnNormName(rp.name || '')] = rp;
     });
     list.forEach(function(en2) {
-        var rp = regByFio[tnNormName(en2.name)] || {};
+        var rp = (tVal.registeredPlayers || {})[en2.pid] || regByFio[tnNormName(en2.name)] || {};
         var hcp = (rp.handicap != null && rp.handicap !== '') ? rp.handicap : en2.hcpRaw;
         var gender = (typeof pestovoNormGender === 'function')
             ? pestovoNormGender(rp.gender || en2.gender || 'men')
@@ -1025,7 +1026,7 @@ function renderTnLeaderboard(tnId) {
     var matchRecord = {};
     matchRounds.forEach(function(r) {
         (typeof pestovoRoundMatches === 'function' ? pestovoRoundMatches(r) : []).forEach(function(m) {
-            if (!m.status || m.status.state !== 'final') return;
+            if (!m.status || m.status.state !== 'final' || !m.status.lead) return;
             var won = m.status.lead > 0 ? m.a : m.b;
             var lost = m.status.lead > 0 ? m.b : m.a;
             won.forEach(function(p) {
@@ -1110,17 +1111,6 @@ function renderTnLeaderboard(tnId) {
     if (guests.list.length && !lbHasGuestDiv) {
         lbTabs.push({ key: '__guests', label: en ? 'Guests' : 'Гости', count: guests.list.length, icon: 'fa-user-tie' });
     }
-    // Вид 3 (раздельные таблицы по полу) местами управляет сам: общая
-    // разбивка по дивизионам не должна пересчитывать его места.
-    if (gs !== '3') {
-        buckets.forEach(function(b) {
-            b.list.sort(tnLbSort);
-            tnAssignPositions(b.list);
-        });
-    }
-
-    tnScBuildCards(tnId, tVal, list);
-
     var statusLine = anyLive
         ? '<span class="tn-lb-live"><span class="tn-lb-dot"></span>' + (en ? 'LIVE — scores update instantly' : 'LIVE — счёт обновляется мгновенно') + '</span>'
         : (tVal.status === 'completed'
@@ -1143,7 +1133,6 @@ function renderTnLeaderboard(tnId) {
     var allSorted = mainList.slice().sort(tnLbSort);
     // Общий (смешанный) пересчёт мест — не для вида 3: там свои места
     // внутри каждого пола, и смешанный их затрёт.
-    if (gs !== '3') tnAssignPositions(allSorted);
     if (curLbTab === 'all') {
         buckets = [{ div: null, list: allSorted, singleAll: true }];
     }
@@ -1151,6 +1140,10 @@ function renderTnLeaderboard(tnId) {
         ? buckets.filter(function(b) { return b.list.length > 0; })
         : tnFilterByTab(tnId, buckets, guests.list).show.filter(function(b) { return b.list.length > 0; });
     if (!lbShown.length) lbShown = buckets.filter(function(b) { return b.list.length > 0; });
+    // Одна и та же запись игрока используется таблицей и модальным окном.
+    // Проставляем место только после выбора видимой группы.
+    if (gs !== '3') lbShown.forEach(function(b) { tnAssignPositions(b.list.sort(tnLbSort)); });
+    tnScBuildCards(tnId, tVal, list);
     if (groupsVisibleLB && gs !== '3') html += tnTabsHtml(tnId, lbTabs);
 
     // Вид по полу №2 — вкладки «Все / Мужчины / Девушки»: места считаются
@@ -1206,7 +1199,7 @@ function renderTnLeaderboard(tnId) {
             b.list.forEach(function(en2, i) {
                 var posHtml = tnLbPosHtml(en2, true);
                 var fioKey = tnJsStr(en2.key || tnFioKey({ name: en2.name }, en2.pid));
-                var thru = en2.holes > 0 ? en2.holes + '/18' : '—';
+                var thru = en2.holes > 0 ? en2.holes + '/' + en2.holeCount : '—';
                 html += '<div class="tn-lb-card" data-act="tnScOpen" data-arg="' + escapeHtml(tnId) + '" data-arg2="' + escapeHtml(fioKey) + '">';
                 html += '<div class="tn-lb-card-top"><span class="tn-lb-card-pos">' + posHtml + '</span>' +
                     (en2.live ? '<span class="tn-lb-live"><span class="tn-lb-dot"></span>LIVE</span>' : '') +
@@ -1227,14 +1220,14 @@ function renderTnLeaderboard(tnId) {
             b.list.forEach(function(en2, i) {
                 var posHtml = tnLbPosHtml(en2, false);
                 var fioKey = tnJsStr(en2.key || tnFioKey({ name: en2.name }, en2.pid));
-                var progress = Math.min(100, Math.round((en2.holes/18)*100));
+                var progress = Math.min(100, Math.round((en2.holes/en2.holeCount)*100));
                 var toParCls = scoreClass(en2.toPar);
                 html += '<div class="tn-lb-live-row' + (en2.live ? ' is-live' : '') + '" data-act="tnScOpen" data-arg="' + escapeHtml(tnId) + '" data-arg2="' + escapeHtml(fioKey) + '">';
                 html += '<div class="tn-lb-live-pos">' + (en2.position ? '<b>' + en2.position + '</b><span>' + tnLbPosMedal(en2) + '</span>' : '<b class="tn-no-rank">—</b>') + '</div>';
                 html += '<div class="tn-lb-live-main">';
                 html += '<div class="tn-lb-live-name">' + escapeHtml(en2.dispName) + '</div>';
                 html += '<div class="tn-lb-live-bar"><div class="tn-lb-live-fill" style="width:' + progress + '%;"></div></div>';
-                html += '<div class="tn-lb-live-meta">' + en2.holes + '/18 · ' + fmtTeePill(en2.tee) + (en2.rp && en2.rp.handicap!=null ? ' · HCP ' + fmtExactHcp(en2.rp.handicap) : '') + '</div>';
+                html += '<div class="tn-lb-live-meta">' + en2.holes + '/' + en2.holeCount + ' · ' + fmtTeePill(en2.tee) + (en2.rp && en2.rp.handicap!=null ? ' · HCP ' + fmtExactHcp(en2.rp.handicap) : '') + '</div>';
                 html += '</div>';
                 html += '<div class="tn-lb-live-scores">';
                 html += '<div class="tn-lb-live-toPar ' + toParCls + '">' + (en2.holes > 0 ? fmtScore(en2.toPar) : '—') + '</div>';
@@ -1362,6 +1355,7 @@ function tnScBuildCards(tnId, tVal, list) {
         }).filter(function(x) { return x.block; });
 
         totals.toPar = totals.holes ? totals.gross - totals.par : null;
+        totals.holeCount = en2.holeCount;
         totals.netToPar = totals.holes ? totals.net - totals.par : null;
 
         // Раунды упорядочиваем по времени старта (ключи Firebase идут в

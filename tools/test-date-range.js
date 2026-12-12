@@ -65,7 +65,7 @@ eq(sandbox.dateInputToStartTs(''), null, 'dateInputToStartTs("") = null');
 eq(sandbox.dateInputToStartTs('мусор'), null, 'dateInputToStartTs(мусор) = null');
 eq(sandbox.dateInputToEndTs(null), null, 'dateInputToEndTs(null) = null');
 eq(sandbox.tsToDateInputValue(new Date(2026, 0, 5).getTime()), '2026-01-05', 'tsToDateInputValue — локальная дата с нулями');
-eq(sandbox.tsToDateInputValue(0), '', 'tsToDateInputValue(0) = пусто');
+eq(sandbox.tsToDateInputValue(0), '1970-01-01', 'tsToDateInputValue(0) — epoch как локальная дата (нужно roundtrip-гарде dateInputToStartTs)');
 
 // ── Пресеты ───────────────────────────────────────────────────────────────
 const today = sandbox.datePresetRange('today');
@@ -97,7 +97,7 @@ const range = { from: new Date(2026, 8, 15).getTime(), to: null, active: true };
 eq(sandbox.filterEntriesByDateRange(entries, range).map(function (e) { return e[0]; }), ['b'], 'фильтр «с 15.09»: только более поздние с датой');
 eq(sandbox.filterEntriesByDateRange(entries, { from: null, to: null, active: false }).length, 3, 'неактивный фильтр пропускает все записи');
 eq(sandbox.filterEntriesByDateRange(entries, { from: sep1, to: sep2, active: true }).map(function (e) { return e[0]; }), ['a', 'b'], 'границы включаются');
-eq(sandbox.getRoundFilterTs({ createdAt: 123 }), 123, 'getRoundFilterTs: fallback на createdAt');
+eq(sandbox.getRoundFilterTs({ createdAt: 123 }), 123000, 'getRoundFilterTs: fallback на createdAt, legacy-секунды нормализуются к мс');
 eq(sandbox.getRoundFilterTs(null), 0, 'getRoundFilterTs(null) = 0');
 
 // ── initDateRangeFilter: виджет, пресеты, сводка, смена языка ─────────────

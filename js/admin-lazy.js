@@ -50,12 +50,11 @@
     }
 
     function inject(src) {
-        return new Promise(function (resolve, reject) {
-            if (!src) { resolve(); return; }
-            if (src.indexOf('xlsx') !== -1 && root.XLSX) { resolve(); return; }
-            var key = src.split('?')[0];
-            if (injectedSrc[key]) { resolve(); return; }
-            injectedSrc[key] = true;
+        if (!src || (src.indexOf('xlsx') !== -1 && root.XLSX)) return Promise.resolve();
+        var key = src.split('?')[0];
+        if (injectedSrc[key]) return injectedSrc[key];
+        // Share the pending request, not a boolean that implies success.
+        injectedSrc[key] = new Promise(function (resolve, reject) {
             var s = root.document.createElement('script');
             s.src = src;
             s.async = false;
@@ -64,7 +63,11 @@
                 reject(new Error('Не удалось загрузить ' + src));
             };
             root.document.head.appendChild(s);
+        }).catch(function (error) {
+            delete injectedSrc[key];
+            throw error;
         });
+        return injectedSrc[key];
     }
 
     function loadGroup(name) {

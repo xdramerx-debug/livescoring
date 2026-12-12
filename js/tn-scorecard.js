@@ -140,7 +140,7 @@ function tnScHeadHtml(card, variant) {
     if (card.divName) meta += '<span class="tnsc-chip tnsc-chip-div"><i class="fas fa-layer-group"></i> ' + tnScL('Группа:', 'Group:') + ' ' + tnScEsc(card.divName) + '</span>';
     if (card.groupLabel) meta += '<span class="tnsc-chip tnsc-chip-flight"><i class="fas fa-users"></i> ' + tnScEsc(card.groupLabel) + (card.startHole ? ' · ' + tnScL('лунка ', 'hole ') + card.startHole : '') + '</span>';
     if (card.startTimeTxt) meta += '<span class="tnsc-chip"><i class="fas fa-clock"></i> ' + tnScEsc(card.startTimeTxt) + '</span>';
-    if (card.teeTxt) meta += '<span class="tnsc-chip">' + tnScL('ТИ:', 'Tees:') + ' ' + card.teeTxt + '</span>';
+    if (card.teeTxt) meta += '<span class="tnsc-chip">' + tnScL('ТИ:', 'Tees:') + ' ' + tnScEsc(card.teeTxt) + '</span>';
     if (card.markerName) meta += '<span class="tnsc-chip"><i class="fas fa-user-check"></i> ' + tnScL('маркирует: ', 'marks: ') + tnScEsc(card.markerName) + '</span>';
 
     // Точный (HI) и полевой (игровой) гандикап показываются всегда вместе;
@@ -174,7 +174,7 @@ function tnScTotalsHtml(card) {
         return '<div class="tnsc-tile' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b>' + value + '</b></div>';
     }
     return '<div class="tnsc-tiles">' +
-        tile(tnScL('Лунок', 'Holes'), (t.holes || 0) + '/18', '') +
+        tile(tnScL('Лунок', 'Holes'), (t.holes || 0) + '/' + (t.holeCount || 18), '') +
         tile(tnScL('Гросс', 'Gross'), (t.gross || 0) + (t.toPar !== null && t.toPar !== undefined ? ' (' + tnScFmtPlus(t.toPar) + ')' : ''), '') +
         tile(tnScL('Нетто', 'Net'), (t.net || 0) + (t.netToPar !== null && t.netToPar !== undefined ? ' (' + tnScFmtPlus(t.netToPar) + ')' : ''), 'tnsc-tile-net') +
         tile(tnScL('Стейблфорд', 'Stableford'), (t.stbl || 0), 'tnsc-tile-stbl') +

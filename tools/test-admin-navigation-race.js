@@ -7,9 +7,17 @@ const { JSDOM } = require('jsdom');
     const w = dom.window;
     // Exercise the actual navigation functions without booting Firebase.
     const source = fs.readFileSync('js/admin.js', 'utf8');
-    const start = source.indexOf('var adminTabGeneration = 0;');
-    const end = source.indexOf('\n}\n', start) + 3;
-    w.eval(source.slice(start, end));
+    const anchor = 'var adminTabGeneration = 0;';
+    const anchorIdx = source.indexOf(anchor);
+    assert(anchorIdx >= 0, 'якорь adminTabGeneration найден в js/admin.js');
+    // Якорь инициализируется в начале файла (ранние вызовы hideAdminPanel),
+    // а switchTab объявлен ниже — вырезаем два куска отдельно: строку якоря
+    // и саму функцию до её завершающей скобки уровня модуля.
+    const fnStart = source.indexOf('function switchTab(', anchorIdx);
+    assert(fnStart >= 0, 'function switchTab найдена после якоря');
+    const fnEnd = source.indexOf('\n}\n', fnStart) + 3;
+    assert(fnEnd > fnStart, 'тело switchTab извлечено');
+    w.eval(anchor + '\n' + source.slice(fnStart, fnEnd));
     const pending = {};
     w.pestovoEnsureAdminTab = tab => new Promise(resolve => { pending[tab] = resolve; });
     const applied = [];

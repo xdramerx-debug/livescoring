@@ -114,9 +114,12 @@ function lbCompareRows(a, b) {
         var bn = String(b.name || '').toLowerCase();
         return lbSortDir === 'desc' ? bn.localeCompare(an) : an.localeCompare(bn);
     }
+    if (!a.holesPlayed && !b.holesPlayed) return 0;
+    if (!a.holesPlayed || !b.holesPlayed) return a.holesPlayed ? -1 : 1;
     var av = a[lbSortKey];
     var bv = b[lbSortKey];
-    if (av === null || av === undefined) return 1;
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
     if (bv === null || bv === undefined) return -1;
     return lbSortDir === 'desc' ? (bv - av) : (av - bv);
 }
@@ -165,9 +168,9 @@ function lbMergedRounds() {
         if (!obj || typeof obj !== 'object') return;
         Object.keys(obj).forEach(function (id) { out[id] = obj[id]; });
     };
+    merge(lbRemoteRounds); // Разовая дочитка не должна перекрывать живые данные.
     merge(lbWindowData);
     merge(lbActiveData);
-    merge(lbRemoteRounds);
     return out;
 }
 
@@ -465,23 +468,11 @@ function renderRound(id, r) {
     var order = getRoundOrder(r);
 
     var list = Object.entries(players).filter(function(pe) {
-        return !(typeof isPlayerDeleted === 'function' && isPlayerDeleted(pe[0], pe[1] && pe[1].name));
+        return pe[1] && !(typeof isPlayerDeleted === 'function' && isPlayerDeleted(pe[0], pe[1].name));
     }).map(function(pe) {
         var pid = pe[0], p = pe[1], sc = p.scores || {};
         var pTee = (p && p.tee) || r.tee || 'wh';
         var stats = calcRoundStats(sc, p.fieldHcp || 0, p.exactHcp || 0, order);
-        // Берди и иглы считаем из сохранённых счётов: это то, что игрок
-        // хочет видеть в строке сразу, без раскрытия карточки.
-        var birdies = 0, eagles = 0;
-        // holePar приходит из бандла-модуля, поэтому на всякий случай
-        // проверяем тип: если данных о лунках ещё нет, считаем пар = 4.
-        var parOf = (typeof holePar === 'function') ? holePar : function () { return 4; };
-        Object.keys(sc || {}).forEach(function (h) {
-            var v = parseInt(sc[h], 10);
-            if (!v || v < 1) return;
-            var d = v - parOf(h);
-            if (d <= -2) eagles++; else if (d === -1) birdies++;
-        });
         return {
             pid: pid,
             name: p.name,
@@ -496,8 +487,8 @@ function renderRound(id, r) {
             holesPlayed: stats.holesPlayed, 
             holeCount: getRoundHoleCount(r),
             currentHole: stats.currentHole,
-            birdies: birdies,
-            eagles: eagles
+            birdies: stats.birdies,
+            eagles: stats.eagles
         };
     });
 
@@ -510,16 +501,12 @@ function renderRound(id, r) {
         return a.toPar - b.toPar;
     });
 
-    var pos = 1;
     placeList.forEach(function(p, i) {
-        if (i > 0 && p.toPar === placeList[i - 1].toPar) { 
-            p.position = placeList[i - 1].position; 
-            p.tied = true; 
-        } else { 
-            p.position = pos; 
-            p.tied = false; 
-        }
-        pos++;
+        var prev = placeList[i - 1];
+        var tied = prev && p.toPar === prev.toPar;
+        p.position = p.toPar == null ? null : (tied ? prev.position : i + 1);
+        p.tied = p.position != null && !!tied;
+        if (p.tied) prev.tied = true;
     });
 
     // Порядок строк на экране: по выбранному столбцу (по умолчанию — как
@@ -541,7 +528,7 @@ function renderRound(id, r) {
     var rows = list.map(function(p) {
         roundBirdies += p.birdies || 0;
         roundEagles += p.eagles || 0;
-        var posCls = p.position <= 3 ? 'lb-' + p.position : '';
+        var posCls = p.position && p.position <= 3 ? 'lb-' + p.position : '';
         var isFin = typeof isPlayerFinishedRound === 'function' && isPlayerFinishedRound(r, p.pid);
         var holeInfo = (isFin || p.holesPlayed >= (p.holeCount || 18)) ? 'F' : (p.currentHole ? (isEn ? 'Hole #' : 'лунка №') + p.currentHole : '—');
         var gross = p.gross || '—';
@@ -571,7 +558,7 @@ function renderRound(id, r) {
                 '</div></div>';
         }
         return '<div class="rlb-row" role="row" data-act="openPlayerProfileModal" data-arg="' + escapeHtml(p.pid) + '" data-arg2="' + escapeHtml(id) + '">' +
-            '<span class="rlb-pos ' + posCls + '" role="cell">' + (p.tied ? 'T' : '') + p.position + '</span>' +
+            '<span class="rlb-pos ' + posCls + '" role="cell">' + (p.tied ? 'T' : '') + (p.position || '—') + '</span>' +
             '<div class="rlb-player" role="cell">' + fmtUserAvatar(p, 28) +
             '<div class="rlb-pcol"><div style="display:flex;align-items:center;min-width:0;"><span class="rlb-name">' + escapeHtml(privacyDisplayName(p, p.pid)) + '</span>' + pTeeBadge + bestBadge + '</div>' +
             '<span class="rlb-thru">' + holeInfo + '</span></div></div>' +
@@ -661,7 +648,7 @@ function renderRound(id, r) {
         '</div>';
     // Шапка — кнопка-сводка: по умолчанию карточка свёрнута (дата · имя ·
     // формат · время · ТИ и бейджи), тап разворачивает детали.
-    var isOpen = !!lbOpenRoundIds[id] || (lbFocusRoundId && String(id) === String(lbFocusRoundId));
+    var isOpen = Object.prototype.hasOwnProperty.call(lbOpenRoundIds, id) ? lbOpenRoundIds[id] : id === lbFocusRoundId;
     return '<div class="lwl-row lb-row' + (isLive ? ' lb-row-live' : '') + (isOpen ? ' lb-open' : '') + '" data-round-id="' + escapeHtml(id) + '">' +
         '<button type="button" class="lwl-toggle" data-act="toggleLbRound" data-self="1" data-arg="' + escapeHtml(id) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
         '<span class="lwl-name"><i class="fas ' + (isLive ? 'fa-flag' : 'fa-flag-checkered') + '"></i><span class="lwl-name-txt">' + fmtDate(ts) + '</span></span>' +

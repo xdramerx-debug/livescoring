@@ -8,7 +8,9 @@
     function str(value) { return value == null ? '' : String(value); }
     function num(value) {
         if (value == null || value === '') return null;
-        var parsed = parseFloat(str(value).replace(',', '.').replace('+', ''));
+        var text = str(value).trim().replace(',', '.');
+        var parsed = parseFloat(text);
+        if (text.charAt(0) === '+') parsed = -Math.abs(parsed);
         return isFinite(parsed) ? parsed : null;
     }
     function asMap(value) {

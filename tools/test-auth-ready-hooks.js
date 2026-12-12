@@ -107,7 +107,7 @@ for (const f of registrants) {
 // firebase-config.js по-прежнему дёргает единую точку входа (и только её).
 const cfg = fs.readFileSync(path.join(jsDir, 'firebase-config.js'), 'utf8');
 const cfgCalls = (cfg.match(/onAuthReady\(/g) || []).length;
-assert.strictEqual(cfgCalls, 3, 'js/firebase-config.js вызывает onAuthReady в трёх ветках (user+data, user без data, не авторизован)');
+assert.strictEqual(cfgCalls, 4, 'js/firebase-config.js вызывает onAuthReady в четырёх ветках (мастер без профиля, user+data, user без data, не авторизован)');
 assert.match(cfg, /typeof onAuthReady === 'function'/, 'вызов защищён проверкой доступности');
 assert.ok(!/pestovoOnAuthReady/.test(cfg), 'firebase-config.js не работает с реестром напрямую — только через onAuthReady');
 

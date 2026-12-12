@@ -39,7 +39,7 @@
     function teeOf(t, p) {
         var id = core().divisionOf(p._key, t.divisions);
         var d = division(t, id);
-        return (d && d.tee) || 'wh';
+        return (d && d.tee) || p.tee || t.tee || 'wh';
     }
     function liveHi(p) { return p.handicap == null ? null : p.handicap; }
     function cardOf(t, p, dayId) {

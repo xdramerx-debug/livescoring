@@ -99,7 +99,8 @@ ok(!deliv['.read'] || deliv['.read'] === false,
 
 // ── 2. Права на запись игровых веток (находка 2) ──────────────────────────
 const markers = rules.markers || {};
-ok(!markers['.write'], '/markers: нет записи на уровне ветки');
+ok(markers['.write'] === rules.scoreAudit['.write'] && /&& !newData\.exists\(\)$/.test(markers['.write']),
+    '/markers: на уровне ветки разрешена только административная очистка');
 const holeRule = ((((markers['$rid'] || {})['$pid'] || {})['$hole']) || {});
 ok(typeof holeRule['.write'] === 'string' && holeRule['.write'].length > 0,
     '/markers/$rid/$pid/$hole.write: запись только на листе');

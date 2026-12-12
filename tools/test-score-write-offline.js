@@ -56,7 +56,7 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     const dbUpdates = [];
     window.db = {
         ref: _path => ({
-            once: () => Promise.resolve({ val: () => ({ players: { p2: { name: 'Player 2', scores: {} } } }) }),
+            once: () => Promise.resolve({ val: () => _path === 'rounds/r1' ? { players: { p2: { name: 'Player 2', scores: {} } } } : null }),
             update: updates => { dbUpdates.push(updates); return Promise.resolve(); }
         })
     };
@@ -75,6 +75,33 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
     assert.strictEqual(dbUpdates.length, 2);
     assert.strictEqual(dbUpdates[1]['tournaments/tn1/scores/d1/p2/5'], 4);
 
+    const action = { roundId:'r1', requestId:'replay', actorPlayerId:'m',
+        operations:[{kind:'marker',playerId:'p2',hole:5,score:null}] };
+    let round = { players:{ p2:{ markedBy:'m', scores:{5:4}, markerScores:{m:{5:4}} } } };
+    let attempts = 0;
+    window.db.ref = () => ({
+        once: async () => ({ val: () => structuredClone(round) }),
+        update: async data => { attempts++; dbUpdates.push(data); }
+    });
+    await window.pestovoScoreSendDirect(action);
+    assert.strictEqual(dbUpdates[2]['rounds/r1/players/p2/verified/5'], 'pending');
+    assert.strictEqual(dbUpdates[2]['rounds/r1/players/p2/holeTimes/5'], undefined);
+    round._scoreAuditIds = { replay:123 };
+    assert.strictEqual((await window.pestovoScoreSendDirect(action)).duplicate, true);
+    assert.strictEqual(attempts, 1, 'повторная отправка не перезаписывает исправленный результат');
+    round = null;
+    await assert.rejects(window.pestovoScoreSendDirect(action), {code:'not-found'});
+    assert.strictEqual(attempts, 1, 'не создаём удалённый раунд заново');
+    round = { players:{p2:{markedBy:'m'}} };
+    action.operations = [{kind:'score',playerId:'p2',hole:5,score:4},{kind:'marker',playerId:'p2',hole:5,score:4}];
+    await window.pestovoScoreSendDirect(action);
+    assert.strictEqual(dbUpdates[3]['rounds/r1/players/p2/verified/5'], true);
+    window.db.ref = () => ({
+        once: async () => ({val: () => structuredClone(round)}),
+        update: async () => { attempts++; throw new Error('write rejected'); }
+    });
+    await assert.rejects(window.pestovoScoreSendDirect(action), /write rejected/);
+    assert.strictEqual(attempts, 3, 'отказ записи не приводит к повтору без данных игроков');
     await tick();
     console.log('Score write: offline, QR, ordered replay, network failures and direct fallback passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

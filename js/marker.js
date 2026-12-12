@@ -1,6 +1,7 @@
 var mkRid = null, mkPid = null, mkRound = null;
 var mkHole = 1, mkScore = 0, mkScores = {}, mkPScores = {};
 var mkChanging = false;
+var mkDraft = false; // Do not overwrite local input on unrelated round snapshots.
 var mkSaving = false;
 var mkPaceTimer = null;
 
@@ -40,6 +41,13 @@ pestovoOnAuthReady(function (user, data) {
 });
 
 var mkLoadStarted = false;
+var mkScoresLoaded = false;
+function mkSelectResumeHole() {
+    if (mkChanging || mkSaving || mkDraft || !mkRound || !mkRound.players || !mkRound.players[mkPid]) return;
+    var order = getRoundOrder(mkRound);
+    var resume = typeof getSavedResumeHole === 'function' ? getSavedResumeHole(mkRid, mkPid, order, mkRound.players[mkPid]) : null;
+    mkHole = resume || order.find(function(h) { return !(parseInt(mkScores[h], 10) >= 1); }) || order[order.length - 1];
+}
 function loadMk() {
     if (mkLoadStarted) return;
     mkLoadStarted = true;
@@ -61,7 +69,7 @@ function loadMk() {
         var playerTee = (pl && pl.tee) || (mkRound && mkRound.tee) || 'wh';
         var prefix = (typeof t === 'function' ? t('marker_for') : 'Marker for');
         var titleEl = mkGet('mk-title'); if (titleEl) titleEl.textContent = prefix + ': ' + (pl.name || (typeof t === 'function' ? t('player') : 'Player'));
-        var subEl = mkGet('mk-sub'); if (subEl) subEl.textContent = (typeof t === 'function' ? t('tee_select') : 'Tee') + ': ' + (typeof fmtTeePill === 'function' ? fmtTeePill(playerTee) : playerTee);
+        var subEl = mkGet('mk-sub'); if (subEl) subEl.textContent = (typeof t === 'function' ? t('tee_select') : 'Tee') + ': ' + (typeof pestovoTeeLabel === 'function' ? pestovoTeeLabel(playerTee) : playerTee);
         mkPScores = pl.scores || {};
         if (typeof renderPaceAssistant === 'function') { try{ renderPaceAssistant('mk-pace-assistant', mkRound); }catch (e) { console.warn("[silent]", e); } }
         if (typeof listenForOfficialCallState === 'function') {
@@ -78,25 +86,13 @@ function loadMk() {
             }catch (e) { console.warn("[silent]", e); }
         }
 
-        if (!mkChanging) {
-            var order = (typeof getRoundOrder === 'function' ? getRoundOrder(mkRound) : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]);
-            var savedResumeHole = (typeof getSavedResumeHole === 'function' ? getSavedResumeHole(mkRid, mkPid, order, pl) : null);
-            if (savedResumeHole) {
-                mkHole = savedResumeHole;
-            } else {
-                var found = false;
-                for (var i = 0; i < order.length; i++) {
-                    if (!(parseInt(mkScores[order[i]]) >= 1)) { mkHole = order[i]; found = true; break; }
-                }
-                if (!found) mkHole = order[order.length - 1];
-            }
-        }
+        mkSelectResumeHole();
 
         // Во время ввода/записи полную перерисовку не запускаем (см. scorer.js):
         // каждый set() возвращается в listener и на быстрых нажатиях замораживал страницу.
         if (!mkChanging && !mkSaving) {
             if (typeof buildHoles === 'function') buildHoles();
-            if (typeof renderHole === 'function') renderHole();
+            if (!mkDraft && typeof renderHole === 'function') renderHole();
             if (typeof renderSum === 'function') renderSum();
             if (typeof checkVerify === 'function') checkVerify();
         }
@@ -104,7 +100,13 @@ function loadMk() {
 
     try{
         db.ref('markers/' + mkRid + '/' + mkPid).on('value', function(sn) {
+            var first = !mkScoresLoaded;
             mkScores = sn.val() || {};
+            mkScoresLoaded = true;
+            if (mkRound && mkRound.players && mkRound.players[mkPid] && !mkDraft && !mkChanging && !mkSaving) {
+                if (first) mkSelectResumeHole();
+                renderHole();
+            }
             if (typeof buildHoles === 'function') buildHoles();
             if (typeof renderSum === 'function') renderSum();
             if (typeof checkVerify === 'function') checkVerify();
@@ -140,8 +142,14 @@ function buildHoles() {
 }
 
 function goMk(h) {
+    if (mkSaving) return;
+    h = Number(h);
+    if (!Number.isInteger(h) || h < 1 || h > 18) return;
+    if (typeof getRoundOrder === 'function' && getRoundOrder(mkRound).indexOf(h) < 0) return;
     mkChanging = true;
+    mkDraft = false;
     mkHole = h; mkScore = 0;
+    buildHoles();
     if (typeof rememberResumeHole === 'function') rememberResumeHole(mkRid, mkPid, h);
     if (typeof renderHole === 'function') renderHole();
     if (typeof checkVerify === 'function') checkVerify();
@@ -158,6 +166,7 @@ function renderHole() {
         pid: mkPid,
         get: mkGet,
         ids: { hole: 'mk-hole', par: 'mk-par' },
+        scores: mkScores,
         setScore: function (v) { mkScore = v; },
         update: updDisp
     });
@@ -166,8 +175,11 @@ function renderHole() {
 }
 
 function adjMk(d) {
+    if (mkSaving) return;
     d = parseInt(d, 10);
-    mkScore = Math.max(1, Math.min(15, mkScore + d));
+    if (!Number.isFinite(d)) return;
+    mkDraft = true;
+    mkScore = Math.max(1, Math.min(20, mkScore + d));
     if (typeof vib === 'function') vib();
     if (typeof updDisp === 'function') updDisp();
     if (typeof animateScoreElement === 'function') animateScoreElement('mk-disp');
@@ -215,7 +227,7 @@ function mkSetSaving(on) {
 // Игрок, за которого вводит маркер, уже сдал карточку — подтверждение по
 // закрытой карточке не принимается (см. scorer.js).
 function mkTargetClosed() {
-    if (!mkRound || !mkPid) return false;
+    if (!mkRound || !mkPid || !mkRound.players || !mkRound.players[mkPid]) return true;
     if (typeof isPlayerFinishedRound === 'function' && isPlayerFinishedRound(mkRound, mkPid)) return true;
     if (typeof isRoundOpenForScoring === 'function') return !isRoundOpenForScoring(mkRound, Date.now(), mkPid);
     return false;
@@ -246,14 +258,17 @@ function mkSaveStatus(ru, en) {
 }
 
 function saveMk() {
+    if (mkScore < 1) { if (typeof toast === 'function' && typeof t === 'function') toast(t('msg_score_min'), 'error'); return; }
     // Защита от «пулемётного» нажатия кнопки (см. scorer.js).
     if (mkSaving) return;
+    if (mkRound && mkRound.paused) { toast(t('round_paused'), 'error'); return; }
     if (mkTargetClosed()) { mkClosedMessage(); return; }
     var parForGuard = typeof holePar === 'function' ? holePar(mkHole) : 4;
     if (typeof pestovoConfirmUnusualScore === 'function' && !saveMk._confirmed &&
         typeof pestovoScoreIsUnusual === 'function' && pestovoScoreIsUnusual(mkScore, parForGuard)) {
-        pestovoConfirmUnusualScore(mkScore, parForGuard, mkHole).then(function (ok) {
-            if (!ok) return;
+        var check = { rid: mkRid, pid: mkPid, hole: mkHole, score: mkScore };
+        pestovoConfirmUnusualScore(check.score, parForGuard, check.hole).then(function (ok) {
+            if (!ok || check.rid !== mkRid || check.pid !== mkPid || check.hole !== mkHole || check.score !== mkScore) return;
             saveMk._confirmed = true;
             try { saveMk(); } finally { saveMk._confirmed = false; }
         });
@@ -263,40 +278,44 @@ function saveMk() {
     mkSetSaving(true);
     mkSaveStatus('Отправляем счёт…', 'Sending score…');
     mkChanging = true;
+    var savedScore = mkScore;
     var savedHole = mkHole;
     var markerActor = (mkRound.players[mkPid] && mkRound.players[mkPid].markedBy) ||
         (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) || null;
-    var p = pestovoScoreWrite(mkRid, [{kind:'marker',playerId:mkPid,hole:savedHole,score:mkScore}], markerActor);
+    var p = pestovoScoreWrite(mkRid, [{kind:'marker',playerId:mkPid,hole:savedHole,score:savedScore}], markerActor);
     p.then(function(res) {
+        mkDraft = false;
         if (res && res.offline) {
             mkSaveStatus('Лунка ' + savedHole + ': сохранено на устройстве, ожидает отправки.', 'Hole ' + savedHole + ': saved on this device, waiting to send.');
             var pendingOrder = getRoundOrder(mkRound);
             var pendingIdx = pendingOrder.indexOf(savedHole);
             if (pendingIdx >= 0 && pendingIdx < pendingOrder.length - 1) { mkHole = pendingOrder[pendingIdx + 1]; mkScore = 0; }
+            if (typeof rememberResumeHole === 'function') rememberResumeHole(mkRid, mkPid, mkHole);
             renderHole(); buildHoles(); renderSum();
             mkChanging = false; mkSetSaving(false);
             return;
         }
-        mkScores[savedHole] = mkScore;
+        mkScores[savedHole] = savedScore;
         var ps = parseInt(mkPScores[savedHole]) || 0;
         var langIsEn = (typeof currentLang !== 'undefined' && currentLang === 'en');
-        if (ps >= 1 && ps === mkScore) {
+        if (ps >= 1 && ps === savedScore) {
             mkSaveStatus('Лунка ' + savedHole + ': сохранено на сервере, счёт совпадает с игроком.', 'Hole ' + savedHole + ': saved on server, matches the player.');
 
-            if (typeof toast === 'function') toast(langIsEn ? ('✅ <b>Hole ' + escapeHtml(savedHole) + ' confirmed:</b> ' + escapeHtml(mkScore)) : ('✅ <b>Лунка ' + escapeHtml(savedHole) + ' подтверждена:</b> ' + escapeHtml(mkScore) + ' уд.'), 'success', { html: true });
+            if (typeof toast === 'function') toast(langIsEn ? ('✅ <b>Hole ' + escapeHtml(savedHole) + ' confirmed:</b> ' + escapeHtml(savedScore)) : ('✅ <b>Лунка ' + escapeHtml(savedHole) + ' подтверждена:</b> ' + escapeHtml(savedScore) + ' уд.'), 'success', { html: true });
             if (typeof vib === 'function') vib([50, 50]);
         } else if (ps >= 1) {
             mkSaveStatus('Лунка ' + savedHole + ': сохранено на сервере, счёт не совпадает — проверьте.', 'Hole ' + savedHole + ': saved on server, mismatch — please check.');
 
-            if (typeof toast === 'function') toast(langIsEn ? ('⚠️ <b>Mismatch on hole ' + escapeHtml(savedHole) + '!</b><br>Player: <b>' + escapeHtml(ps) + '</b>, marker (you): <b>' + escapeHtml(mkScore) + '</b>') : ('⚠️ <b>Несовпадение на лунке ' + escapeHtml(savedHole) + '!</b><br>Игрок: <b>' + escapeHtml(ps) + '</b>, маркер (вы): <b>' + escapeHtml(mkScore) + '</b>'), 'error', { html: true });
+            if (typeof toast === 'function') toast(langIsEn ? ('⚠️ <b>Mismatch on hole ' + escapeHtml(savedHole) + '!</b><br>Player: <b>' + escapeHtml(ps) + '</b>, marker (you): <b>' + escapeHtml(savedScore) + '</b>') : ('⚠️ <b>Несовпадение на лунке ' + escapeHtml(savedHole) + '!</b><br>Игрок: <b>' + escapeHtml(ps) + '</b>, маркер (вы): <b>' + escapeHtml(savedScore) + '</b>'), 'error', { html: true });
         } else {
             mkSaveStatus('Лунка ' + savedHole + ': сохранено на сервере, ждём игрока.', 'Hole ' + savedHole + ': saved on server, waiting for player.');
-            if (typeof toast === 'function') toast(langIsEn ? ('👁️ <b>Hole ' + escapeHtml(savedHole) + ':</b> marker score <b>' + escapeHtml(mkScore) + '</b> saved. Waiting for player.') : ('👁️ <b>Лунка ' + escapeHtml(savedHole) + ':</b> счёт маркера <b>' + escapeHtml(mkScore) + '</b> сохранён. Ждём игрока.'), 'info', { html: true });
+            if (typeof toast === 'function') toast(langIsEn ? ('👁️ <b>Hole ' + escapeHtml(savedHole) + ':</b> marker score <b>' + escapeHtml(savedScore) + '</b> saved. Waiting for player.') : ('👁️ <b>Лунка ' + escapeHtml(savedHole) + ':</b> счёт маркера <b>' + escapeHtml(savedScore) + '</b> сохранён. Ждём игрока.'), 'info', { html: true });
             if (typeof vib === 'function') vib();
         }
         var order = (typeof getRoundOrder === 'function' ? getRoundOrder(mkRound) : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]);
         var idx = order.indexOf(savedHole);
         if (idx >= 0 && idx < order.length - 1) { mkHole = order[idx + 1]; mkScore = 0; }
+        if (typeof rememberResumeHole === 'function') rememberResumeHole(mkRid, mkPid, mkHole);
         if (typeof renderHole === 'function') renderHole();
         if (typeof buildHoles === 'function') buildHoles();
         if (typeof renderSum === 'function') renderSum();

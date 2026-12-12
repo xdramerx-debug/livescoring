@@ -34,7 +34,7 @@
             if (d && (d.admin === true || d.role === 'admin')) return true;
         } catch (e) { console.warn('[silent]', e); }
         try {
-            return root.sessionStorage.getItem('pestovo_is_admin') === 'true';
+            return typeof root.pestovoMasterSessionActive === 'function' && root.pestovoMasterSessionActive();
         } catch (e) { return false; }
     }
     function isAdmin() { return computeAdmin(); }

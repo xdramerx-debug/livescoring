@@ -18,19 +18,19 @@ function dateInputToStartTs(value) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value === null || value === undefined ? '' : value).trim());
     if (!m) return null;
     var ts = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0, 0).getTime();
-    return isNaN(ts) ? null : ts;
+    return isNaN(ts) || tsToDateInputValue(ts) !== m[0] ? null : ts;
 }
 
 function dateInputToEndTs(value) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value === null || value === undefined ? '' : value).trim());
     if (!m) return null;
     var ts = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999).getTime();
-    return isNaN(ts) ? null : ts;
+    return isNaN(ts) || tsToDateInputValue(ts) !== m[0] ? null : ts;
 }
 
 // Timestamp -> значение для input[type=date] в локальной таймзоне пользователя.
 function tsToDateInputValue(ts) {
-    if (!ts) return '';
+    if (ts == null || ts === '') return '';
     var d = new Date(ts), mo = d.getMonth() + 1, da = d.getDate();
     return d.getFullYear() + '-' + (mo < 10 ? '0' : '') + mo + '-' + (da < 10 ? '0' : '') + da;
 }
@@ -38,7 +38,8 @@ function tsToDateInputValue(ts) {
 // Дата раунда для фильтра: время старта, а у старых записей без startTime — создание.
 function getRoundFilterTs(r) {
     if (!r || typeof r !== 'object') return 0;
-    return Number(r.startTime) || Number(r.createdAt) || 0;
+    var toMs = typeof normalizeTimestampMs === 'function' ? normalizeTimestampMs : Number;
+    return toMs(r.startTime) || toMs(r.createdAt) || 0;
 }
 
 // Быстрые пресеты периода. 'all' — пустые границы (без ограничения).
@@ -61,7 +62,7 @@ function readDateRange(fromEl, toEl) {
     var toValue = toEl ? (toEl.value || '') : '';
     var from = fromValue ? dateInputToStartTs(fromValue) : null;
     var to = toValue ? dateInputToEndTs(toValue) : null;
-    var invalid = (from !== null && to !== null && from > to);
+    var invalid = (!!fromValue && from === null) || (!!toValue && to === null) || (from !== null && to !== null && from > to);
     return {
         from: from, to: to, fromValue: fromValue, toValue: toValue,
         invalid: invalid,
@@ -88,7 +89,7 @@ function renderRoundsPeriodSummary(el, range, count, total, opts) {
     var html = '<i class="fas fa-calendar-check"></i> ';
     if (range && range.active) {
         var fromTxt = range.from !== null ? fmtDate(range.from) : (isEn ? 'the beginning' : 'с начала');
-        var toTxt = range.to !== null ? fmtDate(range.to) : (isEn ? 'today' : 'сегодня');
+        var toTxt = range.to !== null ? fmtDate(range.to) : (isEn ? 'no end date' : 'без ограничения');
         html += '<span class="rs-period">' + escapeHtml(fromTxt + ' — ' + toTxt) + '</span>' +
                 '<span class="rs-sep">·</span>' + t('rounds_found_label') + ': <b>' + count + '</b>';
         if (typeof total === 'number' && total !== count) {

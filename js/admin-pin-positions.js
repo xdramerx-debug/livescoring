@@ -1296,10 +1296,10 @@ function pinAdminRenderSummaryTable(draft) {
         
         html += '<tr>';
         html += '<td class="hole-number">' + i + '</td>';
-        html += '<td class="data-cell">' + (on || '—') + '</td>';
-        html += '<td class="data-cell">' + (side || '—') + '</td>';
-        html += '<td class="data-cell">' + (depth || '—') + '</td>';
-        html += '<td class="zone-cell"><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
+        html += '<td class="data-cell">' + escapeHtml(on || '—') + '</td>';
+        html += '<td class="data-cell">' + escapeHtml(side || '—') + '</td>';
+        html += '<td class="data-cell">' + escapeHtml(depth || '—') + '</td>';
+        html += '<td class="zone-cell"><span class="zone-badge ' + escapeHtml(zoneClass) + '">' + zoneLabel + '</span></td>';
         html += '</tr>';
     }
     html += '</tbody></table></div>';
@@ -1346,10 +1346,10 @@ function pinAdminRenderSummaryTable(draft) {
         
         html += '<tr>';
         html += '<td class="hole-number">' + i + '</td>';
-        html += '<td class="data-cell">' + (on || '—') + '</td>';
-        html += '<td class="data-cell">' + (side || '—') + '</td>';
-        html += '<td class="data-cell">' + (depth || '—') + '</td>';
-        html += '<td class="zone-cell"><span class="zone-badge ' + zoneClass + '">' + zoneLabel + '</span></td>';
+        html += '<td class="data-cell">' + escapeHtml(on || '—') + '</td>';
+        html += '<td class="data-cell">' + escapeHtml(side || '—') + '</td>';
+        html += '<td class="data-cell">' + escapeHtml(depth || '—') + '</td>';
+        html += '<td class="zone-cell"><span class="zone-badge ' + escapeHtml(zoneClass) + '">' + zoneLabel + '</span></td>';
         html += '</tr>';
     }
     html += '</tbody></table></div>';

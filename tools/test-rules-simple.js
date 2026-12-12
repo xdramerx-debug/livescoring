@@ -56,6 +56,11 @@ const writes = allWrites(rounds, 'rounds', [])
     .concat(allWrites(rules.appLogs, 'appLogs', []));
 
 for (const [pathStr, expr] of writes) {
+    // Массовое удаление маркеров не даёт права записывать ветку.
+    if (pathStr === 'markers' || pathStr === 'markers/$rid') {
+        assert.strictEqual(expr, rules.scoreAudit['.write'], 'только административная очистка');
+        continue;
+    }
     if (expr === 'auth != null') continue;
     const e = String(expr);
     // Ветка мастера турниров — второй способ входа (свои токены, без Firebase-

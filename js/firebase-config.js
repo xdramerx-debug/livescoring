@@ -78,10 +78,52 @@ try {
 } catch (e) { pestovoQrAuthPending = false; }
 
 
+// The signed claim, not a UID or a sessionStorage flag, controls the UI.
+// The database and callable functions independently enforce the same expiry.
+var pestovoMasterSession = null;
+function clearPestovoMasterSession() {
+    if (pestovoMasterSession) clearTimeout(pestovoMasterSession.timer);
+    pestovoMasterSession = null;
+}
+function pestovoMasterSessionActive() {
+    return !!(pestovoMasterSession && pestovoMasterSession.user === auth.currentUser &&
+        pestovoMasterSession.until > Date.now());
+}
+function verifyPestovoMasterSession(user) {
+    if (!user || user !== auth.currentUser || user.uid !== 'tournament-master') return Promise.resolve(false);
+    if (pestovoMasterSessionActive()) return Promise.resolve(true);
+    if (pestovoMasterSession && pestovoMasterSession.user === user && pestovoMasterSession.pending) return pestovoMasterSession.pending;
+    clearPestovoMasterSession();
+    var session = { user: user, until: 0 };
+    pestovoMasterSession = session;
+    session.pending = Promise.resolve().then(function () { return user.getIdTokenResult(); }).then(function (token) {
+        if (session !== pestovoMasterSession || user !== auth.currentUser) return false;
+        var claims = token && token.claims;
+        if (!claims || claims.tournamentMaster !== true || !Number.isFinite(claims.tournamentMasterUntil) || claims.tournamentMasterUntil <= Date.now()) return false;
+        session.until = claims.tournamentMasterUntil;
+        session.timer = setTimeout(function () {
+            if (session !== pestovoMasterSession || user !== auth.currentUser) return;
+            clearPestovoMasterSession();
+            if (typeof hideAdminPanel === 'function') hideAdminPanel();
+            auth.signOut().catch(function (err) { console.warn('[auth] master sign-out failed', err); });
+        }, session.until - Date.now());
+        return true;
+    }).catch(function (err) {
+        console.warn('[auth] master session unavailable', err);
+        return false;
+    }).finally(function () { session.pending = null; });
+    return session.pending;
+}
+
+var authProfileGeneration = 0;
 auth.onAuthStateChanged(function(user) {
+    var generation = ++authProfileGeneration;
+    if (pestovoMasterSession && pestovoMasterSession.user !== user) clearPestovoMasterSession();
     currentUser = user;
+    currentUserData = null;
     if (!user && pestovoQrAuthPending) {
         auth.signInAnonymously().catch(function(err) {
+            if (generation !== authProfileGeneration) return;
             pestovoQrAuthPending = false;
             console.error('[QR] Anonymous Firebase Auth is required', err);
             if (typeof toast === 'function') toast('QR-ввод недоступен: включите Anonymous Auth в Firebase.', 'error');
@@ -89,12 +131,21 @@ auth.onAuthStateChanged(function(user) {
         return;
     }
     pestovoQrAuthPending = false;
-    if (user) {
+    if (user && user.uid === 'tournament-master') {
+        // The master has no personal profile in users/.
+        verifyPestovoMasterSession(user).then(function () {
+            if (generation !== authProfileGeneration || auth.currentUser !== user) return;
+            if (typeof applyPageVisibilitySettings === 'function') applyPageVisibilitySettings();
+            if (typeof onAuthReady === 'function') onAuthReady(user, null);
+        });
+    } else if (user) {
         db.ref('users/' + user.uid).once('value').then(function(s) {
+            if (generation !== authProfileGeneration) return;
             currentUserData = s.val();
             if (typeof applyPageVisibilitySettings === 'function') applyPageVisibilitySettings();
             if (typeof onAuthReady === 'function') onAuthReady(user, currentUserData);
-        }).catch(function(err) {
+        }, function(err) {
+            if (generation !== authProfileGeneration) return;
             currentUserData = null;
             console.warn('[auth] user profile unavailable', err);
             if (typeof onAuthReady === 'function') onAuthReady(user, null);

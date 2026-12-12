@@ -1426,33 +1426,10 @@ function renderPlayHole() {
 
     var trackerEl = lGet('match-play-tracker-container');
     if (trackerEl) {
-        var mStatus = null;
-        var playersM = (curRoundData && curRoundData.players) || {};
-        var isMatchFmt = (typeof pestovoIsMatchFormat === 'function')
-            ? pestovoIsMatchFormat(curRoundData && curRoundData.format)
-            : (curRoundData && (curRoundData.format === 'Match Play 1v1' || curRoundData.format === 'Match Play 2v2'));
-        if (curRoundData && isMatchFmt && myTargetUid) {
-            var myScoresObj = (playersM[myUid] && playersM[myUid].scores) || {};
-            var targetScoresObj = (playersM[myTargetUid] && playersM[myTargetUid].scores) || {};
-            var myName = (playersM[myUid] && playersM[myUid].name) || (currentUserData && currentUserData.name) || 'Player 1';
-            var targetName = (playersM[myTargetUid] && playersM[myTargetUid].name) || 'Opponent';
-            var is2v2 = curRoundData.format === 'Match Play 2v2';
-            if (is2v2 && Object.keys(playersM).length >= 4 && typeof calcMatchPlayStatusSides === 'function') {
-                var oppPids = Object.keys(playersM).filter(function(pid) {
-                    return pid !== myUid && pid !== myTargetUid;
-                }).slice(0, 2);
-                if (oppPids.length) {
-                    var sideB = oppPids.map(function(pid) { return (playersM[pid] || {}).scores || {}; });
-                    var aName2 = myName + ' + ' + targetName;
-                    var bName2 = oppPids.map(function(pid) { return (playersM[pid] || {}).name || '—'; }).join(' + ');
-                    mStatus = calcMatchPlayStatusSides([myScoresObj, targetScoresObj], sideB, aName2, bName2);
-                }
-            }
-            if (!mStatus && typeof calcMatchPlayStatus === 'function') {
-                mStatus = calcMatchPlayStatus(myScoresObj, targetScoresObj, myName, targetName);
-            }
-        }
-        trackerEl.innerHTML = mStatus ? renderMatchPlayTrackerHTML(mStatus) : '';
+        var match = pestovoRoundMatches(curRoundData).find(function(pair) {
+            return pair.a.concat(pair.b).some(function(p) { return p.pid === myUid; });
+        });
+        trackerEl.innerHTML = match ? renderMatchPlayTrackerHTML(match.status) : '';
     }
 
     checkPlayVerification();
@@ -1472,11 +1449,11 @@ function adjScore(who, delta) {
     if (!canEditGroup) return;
     if (who === 'mark' && myTargetUid && typeof isPlayerFinishedRound === 'function' && isPlayerFinishedRound(curRoundData, myTargetUid)) return;
     if (who === 'my') {
-        myScore = Math.max(1, Math.min(15, myScore + delta));
+        myScore = Math.max(1, Math.min(20, myScore + delta));
         updScoreDisplay('my', myScore);
         animateScoreElement('my-disp');
     } else {
-        targetScore = Math.max(1, Math.min(15, targetScore + delta));
+        targetScore = Math.max(1, Math.min(20, targetScore + delta));
         updScoreDisplay('mark', targetScore);
         animateScoreElement('mark-disp');
     }
@@ -1522,7 +1499,7 @@ function editDualScore(who) {
     if (!(cur >= 1)) cur = (typeof holePar === 'function' ? holePar(playHole) : 4);
     var isEn = (typeof currentLang !== 'undefined' && currentLang === 'en');
     dualEditing[who] = true;
-    dispEl.innerHTML = '<input id="dual-edit-' + who + '" class="dual-score-input" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="15" value="' + cur + '" aria-label="' + (isEn ? 'Score, 1 to 15' : 'Счёт, от 1 до 15') + '">';
+    dispEl.innerHTML = '<input id="dual-edit-' + who + '" class="dual-score-input" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="20" value="' + cur + '" aria-label="' + (isEn ? 'Score, 1 to 20' : 'Счёт, от 1 до 20') + '">';
     var inp = lGet('dual-edit-' + who);
     if (inp) {
         inp.addEventListener('keydown', function(ev) {
@@ -1539,10 +1516,10 @@ function editDualScore(who) {
 function commitDualEdit(who) {
     if (!dualEditing[who]) return;
     var inp = lGet('dual-edit-' + who);
-    var v = inp ? parseInt(inp.value, 10) : NaN;
+    var v = inp ? Number(inp.value) : NaN;
     dualEditing[who] = false;
-    // Вне диапазона 1–15 или пусто — молча возвращаем прежнее значение.
-    if (v >= 1 && v <= 15) {
+    // Вне диапазона 1–20 или пусто — молча возвращаем прежнее значение.
+    if (Number.isInteger(v) && v >= 1 && v <= 20) {
         if (who === 'my') myScore = v; else targetScore = v;
     }
     updScoreDisplay(who, who === 'my' ? myScore : targetScore);
@@ -1638,6 +1615,7 @@ function checkPlayVerification() {
 // записей и перерисовок — на телефоне интерфейс вставал намертво.
 var saveHoleInFlight = false;
 var saveHoleWatchdog = null;
+var saveHoleSequence = 0;
 
 function setSaveBtnBusy(busy) {
     var btn = lGet('save-hole-btn');
@@ -1667,25 +1645,35 @@ function saveHoleScores() {
     if (myScore < 1 || (myTargetUid && !targetIsFinished && targetScore < 1)) { toast(t('msg_score_min'), 'error'); return; }
 
     var parForGuard = typeof holePar === 'function' ? holePar(playHole) : 4;
-    var worst = myScore;
-    if (myTargetUid && !targetIsFinished && targetScore > worst) worst = targetScore;
     if (typeof pestovoConfirmUnusualScore === 'function' && !saveHoleScores._confirmed &&
-        typeof pestovoScoreIsUnusual === 'function' && pestovoScoreIsUnusual(worst, parForGuard)) {
-        pestovoConfirmUnusualScore(worst, parForGuard, playHole).then(function (ok) {
-            if (!ok) return;
-            saveHoleScores._confirmed = true;
-            try { saveHoleScores(); } finally { saveHoleScores._confirmed = false; }
-        });
-        return;
+        typeof pestovoScoreIsUnusual === 'function') {
+        var check = { rid: curRid, pid: myUid, target: myTargetUid, hole: playHole, mine: myScore, other: targetScore };
+        var scores = [myScore];
+        if (myTargetUid && !targetIsFinished && targetScore !== myScore) scores.push(targetScore);
+        var unusual = scores.filter(function(score) { return pestovoScoreIsUnusual(score, parForGuard); });
+        if (unusual.length) {
+            unusual.reduce(function(chain, score) {
+                return chain.then(function(ok) { return ok && pestovoConfirmUnusualScore(score, parForGuard, check.hole); });
+            }, Promise.resolve(true)).then(function(ok) {
+                if (!ok || check.rid !== curRid || check.pid !== myUid || check.target !== myTargetUid ||
+                    check.hole !== playHole || check.mine !== myScore || check.other !== targetScore) return;
+                saveHoleScores._confirmed = true;
+                try { saveHoleScores(); } finally { saveHoleScores._confirmed = false; }
+            });
+            return;
+        }
     }
 
+    var request = ++saveHoleSequence;
+    var savedRoundId = curRid;
+    function unlock() {
+        if (request === saveHoleSequence && saveHoleInFlight) releaseSaveLock();
+    }
     saveHoleInFlight = true;
     setSaveBtnBusy(true);
     // Страховка: если сеть «зависла» и обещание не разрешится, кнопка
     // разблокируется сама — иначе игрок не сможет продолжить раунд.
-    saveHoleWatchdog = setTimeout(function() {
-        if (saveHoleInFlight) releaseSaveLock();
-    }, 8000);
+    saveHoleWatchdog = setTimeout(unlock, 8000);
 
     isChanging = true;
     var h = playHole;
@@ -1768,6 +1756,11 @@ function saveHoleScores() {
     var scoreOps = [{kind:'score',playerId:myUid,hole:h,score:myScore}];
     if (myTargetUid && !targetIsFinished) scoreOps.push({kind:'marker',playerId:myTargetUid,hole:h,score:targetScore});
     pestovoScoreWrite(curRid, scoreOps, myUid).then(function(res) {
+        // После таймаута игрок уже мог открыть другую карточку или отправить
+        // исправление. Старый ответ не должен менять её или снимать новую блокировку.
+        if (request !== saveHoleSequence || savedRoundId !== curRid || playHole !== h ||
+            myUid !== scoreOps[0].playerId || myScore !== scoreOps[0].score ||
+            (scoreOps[1] && (myTargetUid !== scoreOps[1].playerId || targetScore !== scoreOps[1].score))) return;
         if (res && res.offline) {
             var pendingOrder = getRoundOrder(curRoundData);
             var pendingIdx = pendingOrder.indexOf(h);
@@ -1800,7 +1793,7 @@ function saveHoleScores() {
                 else if (!myMarkerId) myPlayerLocal.verified = Object.assign({}, myPlayerLocal.verified, (function(){ var o={}; o[h]=true; return o; })());
                 else myPlayerLocal.verified = Object.assign({}, myPlayerLocal.verified, (function(){ var o={}; o[h]='pending'; return o; })());
             }
-            if (myTargetUid) {
+            if (scoreOps[1]) {
                 var tgtLocal = curRoundData.players[myTargetUid];
                 if (tgtLocal) {
                     tgtLocal.markerScores = tgtLocal.markerScores || {};
@@ -1895,13 +1888,14 @@ function saveHoleScores() {
         // не дожидаясь echo Firebase (актуально на мобильных сетях).
         updateGroupPaceAssistant();
     }, function(err) {
+        if (request !== saveHoleSequence || savedRoundId !== curRid) return;
         // Запись не прошла (нет сети / правила базы) — кнопку обязательно
         // разблокируем, иначе игрок не сможет продолжить раунд.
         try { console.warn('[live] save hole failed', err); } catch (e) { console.warn("[silent]", e); }
         toast(currentLang === 'en'
             ? '⚠️ Could not save the score — check the connection and try again'
             : '⚠️ Не удалось сохранить счёт — проверьте соединение и попробуйте ещё раз', 'error');
-    }).then(releaseSaveLock, releaseSaveLock);
+    }).then(unlock, unlock);
 }
 
 // Состояние панелей счётных карточек на странице раунда: по умолчанию
@@ -2583,6 +2577,7 @@ function doFinishGroupRound() {
         // карточку вообще (docs/SECURITY-RULES.md, финализация участником).
         var closeUpdate = { autoCompleted: false };
         if (!pending.length) {
+            closeUpdate.partialFinish = false;
             closeUpdate.status = 'completed';
             closeUpdate.completedAt = nowTs;
             if (finisherUid) closeUpdate.completedBy = finisherUid;

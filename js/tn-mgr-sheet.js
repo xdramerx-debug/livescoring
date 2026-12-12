@@ -369,7 +369,7 @@ var TnMgrSheetUI = (function (root) {
             bi('игроков: ', 'players: ') + group.totalPlayers
         ].join(' · ');
         var composition = group.entries.map(function (e) { return esc(e.playerName || ''); }).join(', ');
-        var head = '<div class="tnm-flight-head" data-tnm-act="sheet-flight-toggle" data-key="' + key + '">' +
+        var head = '<div class="tnm-flight-head" data-tnm-act="sheet-flight-toggle" data-key="' + esc(key) + '">' +
             '<span class="tnm-flight-caret' + (expanded ? ' open' : '') + '" aria-hidden="true">' +
             '<i class="fas fa-chevron-' + (expanded ? 'down' : 'right') + '"></i></span>' +
             '<span class="tnm-flight-title">' + esc(title) + '</span>' +

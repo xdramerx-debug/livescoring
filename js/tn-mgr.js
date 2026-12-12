@@ -30,7 +30,7 @@ var TnMgr = (function (root) {
             if (typeof root.hasAdminPanelAccess === 'function') return !!root.hasAdminPanelAccess();
             // Запасной путь: те же признаки, что и в js/admin.js.
             if (root.currentUserData && (root.currentUserData.role === 'admin' || root.currentUserData.admin === true)) return true;
-            return !!(root.currentUser && root.currentUser.uid === 'tournament-master');
+            return typeof root.pestovoMasterSessionActive === 'function' && root.pestovoMasterSessionActive();
         } catch (e) {
             return false;
         }

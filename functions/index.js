@@ -189,7 +189,8 @@ const WIPE_ALL_BRANCHES = ['rounds', 'users', 'usersPublic', 'tournaments', 'mar
     'tnDrafts', 'tnTemplates'];
 
 exports.wipeAllData = functions.runWith({}).https.onCall(async function (data, context) {
-    const scope = data && data.scope === 'rounds' ? 'rounds' : 'all';
+    const scope = data && data.scope;
+    if (scope !== 'rounds' && scope !== 'all') throw new functions.https.HttpsError('invalid-argument', 'Explicit wipe scope required.');
     const authCtx = context && context.auth;
     const uid = authCtx && authCtx.uid;
     if (!uid) throw new functions.https.HttpsError('unauthenticated', 'Authentication required.');

@@ -454,7 +454,7 @@
 
     /** Игровой гандикап (course handicap) по WHS: HI × SR/113 + (CR − Par). */
     function courseHandicap(hi, rating, par) {
-        var handicap = num(hi);
+        var handicap = hcpNumber(hi);
         if (handicap == null) return null;
         var base = par == null ? 72 : num(par, 72);
         if (!rating || num(rating.sr) == null || num(rating.cr) == null) return Math.round(handicap);
@@ -595,8 +595,8 @@
         return {
             id: src.id || '',
             name: trim(src.name),
-            hcpFrom: src.hcpFrom == null || src.hcpFrom === '' ? '' : num(src.hcpFrom),
-            hcpTo: src.hcpTo == null || src.hcpTo === '' ? '' : num(src.hcpTo),
+            hcpFrom: src.hcpFrom == null || src.hcpFrom === '' ? '' : hcpNumber(src.hcpFrom),
+            hcpTo: src.hcpTo == null || src.hcpTo === '' ? '' : hcpNumber(src.hcpTo),
             gender: normalizeGender(src.gender) || 'all',
             tee: trim(src.tee),
             format: trim(src.format),
@@ -617,15 +617,16 @@
 
     function groupMatchesPlayer(group, player) {
         if (!group) return false;
-        var hcp = num(effectiveHcp(player));
-        var from = group.hcpFrom === '' || group.hcpFrom == null ? -999 : num(group.hcpFrom, -999);
-        var to = group.hcpTo === '' || group.hcpTo == null ? 999 : num(group.hcpTo, 999);
-        if (hcp == null) return from === -999 && to === 999;
-        var value = Math.round(hcp * 10) / 10;
+        var hcp = hcpNumber(effectiveHcp(player));
+        var from = hcpNumber(group.hcpFrom), to = hcpNumber(group.hcpTo);
         if (group.gender && group.gender !== 'all') {
             var gender = normalizeGender(player && player.gender) || '';
             if (gender && gender !== group.gender) return false;
         }
+        if (hcp == null) return from == null && to == null;
+        if (from == null) from = -999;
+        if (to == null) to = 999;
+        var value = Math.round(hcp * 10) / 10;
         return value + 1e-9 >= Math.round(from * 10) / 10 && value - 1e-9 <= Math.round(to * 10) / 10;
     }
 
@@ -713,8 +714,8 @@
             firstName: firstName,
             lastName: trim(src.lastName) || parts.lastName,
             middleName: trim(src.middleName) || parts.middleName,
-            hi: src.hi != null ? num(src.hi) : (src.handicap != null ? num(src.handicap) : null),
-            ch: src.ch != null ? num(src.ch) : null,
+            hi: hcpNumber(src.hi != null ? src.hi : src.handicap),
+            ch: hcpNumber(src.ch),
             gender: gender,
             tee: trim(src.tee),
             format: trim(src.format),
@@ -1175,7 +1176,7 @@
     }
 
     function comparableHcp(player) {
-        var hcp = num(effectiveHcp(player));
+        var hcp = hcpNumber(effectiveHcp(player));
         return hcp == null ? 999 : hcp;
     }
 

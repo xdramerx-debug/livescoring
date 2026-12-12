@@ -105,6 +105,14 @@ const call = (id, operations, uid, acting, qrAccess) => api.scoreWrite({ roundId
     assert.strictEqual(state.rounds.r1.players.u1.verified[1], true);
     assert.strictEqual(log.marker_request_1234567890_0.markerId, 'u2');
     assert.strictEqual(state.markers.r1.u1[1], 5);
+    delete state.rounds.r1.players.u1.scores;
+    await call('marker_first_1234567890', [{kind:'marker',playerId:'u1',hole:2,score:4}], 'u2', 'u2');
+    assert.strictEqual(state.rounds.r1.players.u1.verified[2], 'pending');
+    await call('marker_clear_1234567890', [{kind:'marker',playerId:'u1',hole:2,score:null}], 'adm', 'u2');
+    assert.strictEqual(state.rounds.r1.players.u1.markerSubmitted.u2[2], undefined);
+    await call('marker_first_1234567890', [{kind:'marker',playerId:'u1',hole:2,score:4}], 'u2', 'u2');
+    assert.strictEqual(state.markers.r1.u1[2], undefined, 'повтор прежнего запроса не восстанавливает снятый счёт');
+    state.rounds.r1.players.u1.scores = {1:5};
     await assert.rejects(call('no_admin_clear_1234567890', [{kind:'score',playerId:'u1',hole:1,score:null}], 'u1', 'u1'), e => e.code === 'permission-denied');
     await call('admin_clear_1234567890', [{kind:'score',playerId:'u1',hole:1,score:null}], 'adm', null);
     assert.strictEqual(log.admin_clear_1234567890_0.action, 'cleared');
@@ -146,6 +154,9 @@ const call = (id, operations, uid, acting, qrAccess) => api.scoreWrite({ roundId
     assert.strictEqual(first.status, 'active', 'пока сдали не все — раунд остаётся активным');
     assert.strictEqual(state.rounds.r_fin.partialFinish, true, 'частичное завершение помечено');
     assert.strictEqual(first.finished, 1);
+    await assert.rejects(api.scoreWrite({ roundId: 'r_fin', requestId: 'finished_card_12345678', queuedAt: now,
+        actorPlayerId: 'u1', operations: one }, { auth: { uid: 'u1' } }), e => e.code === 'permission-denied',
+        'сданная карточка закрыта, даже когда остальные продолжают раунд');
     const again = await fin('u1', 'u1');
     assert.strictEqual(again.duplicate, true, 'повторное завершение своей карточки идемпотентно');
     assert.strictEqual(state.rounds.r_fin.completedBy, undefined, 'автора завершения пишем только при полном закрытии');
@@ -153,6 +164,7 @@ const call = (id, operations, uid, acting, qrAccess) => api.scoreWrite({ roundId
     assert.strictEqual(last.ok, true);
     assert.strictEqual(last.status, 'completed', 'гостевая карточка закрывает раунд, когда сдали все');
     assert.strictEqual(last.finished, 2);
+    assert.strictEqual(state.rounds.r_fin.partialFinish, false);
     assert.strictEqual(state.rounds.r_fin.completedByName, 'Пётр Гость', 'completedByName — имя завершившего');
     assert.strictEqual(state.rounds.r_fin.autoCompleted, false, 'ручное завершение не выдаёт себя за автозакрытие');
     await assert.rejects(api.roundFinishCard({ roundId: 'r_fin', playerId: '' }, { auth: { uid: 'u1' } }),
@@ -167,8 +179,11 @@ const call = (id, operations, uid, acting, qrAccess) => api.scoreWrite({ roundId
     await api.purgeScoreAudit();
     assert.strictEqual(get('scoreAudit/'+cutoffDay+'/expired'), undefined);
     assert(get('scoreAudit/'+cutoffDay+'/fresh'), 'newer events on boundary day must survive');
-        const rules = require('../database.rules.json').rules;
-    assert.strictEqual(rules.scoreAudit['.write'], false);
+    const rules = require('../database.rules.json').rules;
+    const admin = "root.child('users').child(auth.uid).child('admin').val() === true || root.child('users').child(auth.uid).child('role').val() === 'admin'";
+    const master = "auth.uid === 'tournament-master' && auth.token.tournamentMaster === true && auth.token.tournamentMasterUntil > now";
+    assert.strictEqual(rules.scoreAudit['.write'], `((${admin}) || (${master})) && !newData.exists()`,
+        'журнал нельзя менять с клиента, только удалить целиком при административной очистке');
     assert.match(rules.scoreAudit['.read'], /tournamentMasterUntil > now/);
     console.log('Score audit: authenticated/QR/marker/admin/idempotency/studio tests passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

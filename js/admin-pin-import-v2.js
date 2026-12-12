@@ -351,10 +351,10 @@ function pinImportV2ShowPreview(parsed) {
             : zone;
         html += '<tr>';
         html += '<td><strong>' + num + '</strong></td>';
-        html += '<td>' + (data.on || '-') + '</td>';
+        html += '<td>' + escapeHtml(data.on || '-') + '</td>';
         var sideText = Math.abs(data.side) < 0.05 ? 'C' : Math.abs(data.side).toFixed(1) + ' ' + (data.sideLetter || 'C');
-        html += '<td>' + sideText + '</td>';
-        html += '<td>' + data.depth + '</td>';
+        html += '<td>' + escapeHtml(sideText) + '</td>';
+        html += '<td>' + escapeHtml(data.depth) + '</td>';
         html += '<td><span class="zone-badge">' + zoneLabel + '</span></td>';
         html += '</tr>';
     });

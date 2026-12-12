@@ -213,11 +213,12 @@
                     <span class="sev-head-icon" aria-hidden="true"><i class="fas fa-id-card"></i></span>
                     <div class="sev-head-text">
                         <h2 data-i18n="ui_274b9850af">Карточки на вводе счёта</h2>
-                        <p data-i18n="ui_43f0c259b7">Счётные карточки на странице ввода результата (setup-round.html). Один игрок — «Счётная карточка по лункам», два и больше — «Общая карточка». Для каждой выберите вид, размер и элементы; для турнирного ввода можно задать свой вид.</p>
+                        <p data-i18n="ui_43f0c259b7">Счётные карточки на странице ввода результата (setup-round.html). Один игрок — «Счётная карточка по лункам», два и больше — «Общая карточка». По умолчанию вид наследуется из общего оформления (QR-раунд выглядит как все остальные); размер и элементы настраиваются для каждой карточки, для турнирного ввода можно задать свой вид.</p>
                     </div>
                     <span class="sev-head-badge"><i class="fas fa-globe" aria-hidden="true"></i> <span data-i18n="ui_07b10af87d">для всех</span></span>
                 </header>
                 <div class="display-config-note"><i class="fas fa-circle-info" aria-hidden="true"></i> <span data-i18n="ui_b939086787">Эта вкладка меняет только экраны ввода счёта. Карточки на главной, в лидербордах и истории настраиваются во вкладке «Отображения счётных карточек».</span></div>
+                <div class="display-config-note"><i class="fas fa-share-nodes" aria-hidden="true"></i> <span data-i18n="ui_entry_sc_inherit_note">По умолчанию вид экрана ввода совпадает с общим оформлением: «Как на сайте». Выберите другое только если экран ввода должен выглядеть иначе, чем все остальные карточки.</span></div>
                 <div id="esc-admin-root"></div>
             </div>
         </div>
@@ -1512,15 +1513,15 @@
     </div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.187.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.188.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=347cb8d0"></script>
 <script defer src="js/log-center.js?v=85b44cac"></script>
-<script type="module" src="dist/livescoring-modules.js?v=3df51c33"></script>
+<script type="module" src="dist/livescoring-modules.js?v=3bda8846"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
-<script defer src="js/utils.js?v=49a5ff33"></script>
+<script defer src="js/utils.js?v=e294407c"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
 <script defer src="js/club-store.js?v=c61f6394"></script>
 <script defer src="js/admin-lazy.js?v=3f492941"></script>
@@ -1530,7 +1531,7 @@
 <script defer src="js/score-write.js?v=6417a1c8"></script>
 <script defer src="js/pwa.js?v=e550edbf"></script>
 <script type="text/plain" data-admin-lazy="xlsx" data-admin-src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/agr-registry.js?v=f5d81a1f"></script>
+<script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/agr-registry.js?v=2cc97dc9"></script>
     <script type="text/plain" data-admin-lazy="rgclient" data-admin-src="js/rusgolf-client.js?v=6683fc55"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-1.4.4.js?v=4c79be16"></script>
 <script type="text/plain" data-admin-lazy="tnm" data-admin-src="js/vendor/qrcode-generator-utf8.js?v=cc538413"></script>
@@ -1562,8 +1563,8 @@
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-v2.js?v=48155e04"></script>
 <script type="text/plain" data-admin-lazy="pinpositions" data-admin-src="js/admin-pin-import-excel.js?v=6facf9a7"></script>
 <script type="text/plain" data-admin-lazy="display" data-admin-src="js/admin-display.js?v=22a230b2"></script>
-<script type="text/plain" data-admin-lazy="entry" data-admin-src="js/entry-scorecard.js?v=9b8c4167"></script>
-<script type="text/plain" data-admin-lazy="entry" data-admin-src="js/admin-entry-scorecard.js?v=9e8944c5"></script>
+<script type="text/plain" data-admin-lazy="entry" data-admin-src="js/entry-scorecard.js?v=d7471e66"></script>
+<script type="text/plain" data-admin-lazy="entry" data-admin-src="js/admin-entry-scorecard.js?v=7e6fb4e3"></script>
 <script type="text/plain" data-admin-lazy="design" data-admin-src="js/design-admin.js?v=92d8e512"></script>
 <script type="text/plain" data-admin-lazy="broadcasts" data-admin-src="js/admin-broadcasts.js?v=aef7f1d4"></script>
 <script type="text/plain" data-admin-lazy="designhistory" data-admin-src="js/design-history-data.js?v=deecb4d4"></script>

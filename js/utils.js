@@ -6684,6 +6684,13 @@ function applyView5(name, value) {
         document.querySelectorAll('.club-sc:not([data-sc-preview])').forEach(function(el) {
             el.setAttribute('data-sc-view', getRoundScorecardView({ status: el.getAttribute('data-sc-completed') === 'true' ? 'completed' : 'active' }));
         });
+        // Экраны ввода счёта (setup-round.html, js/entry-scorecard.js) наследуют
+        // вид из этой же настройки, если админ не задал свой номер во вкладке
+        // «Карточки на вводе». Открытая карточка должна сменить вид сразу —
+        // без перезагрузки страницы.
+        try {
+            if (typeof entryScRefreshHosts === 'function') entryScRefreshHosts();
+        } catch (e) { console.warn("[silent]", e); }
     }
     try { localStorage.setItem(PESTOVO_VIEW5_CONFIG[name].storage, v); } catch (e) { console.warn("[silent]", e); }
     try { syncView5BodyClasses(); } catch (e) { console.warn("[silent]", e); }

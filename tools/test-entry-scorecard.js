@@ -146,12 +146,13 @@ function cfgOf(variant, size, show) {
 async function main() {
     // ── 1. Настройки ───────────────────────────────────────────────────────
     var def = run('normalizeEntryScorecardSettings')(null);
-    check('по умолчанию: вид 1, размер m', def.general.variant === '1' && def.general.size === 'm' && def.hole.variant === '1' && def.hole.size === 'm');
+    check('по умолчанию: вид наследуется из общего оформления, размер m',
+        def.general.variant === null && def.general.size === 'm' && def.hole.variant === null && def.hole.size === 'm');
     check('по умолчанию: все элементы показаны', Object.keys(def.hole.show).every(function(k) { return def.hole.show[k] === true; }) && Object.keys(def.general.show).every(function(k) { return def.general.show[k] === true; }));
     check('по умолчанию: турнирных переопределений нет', def.tournament.general === null && def.tournament.hole === null);
 
     var bad = run('normalizeEntryScorecardSettings')({ general: { variant: '9', size: 'xl', show: { totals: false, unknown: false } }, hole: { variant: 5, size: 's' }, tournament: { general: '3', hole: 'abc' } });
-    check('мусор: вид 9 → 1, размер xl → m', bad.general.variant === '1' && bad.general.size === 'm');
+    check('мусор: вид 9 → null (наследование), размер xl → m', bad.general.variant === null && bad.general.size === 'm');
     check('show.totals=false сохраняется, неизвестный ключ отбрасывается', bad.general.show.totals === false && bad.general.show.unknown === undefined);
     check('hole.variant число 5 → "5", размер s', bad.hole.variant === '5' && bad.hole.size === 's');
     check('турнир: general=3 сохраняется, hole=abc → null', bad.tournament.general === '3' && bad.tournament.hole === null);
@@ -242,6 +243,48 @@ async function main() {
     check('два игрока → общая карточка', picked2.indexOf('esc-general') !== -1 && picked2.indexOf('esc-hole') === -1);
     check('пустой раунд → пустая строка', run('pestovoEntryRoundCardHTML')({ players: {} }, {}) === '');
 
+    // Наследование общего вида: экран ввода (QR группового раунда) не должен
+    // показывать свой «вид 1», если админ выбрал другой вид для всех раундов.
+    run('setEntryScorecardSettings')(null);
+    run('applyView5')('scorecard', '4');
+    check('QR группового раунда: вид наследуется из общего оформления (4)',
+        run('entryScResolve')('general', two).variant === '4' &&
+        run('pestovoEntryRoundCardHTML')(two, { showMarker: true }).indexOf('esc-general esc-v4') !== -1);
+    check('QR одиночного раунда: вид тоже наследуется (4)',
+        run('entryScResolve')('hole', one).variant === '4' &&
+        run('pestovoEntryRoundCardHTML')(one, { showMarker: true }).indexOf('esc-hole esc-v4') !== -1);
+    // Настоящий путь админки: settings/scorecard_display → applyScorecardDisplaySettings
+    // → applyView5('scorecard') → перерисовка открытой карточки экрана ввода.
+    run('setEntryScorecardSettings')(null);
+    var liveHost = el('div', 'live-host');
+    elements['live-host'] = liveHost;
+    run('pestovoEntryCardsInto')(liveHost, function() { return run('pestovoEntryRoundCardHTML')(two, { showMarker: true }); });
+    run('applyScorecardDisplaySettings')({ view: '2', completedView: 'inherit' });
+    check('карточка ввода следует за настройкой админки без перезагрузки (вид 2)',
+        liveHost.innerHTML.indexOf('esc-general esc-v2') !== -1);
+    var savedEntry = run('getEntryScorecardSettings')();
+    run('applyScorecardDisplaySettings')({ view: '4', completedView: 'inherit' });
+    check('следующая смена общего вида снова применяется (вид 4)',
+        liveHost.innerHTML.indexOf('esc-general esc-v4') !== -1);
+    check('вид экрана ввода по-прежнему не сохранён как явный',
+        savedEntry.general.variant === null && run('getEntryScorecardSettings')().general.variant === null);
+    run('setEntryScorecardSettings')(null);
+    run('applyView5')('scorecard', '1');
+
+    run('setEntryScorecardSettings')({ hole: { variant: '2' } });
+    run('applyView5')('scorecard', '5');
+    check('явный номер во вкладке «Карточки на вводе» важнее общего вида',
+        run('entryScResolve')('hole', one).variant === '2' && run('entryScResolve')('general', two).variant === '5');
+    // Открытая карточка экрана ввода меняет вид сразу после смены общего вида.
+    var inheritHost = el('div', 'inherit-host');
+    elements['inherit-host'] = inheritHost;
+    run('setEntryScorecardSettings')(null);
+    run('pestovoEntryCardsInto')(inheritHost, function() { return run('pestovoEntryRoundCardHTML')(two, { showMarker: true }); });
+    check('до смены общего вида хост показывает вид 5', inheritHost.innerHTML.indexOf('esc-general esc-v5') !== -1);
+    run('applyView5')('scorecard', '3');
+    check('смена общего вида перерисовывает открытую карточку ввода (вид 3)',
+        inheritHost.innerHTML.indexOf('esc-general esc-v3') !== -1);
+
     run('setEntryScorecardSettings')({ general: { variant: '2' }, hole: { variant: '3' }, tournament: { general: '5', hole: '4' } });
     check('вне турнира берётся вид из обычных настроек', run('entryScResolve')('hole', one).variant === '3' && run('entryScResolve')('general', two).variant === '2');
     var tnRound = makeRound(1, { tournamentId: 'T-1' });
@@ -250,6 +293,7 @@ async function main() {
     var tnNoOverride = run('setEntryScorecardSettings')({ hole: { variant: '2' }, tournament: { hole: null } });
     check('переопределение null → как в обычном раунде', run('entryScResolve')('hole', tnRound).variant === '2' && tnNoOverride.tournament.hole === null);
     run('setEntryScorecardSettings')(null);
+    run('applyView5')('scorecard', '1');
 
     // ── 6. Реалтайм: хост перерисовывается без перезагрузки ─────────────────
     var host = el('div', 'host-test');
@@ -261,7 +305,8 @@ async function main() {
     check('повторная регистрация того же хоста не дублирует его в реестре',
         run('(function(){ var n = entryScHosts.length; pestovoEntryCardsInto(entryScHosts[0], function(){ return "x"; }); return entryScHosts.length === n; })()') === true);
     run('setEntryScorecardSettings')(null);
-    check('сброс настроек → вид 1, размер m', run('getEntryScorecardSettings')().hole.variant === '1');
+    check('сброс настроек → вид наследуется, размер m',
+        run('getEntryScorecardSettings')().hole.variant === null && run('getEntryScorecardSettings')().hole.size === 'm');
 
     // ── 7. Админка: черновик, превью, сохранение ───────────────────────────
     var writes = [];
@@ -281,11 +326,21 @@ async function main() {
     check('админка: 5 видов в обычном раунде', count(root.innerHTML, 'class="esc-var-btn') === 5);
     check('админка: превью есть и содержит карточку по умолчанию (esc-general esc-v1)', root.innerHTML.indexOf('esc-general esc-v1') !== -1);
     check('админка: без изменений нет плашки «несохранённые»', root.innerHTML.indexOf('Есть несохранённые') === -1);
+    check('админка: вид по умолчанию — «Как на сайте» (наследование)',
+        run('entryScAdmDraft').general.variant === null &&
+        root.innerHTML.indexOf('data-act="pestovoEntryScAdmResetVariant"') !== -1 &&
+        root.innerHTML.indexOf('Как на сайте · вид 1 (по умолчанию)') !== -1);
+    run('applyView5')('scorecard', '3');
+    run('renderEntryScorecardAdmin')();
+    check('админка: превью показывает унаследованный вид 3', root.innerHTML.indexOf('esc-general esc-v3') !== -1);
+    run('applyView5')('scorecard', '1');
+    run('renderEntryScorecardAdmin')();
+
 
     run('entryScAdmSetVariant')('3');
     check('черновик: вид 3 выбран, в превью общая карточка вида 3', root.innerHTML.indexOf('esc-general esc-v3') !== -1);
     check('черновик: изменения помечены как несохранённые', root.innerHTML.indexOf('Есть несохранённые') !== -1);
-    check('черновик: настройки не записаны, в базу ничего не ушло', writes.length === 0 && run('getEntryScorecardSettings')().general.variant === '1');
+    check('черновик: настройки не записаны, в базу ничего не ушло', writes.length === 0 && run('getEntryScorecardSettings')().general.variant === null);
 
     run('entryScAdmSetKind')('hole');
     run('entryScAdmSetSize')('l');

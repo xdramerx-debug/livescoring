@@ -161,7 +161,14 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
 
     // ── Шапка профиля: аватар, имя, HCP, ТИ, счётчики ──────────────────
     var hcpSync = (typeof buildHcpProfileSyncHtml === 'function') ? buildHcpProfileSyncHtml(u) : { meta: null, banner: '' };
-    var plainHcpSpan = '<span><i class="fas fa-golf-ball"></i> HCP: ' + (u.handicap != null ? fmtExactHcp(u.handicap) : '—') + '</span>';
+    // Без даты обновления профиль всё равно показывает гандикап: значение
+    // берём из записи игрока, а если его там нет — из базы клуба АГР
+    // (v1.196.2). Раньше здесь был ноль-гандикап «0,0» у гостей из раундов.
+    var hcpDisp = (typeof pestovoHcpDisplay === 'function')
+        ? pestovoHcpDisplay(u)
+        : { text: (u.handicap != null ? fmtExactHcp(u.handicap) : '—'), title: '', fromBase: false, shortDate: '' };
+    var plainHcpSpan = '<span' + (hcpDisp.title ? ' title="' + escapeHtml(hcpDisp.title) + '"' : '') +
+        '><i class="fas fa-golf-ball"></i> HCP: ' + hcpDisp.text + '</span>';
     var profileAvatarHtml = fmtUserAvatar(u, 96);
     if (hcpSync.meta !== null && typeof getHcpBadgeVariant === 'function' && getHcpBadgeVariant() === '3') {
         profileAvatarHtml = hcpAvatarWrapHtml(profileAvatarHtml, getHcpSyncInfo(u));

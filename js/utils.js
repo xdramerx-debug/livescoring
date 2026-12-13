@@ -3668,6 +3668,118 @@ function fmtHcpShortDate(ts) {
     return (da < 10 ? '0' : '') + da + '.' + (mo < 10 ? '0' : '') + mo + '.' + String(d.getFullYear()).slice(2);
 }
 
+// ── ГАНДИКАП ИГРОКА ДЛЯ ПОКАЗА (v1.196.2) ───────────────────────────────
+// В списке «Игроки» гандикап рисовался ТОЛЬКО при наличии hcpUpdatedAt
+// (`getHcpSyncInfo().ok`), иначе стоял прочерк. Дата обновления есть далеко не
+// у всех, хотя само значение есть:
+//   • самостоятельная регистрация пишет handicap без hcpUpdatedAt;
+//   • гость из завершённого раунда создаётся с handicap и без даты;
+//   • старые записи в usersPublic появились до того, как дату начали хранить.
+// В профиле тот же игрок показывал число (там гейта нет) — со стороны это
+// выглядело как «в профиле гандикап есть, а в списке пропал».
+//
+// Поэтому значение показываем, как только оно есть, а если его нет (или это
+// ноль-заглушка «гандикап не вводили») — берём свежий HI из базы клуба АГР
+// (ночная пересборка: js/agr-registry.js и снимок в RTDB) по номеру карты или
+// ФИО. ФИО принимаем только при единственном совпадении — не угадываем.
+// Возвращает { known, value, text, fromBase, dateStr, shortDate, title }.
+function pestovoHcpHasDate(u) {
+    u = u || {};
+    var has = function (v) { return v !== null && v !== undefined && v !== ''; };
+    return has(u.hcpUpdatedAt) || has(u.hcpSource) || has(u.hcpPrev) || has(u.hcpPrevAt);
+}
+
+// Отпечаток загруженных баз клубов: список игроков перерисовывается на каждый
+// ввод в поиске, а разбор базы (224 человека × ФИО) на 300 карточек — это
+// заметная работа. Мемоизируем по (база, игрок) и сбрасываем, когда база
+// обновилась (ночная пересборка / свежий снимок из RTDB).
+var _pestovoHcpBaseMemo = { stamp: null, map: {} };
+
+function pestovoHcpBaseStamp() {
+    var root = (typeof window !== 'undefined') ? window : {};
+    var map = root.PestovoAgrRegistries || {};
+    var parts = [];
+    Object.keys(map).forEach(function(key) {
+        var e = map[key] || {};
+        parts.push(key + ':' + (e.updatedAt || '') + ':' + ((e.people && e.people.length) || 0));
+    });
+    var main = root.PestovoAgrRegistry || {};
+    parts.push('main:' + (main.updatedAt || '') + ':' + ((main.people && main.people.length) || 0));
+    return parts.join('|');
+}
+
+// Значение гандикапа из базы клуба АГР по этому игроку (или null).
+function pestovoRegistryHcp(u) {
+    u = u || {};
+    if (typeof pestovoRegistryPeople !== 'function' || typeof pestovoFindRegistryPerson !== 'function') return null;
+    var stamp = pestovoHcpBaseStamp();
+    if (_pestovoHcpBaseMemo.stamp !== stamp) _pestovoHcpBaseMemo = { stamp: stamp, map: {} };
+    var norm = (typeof normalizeSearchText === 'function')
+        ? normalizeSearchText(u.name || '')
+        : String(u.name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    var cardKey = (typeof pestovoRgNumber === 'function') ? pestovoRgNumber(u.rusgolfNumber) : String(u.rusgolfNumber || '');
+    var key = cardKey + '|' + norm;
+    if (Object.prototype.hasOwnProperty.call(_pestovoHcpBaseMemo.map, key)) {
+        return _pestovoHcpBaseMemo.map[key];
+    }
+    var result = null;
+    var people = pestovoRegistryPeople();
+    if (people && people.length) {
+        var person = pestovoFindRegistryPerson(u, people);
+        if (person) {
+            var value = (typeof pestovoRgHcpValue === 'function') ? pestovoRgHcpValue(person.hcpRaw) : NaN;
+            if (isFinite(value)) {
+                result = { value: value, dateStr: String(person.hcpDate || '').trim(), number: String(person.number || '').trim() };
+            }
+        }
+    }
+    _pestovoHcpBaseMemo.map[key] = result;
+    return result;
+}
+
+function pestovoHcpDisplay(u) {
+    u = u || {};
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var out = { known: false, value: null, text: '—', fromBase: false, dateStr: '', shortDate: '', title: '' };
+    var hasDate = pestovoHcpHasDate(u);
+    // Своё значение: handicap, затем точный HI (exactHcp/exactHcpRaw).
+    var candidates = [u.handicap, u.exactHcp, u.exactHcpRaw];
+    var own = null;
+    for (var i = 0; i < candidates.length && own === null; i++) {
+        var raw = candidates[i];
+        if (raw === null || raw === undefined || String(raw).trim() === '') continue;
+        var num = (typeof parseExactHcp === 'function') ? parseExactHcp(raw) : Number(String(raw).replace(',', '.'));
+        if (!isFinite(num)) continue;
+        // 0 — заглушка «гандикап не вводили» (так пишут гостей из раундов):
+        // показываем ноль только если у записи есть след обновления.
+        if (num === 0 && !hasDate) continue;
+        own = num;
+    }
+    if (own !== null) {
+        out.known = true;
+        out.value = own;
+        out.text = fmtExactHcp(own);
+        return out;
+    }
+    var base = pestovoRegistryHcp(u);
+    if (base) {
+        out.known = true;
+        out.value = base.value;
+        out.text = fmtExactHcp(base.value);
+        out.fromBase = true;
+        out.dateStr = base.dateStr;
+        if (base.dateStr) {
+            var ms = (typeof pestovoHcpDateMs === 'function') ? pestovoHcpDateMs(base.dateStr) : 0;
+            out.shortDate = ms ? fmtHcpShortDate(ms) : '';
+        }
+        var bits = [en ? 'HI from the club AGR base' : 'HI из базы клуба АГР'];
+        if (base.dateStr) bits.push((en ? 'as of ' : 'на ') + base.dateStr);
+        if (base.number) bits.push((en ? 'card ' : 'карта ') + base.number);
+        out.title = bits.join(' · ');
+    }
+    return out;
+}
+
 // Выбранный вариант оформления бейджа: 1/2/3.
 // ГЛОБАЛЬНЫЙ выбор делается в админ-панели (вкладка «Данные» → «Стиль
 // галочки гандикапа») и хранится в Firebase settings/hcp_badge_variant —

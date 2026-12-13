@@ -9231,3 +9231,8 @@ body.sun-mode .pin-import-paste-date-info strong{color:#0a7a3d;}
 @media(max-width:560px) {
     .score-split-btn { width:100%; min-height:56px; }
 }
+
+/* ГАНДИКАП ИЗ БАЗЫ КЛУБА (v1.196.2) */
+/* Значение взято не из профиля игрока, а из ночной базы АГР: подчёркиваем
+   пунктиром, чтобы визуально отличать, и подсказка в title. */
+.hcp-from-base{border-bottom:1px dotted rgba(201,168,76,0.75);cursor:help;}

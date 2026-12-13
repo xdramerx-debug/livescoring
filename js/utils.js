@@ -2507,6 +2507,25 @@ function playerHoleStatusText(r, playerId, player, stats, order, opts) {
             var early = isEn ? 'Finished early' : 'Завершил досрочно';
             return why ? early + ' · ' + why : early;
         }
+        // Карточка закрыта потому, что сыграны все лунки, но маркер их не
+        // подтвердил (соперник закрыл свою карточку досрочно и ушёл). Так и
+        // пишем: «Завершён» здесь вводил в заблуждение — счёт не подтверждён
+        // (v1.196.1).
+        if (!fin && player) {
+            var fullOrder = (order && order.length) ? order : getRoundOrder(r || {});
+            var pending = 0;
+            fullOrder.forEach(function(fh) {
+                var fps = parseInt(player.scores && player.scores[fh]) || 0;
+                if (fps >= 1 && typeof getHoleVerifyState === 'function' &&
+                    getHoleVerifyState(player, fh) === 'pending') pending++;
+            });
+            if (pending) {
+                var holeWord = isEn
+                    ? (pending === 1 ? 'hole' : 'holes')
+                    : pluralN(pending, 'лунка', 'лунки', 'лунок');
+                return (isEn ? 'Score not confirmed' : 'Счёт не подтверждён') + ' · ' + pending + ' ' + holeWord;
+            }
+        }
         return typeof t === 'function' ? t('finished_f') : (isEn ? 'Finished' : 'Завершён');
     }
     var label = (typeof t === 'function' ? t('hole') : (isEn ? 'Hole' : 'Лунка')) + ' №' + hole;
@@ -8153,18 +8172,73 @@ function pestovoMatchOutcomeInfo(status) {
     };
 }
 
+// Матч решён, но раунд ещё нет: кто-то закрыл свою карточку (в том числе
+// досрочно — когда партнёр продолжает играть). v1.196.1: в этом случае исход
+// матча тоже показываем — раньше он был виден только у полностью
+// завершённого раунда, и решённый матч «исчезал» с карточки.
+function pestovoMatchPartialFinish(round) {
+    if (!round) return false;
+    var isDone = (typeof isCompletedScorecard === 'function')
+        ? isCompletedScorecard(round)
+        : (round.status === 'completed' || !!round.completedAt);
+    if (isDone) return false;
+    if (round.partialFinish === true) return true;
+    var fin = round.finishedPlayers || {};
+    return Object.keys(fin).length > 0;
+}
+
+// Кто из игроков ввёл счёт, но маркер его ещё не подтвердил (лунки
+// 'pending'). Соперник мог закрыть свою карточку досрочно и уйти — тогда
+// счёт партнёра так и остаётся неподтверждённым, и это должно быть видно
+// и в карточке раунда, и в списках (v1.196.1).
+function pestovoMatchUnconfirmedPlayers(round) {
+    var out = [];
+    var players = (round && round.players) || {};
+    var order = (typeof getRoundOrder === 'function') ? getRoundOrder(round || {}) : [];
+    if (typeof getHoleVerifyState !== 'function' || !order.length) return out;
+    Object.keys(players).forEach(function(pid) {
+        var p = players[pid] || {};
+        if (typeof isPlayerDeleted === 'function' && isPlayerDeleted(pid, p.name)) return;
+        var pending = 0;
+        order.forEach(function(h) {
+            var ps = parseInt(p.scores && p.scores[h]) || 0;
+            if (ps >= 1 && getHoleVerifyState(p, h) === 'pending') pending++;
+        });
+        if (!pending) return;
+        out.push({
+            pid: pid,
+            name: (typeof privacyDisplayName === 'function') ? (privacyDisplayName(p, pid) || p.name || '') : (p.name || ''),
+            pending: pending
+        });
+    });
+    return out;
+}
+
 // Выделенная строка исхода матча для свёрнутой карточки раунда.
-// Только завершённые матчевые раунды: у активных на своём месте полоса
-// состояния (pestovoRoundStateStripHTML), дублировать её не нужно.
+// Показывается у завершённого раунда И у раунда, который ещё идёт, но где
+// кто-то уже закрыл карточку (досрочный финиш) — матч к этому моменту может
+// быть решён (v1.196.1). Если чей-то счёт не подтверждён маркером, рядом
+// стоит пометка: игрок должен видеть, что счёт ещё не подтверждён.
 function pestovoMatchOutcomeStripHTML(round) {
     if (!round || !pestovoIsMatchFormat(round.format)) return '';
     var isDone = (typeof isCompletedScorecard === 'function')
         ? isCompletedScorecard(round)
         : (round.status === 'completed' || !!round.completedAt);
-    if (!isDone) return '';
+    var partial = !isDone && pestovoMatchPartialFinish(round);
+    if (!isDone && !partial) return '';
     var matches = (typeof pestovoRoundMatches === 'function') ? pestovoRoundMatches(round) : [];
     if (!matches.length) return '';
     var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var pending = pestovoMatchUnconfirmedPlayers(round);
+    var note = '';
+    if (pending.length) {
+        note = (en ? 'score not confirmed: ' : 'счёт не подтверждён: ') +
+            pending.map(function(x) { return pestovoMatchSideShortName(x.name); }).join(', ');
+    }
+    if (partial) {
+        note = note ? note + ' · ' + (en ? 'round not finished' : 'раунд не завершён')
+            : (en ? 'round not finished' : 'раунд не завершён');
+    }
     return matches.map(function(m) {
         var info = pestovoMatchOutcomeInfo(m.status);
         // Раунд закрыт без единого введённого счёта — исхода нет, не рисуем
@@ -8172,13 +8246,17 @@ function pestovoMatchOutcomeStripHTML(round) {
         if (!info || !info.holesCompleted) return '';
         return '<div class="mp-outcome" data-mp-result="' + escapeHtml(info.result) + '"' +
                 ' data-mp-decided="' + (info.decided ? '1' : '0') + '"' +
-                ' title="' + escapeHtml(info.fullNames + ' · ' + info.label + ' ' + info.scoreText) + '">' +
+                (partial ? ' data-mp-partial="1"' : '') +
+                ' title="' + escapeHtml(info.fullNames + ' · ' + info.label + ' ' + info.scoreText +
+                    (note ? ' · ' + note : '')) + '">' +
             '<span class="mp-outcome__icon" aria-hidden="true">' + info.icon + '</span>' +
             '<span class="mp-outcome__label">' + escapeHtml(info.label) + '</span>' +
             '<span class="mp-outcome__score">' + escapeHtml(info.scoreText) + '</span>' +
             '<span class="mp-outcome__holes">' + info.holesCompleted + '/' + info.holeCount + ' ' +
                 (en ? 'holes' : 'лунок') + '</span>' +
             '<span class="mp-outcome__names">' + escapeHtml(info.names) + '</span>' +
+            (note ? '<span class="mp-outcome__note"><i class="fas fa-clock" aria-hidden="true"></i> ' +
+                escapeHtml(note) + '</span>' : '') +
             '</div>';
     }).join('');
 }
@@ -8222,7 +8300,7 @@ function pestovoPlayerMatchOutcome(round, pid, p) {
         : result === 'loss' ? (en ? 'Loss' : 'Поражение')
             : (en ? 'Halved' : 'Ничья');
     var opponent = side === 'A' ? (st.sideB || '') : (st.sideA || '');
-    return {
+    var out = {
         result: result,
         decided: decided,
         label: label,
@@ -8234,9 +8312,18 @@ function pestovoPlayerMatchOutcome(round, pid, p) {
         holeCount: st.holeCount || 0,
         format: round.format || ''
     };
+    // Раунд ещё не завершён (кто-то закрыл карточку досрочно), но матч уже
+    // имеет исход, и/или чей-то счёт не подтверждён маркером: профиль должен
+    // показать и результат, и пометку (v1.196.1).
+    if (pestovoMatchPartialFinish(round)) out.partial = true;
+    var pendingNames = pestovoMatchUnconfirmedPlayers(round).map(function(x) { return x.name; });
+    if (pendingNames.length) out.unconfirmed = pendingNames;
+    return out;
 }
 
 // Исход матча в карточке истории профиля: первая выделенная строка карточки.
+// Если раунд не завершён (кто-то сдал карточку досрочно) или чей-то счёт не
+// подтверждён маркером — рядом стоит пометка (v1.196.1).
 function renderPlayerMatchOutcomeHTML(match) {
     if (!match || !match.result) return '';
     var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
@@ -8244,12 +8331,23 @@ function renderPlayerMatchOutcomeHTML(match) {
     var aside = match.opponent
         ? ((en ? ' vs ' : ' против ') + escapeHtml(match.opponent))
         : '';
+    var noteParts = [];
+    if (match.unconfirmed && match.unconfirmed.length) {
+        noteParts.push((en ? 'score not confirmed: ' : 'счёт не подтверждён: ') +
+            match.unconfirmed.map(function(n) { return pestovoMatchSideShortName(n); }).join(', '));
+    }
+    if (match.partial) noteParts.push(en ? 'round not finished' : 'раунд не завершён');
+    var note = noteParts.join(' · ');
     return '<div class="mp-outcome" data-mp-result="' + escapeHtml(match.result) + '"' +
-            ' data-mp-decided="' + (match.decided ? '1' : '0') + '">' +
+            ' data-mp-decided="' + (match.decided ? '1' : '0') + '"' +
+            (match.partial ? ' data-mp-partial="1"' : '') +
+            (note ? ' title="' + escapeHtml(note) + '"' : '') + '>' +
         '<span class="mp-outcome__icon" aria-hidden="true">' + icon + '</span>' +
         '<span class="mp-outcome__label">' + escapeHtml(match.label) + '</span>' +
         '<span class="mp-outcome__score">' + escapeHtml(match.scoreText || '') + '</span>' +
         (aside ? '<span class="mp-outcome__names">' + aside + '</span>' : '') +
+        (note ? '<span class="mp-outcome__note"><i class="fas fa-clock" aria-hidden="true"></i> ' +
+            escapeHtml(note) + '</span>' : '') +
         '</div>';
 }
 

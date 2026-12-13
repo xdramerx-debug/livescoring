@@ -649,15 +649,21 @@ function renderRound(id, r) {
     // Шапка — кнопка-сводка: по умолчанию карточка свёрнута (дата · имя ·
     // формат · время · ТИ и бейджи), тап разворачивает детали.
     var isOpen = Object.prototype.hasOwnProperty.call(lbOpenRoundIds, id) ? lbOpenRoundIds[id] : id === lbFocusRoundId;
+    // Завершённый матчевый раунд: исход — первой строкой карточки (v1.195.0),
+    // вместо полосы текущего состояния (она нужна только идущему матчу).
+    var outcomeHtml = (typeof pestovoMatchOutcomeStripHTML === 'function') ? pestovoMatchOutcomeStripHTML(r) : '';
     return '<div class="lwl-row lb-row' + (isLive ? ' lb-row-live' : '') + (isOpen ? ' lb-open' : '') + '" data-round-id="' + escapeHtml(id) + '">' +
+        (outcomeHtml ? '<div class="lwl-outcome">' + outcomeHtml + '</div>' : '') +
         '<button type="button" class="lwl-toggle" data-act="toggleLbRound" data-self="1" data-arg="' + escapeHtml(id) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
         '<span class="lwl-name"><i class="fas ' + (isLive ? 'fa-flag' : 'fa-flag-checkered') + '"></i><span class="lwl-name-txt">' + fmtDate(ts) + '</span></span>' +
         '<span class="lwl-score">' + badge + '</span>' +
         metaLine +
         '<span class="lwl-chev" aria-hidden="true"><i class="fas fa-chevron-down"></i></span>' +
         '</button>' +
-        ((typeof pestovoRoundStateStripHTML === 'function') && pestovoRoundStateStripHTML(r)
-            ? '<div class="lwl-mp-strip">' + pestovoRoundStateStripHTML(r) + '</div>' : '') +
+        // Полоса состояния — только пока матч идёт: у завершённого выше стоит
+        // исход, дублировать его счётом по лункам не нужно.
+        (outcomeHtml ? '' : ((typeof pestovoRoundStateStripHTML === 'function') && pestovoRoundStateStripHTML(r)
+            ? '<div class="lwl-mp-strip">' + pestovoRoundStateStripHTML(r) + '</div>' : '')) +
         details +
         '</div>';
 }

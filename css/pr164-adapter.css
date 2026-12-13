@@ -1323,6 +1323,81 @@ body.sun-mode .gs-compact-row { border-bottom-color: var(--border); }
 }
 .lwl-mp-strip:empty { display: none; }
 .lwl-mp-strip .mp-strip { font-size: 12px; padding: 6px 9px; }
+/* ── ИСХОД МАТЧА в завершённом раунде (v1.195.0) ───────────────────────
+   У идущего матча показывается полоса состояния («2 UP · 5 лунок»), у
+   завершённого — ИСХОД. Он стоит первым в свёрнутой карточке: до даты, имён
+   игроков и формата, потому что это главный ответ на вопрос «чем кончилось».
+   Цвет: победа — зелёный, ничья — золото, поражение (в профиле игрока) —
+   красноватый. */
+.mp-outcome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 7px 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(46, 204, 113, 0.5);
+    background: linear-gradient(90deg, rgba(46, 204, 113, 0.18), rgba(46, 204, 113, 0.05));
+    color: var(--text, #eaeaea);
+    font-size: 12.5px;
+    line-height: 1.2;
+}
+.mp-outcome + .mp-outcome { margin-top: 6px; }
+.mp-outcome__icon { flex: 0 0 auto; font-size: 13px; line-height: 1; }
+.mp-outcome__label {
+    font-size: 13px;
+    font-weight: 800;
+    color: #2ecc71;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mp-outcome__score {
+    flex: 0 0 auto;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--white, #fff);
+    white-space: nowrap;
+}
+.mp-outcome__holes {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted, #9aa0a6);
+    white-space: nowrap;
+}
+.mp-outcome__names {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: right;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted, #9aa0a6);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* Раунд завершён, но матч не был закрыт досрочно — исход «по счёту». */
+.mp-outcome[data-mp-decided="0"] { border-color: rgba(201, 168, 76, 0.5); background: rgba(201, 168, 76, 0.1); }
+.mp-outcome[data-mp-decided="0"] .mp-outcome__label { color: var(--gold, #c9a84c); }
+/* Профиль игрока: поражение и ничья — другим цветом. */
+.mp-outcome[data-mp-result="loss"] { border-color: rgba(224, 90, 74, 0.45); background: rgba(224, 90, 74, 0.1); }
+.mp-outcome[data-mp-result="loss"] .mp-outcome__label { color: #e05a4a; }
+.mp-outcome[data-mp-result="halve"] { border-color: rgba(201, 168, 76, 0.5); background: rgba(201, 168, 76, 0.1); }
+.mp-outcome[data-mp-result="halve"] .mp-outcome__label { color: var(--gold, #c9a84c); }
+/* В списках: блок стоит над свёрнутой шапкой карточки раунда. */
+.lwl-outcome { display: block; padding: 9px 10px 0; min-width: 0; }
+.lwl-outcome .mp-outcome { font-size: 12px; }
+/* В карточке профиля: первая строка над шапкой. */
+.pp-outcome { display: block; margin: 0 0 9px; min-width: 0; }
+@media(max-width: 380px) {
+    .mp-outcome { font-size: 12px; padding: 6px 9px; }
+    .mp-outcome__label { font-size: 12.5px; }
+    .mp-outcome__names { display: none; }
+}
 /* Строка-метаданные: короткий текст состояния без отдельной плашки. */
 .lwl-state-text { font-size: 11.5px; font-weight: 700; color: var(--gold, #c9a84c); }
 @media(max-width: 380px) {

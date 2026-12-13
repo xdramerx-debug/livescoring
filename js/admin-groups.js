@@ -541,6 +541,11 @@ function renderAdmRounds(data) {
                         ? buildRoundCompletedBadgeHTML(r)
                         : '<span class="tn-status tn-d">' + (currentLang === 'en' ? 'Completed' : 'Завершён') + '</span>')));
 
+        // Исход матча у завершённого раунда (v1.195.0) — отдельным блоком ПЕРЕД
+        // строкой: в свёрнутом виде он читается первым. В саму flex-строку его
+        // не ставим — она сжимает вложенные блоки до нуля.
+        var admOutcome = (typeof pestovoMatchOutcomeStripHTML === 'function') ? pestovoMatchOutcomeStripHTML(r) : '';
+        if (admOutcome) html += '<div class="lwl-outcome" style="margin:0 0 -4px;">' + admOutcome + '</div>';
         html += '<div class="list-item adm-round-row" style="padding:9px 12px;flex-wrap:wrap;gap:8px;cursor:pointer;" data-act="admToggleRoundRow" data-arg="' + escapeHtml(id) + '">';
         html += '<i id="adm-r-chev-' + escapeHtml(id) + '" class="fas ' + (expanded ? 'fa-chevron-up' : 'fa-chevron-down') + '" style="color:var(--gold);font-size:11px;"></i>';
         html += '<div style="flex:1;min-width:180px;font-size:12.5px;"><strong style="color:var(--white);">' +
@@ -553,8 +558,9 @@ function renderAdmRounds(data) {
         }
         html += '<button class="btn btn-r btn-sm" data-act="deleteRound" data-arg="' + escapeHtml(id) + '"><i class="fas fa-trash"></i></button>';
         html += '</div></div>';
-        // Состояние матча/команды (v1.193.0): видно и в свёрнутой строке админки.
-        var admStateStrip = (typeof pestovoRoundStateStripHTML === 'function') ? pestovoRoundStateStripHTML(r) : '';
+        // Состояние матча/команды — только у идущего раунда (у завершённого
+        // выше уже стоит исход, дублировать его не нужно).
+        var admStateStrip = (!admOutcome && typeof pestovoRoundStateStripHTML === 'function') ? pestovoRoundStateStripHTML(r) : '';
         if (admStateStrip) html += '<div class="lwl-mp-strip" style="margin:-2px 0 6px 4px;">' + admStateStrip + '</div>';
         html += '<div id="adm-r-' + escapeHtml(id) + '" class="' + (expanded ? '' : 'hidden') + '" style="background:rgba(255,255,255,0.02);border:1px solid var(--border);border-top:none;border-radius:0 0 10px 10px;padding:10px 12px;margin:-6px 0 6px;">' +
             admRoundDetailsHtml(id, r) + '</div>';

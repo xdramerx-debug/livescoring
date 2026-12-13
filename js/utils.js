@@ -3914,6 +3914,12 @@ function pestovoProfileRoundCardHtml(playerId, u, r) {
     var fullTag = isFull ? ' <span style="color:#2ecc71;font-size:10px;font-weight:700;">(18' + hTag + ')</span>' : ' <span style="color:var(--muted);font-size:10px;">(' + (r.holes || 1) + hTag + ')</span>';
 
     var h = '<div class="card" style="padding:12px 14px;margin-bottom:10px;border:1px solid var(--border);background:var(--card-bg);">';
+    // Матчевый раунд: ИСХОД идёт первым — до названия, даты, формата и счёта.
+    // В свёрнутой карточке это единственная строка, которая сразу отвечает на
+    // вопрос «чем закончился матч».
+    if (r.match && r.match.result) {
+        h += '<div class="pp-outcome">' + renderPlayerMatchOutcomeHTML(r.match) + '</div>';
+    }
     // Вся шапка — сворачивает/разворачивает карточку (по умолчанию свёрнута).
     h += '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;cursor:pointer;" data-act="toggleProfileRoundCard" data-arg="' + escapeHtml(cardId) + '">';
     // Турнирный раунд подписываем НАЗВАНИЕМ ТУРНИРА и датой —
@@ -5628,7 +5634,7 @@ function saveHistory(roundId,rd){
     return Promise.all(promises);
 }
 
-function roundHistoryEntry(roundId,rd,p,stats,scores){
+function roundHistoryEntry(roundId,rd,p,stats,scores,pid){
     // Турнирные раунды помечаем турниром: в профиле игрока показываем название
     // турнира и дату (без дублирования «Пестово · Пестово»). Для раундов,
     // заведённых через протокол турнира (без tournamentId), название берём
@@ -5646,6 +5652,15 @@ function roundHistoryEntry(roundId,rd,p,stats,scores){
         exactHcpRaw:(p.exactHcpRaw!=null&&p.exactHcpRaw!=='')?p.exactHcpRaw:(p.exactHcp||0),
         fieldHcp:p.fieldHcp||0,gender:p.gender||'men',status:'completed'
     };
+    // Матчевый раунд: исход (победа/поражение/ничья и счёт матча) храним прямо
+    // в записи истории — профиль показывает его первой выделенной строкой и
+    // умеет это без чтения rounds (v1.195.0).
+    if (typeof pestovoPlayerMatchOutcome === 'function' && typeof pestovoIsMatchFormat === 'function' && pestovoIsMatchFormat(rd.format)) {
+        try {
+            var mo = pestovoPlayerMatchOutcome(rd, pid, p);
+            if (mo) entry.match = mo;
+        } catch (e) { console.warn('[silent]', e); }
+    }
     if(rd.tournamentId)entry.tournamentId=rd.tournamentId;
     if(rd.protocolId)entry.protocolId=rd.protocolId;
     if(tnName)entry.tournamentName=tnName;
@@ -5665,7 +5680,7 @@ function saveHistoryEntry(userId,roundId,rd,p,stats){
             if (!Object.keys(entryScores).length) entryScores = null;
         }
     } catch (e) { console.warn('[silent]', e); }
-    var entry = roundHistoryEntry(roundId, rd, p, stats, entryScores);
+    var entry = roundHistoryEntry(roundId, rd, p, stats, entryScores, userId);
     function writeEntry() {
         var writes = [];
         var ensurePub = Promise.resolve();
@@ -7780,6 +7795,163 @@ function pestovoRoundStateText(round) {
     var label = (typeof pestovoFormatLabel === 'function') ? pestovoFormatLabel(team.format) : (team.format || '');
     return label + ' · ' + pestovoToParText(team.toPar) + ' · ' +
         team.holesPlayed + '/' + team.holeCount + ' ' + (en ? 'holes' : 'лунок');
+}
+
+// ── ИСХОД МАТЧА В ЗАВЕРШЁННОМ РАУНДЕ (v1.195.0) ─────────────────────────
+// Пока раунд идёт, важна лента состояния («2 UP · 5 лунок»). Но как только
+// раунд завершён, у матча есть ИСХОД, и он важнее всего остального: в свёрнутой
+// строке он должен стоять первым — до даты, имён игроков и формата. Раньше в
+// завершённых матчах исход не показывался вовсе: на главной («Последние
+// результаты») полосы состояния не было, а в профиле запись истории о матче
+// не знала ничего.
+
+// Стороны матча коротко: «Иванов И. / Петров П.» — для тесной строки.
+function pestovoMatchSideShortName(name) {
+    var raw = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return '—';
+    var parts = raw.split(' ');
+    if (parts.length === 1) return parts[0];
+    return parts[0] + ' ' + parts[parts.length - 1].charAt(0).toUpperCase() + '.';
+}
+
+// Исход одного матча: { result, decided, scoreText, label, icon, names, note }.
+// result: 'win' | 'halve' (с точки зрения первого имени в names — не важно,
+// в разметке подписано «Победа — <имя>»).
+function pestovoMatchOutcomeInfo(status) {
+    if (!status) return null;
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var lead = parseInt(status.lead, 10) || 0;
+    var abs = Math.abs(lead);
+    var remaining = status.remaining == null ? 0 : parseInt(status.remaining, 10) || 0;
+    // Матч закрыт, когда перевес больше оставшихся лунок (или доиграны все
+    // лунки). Раунд мог закончиться и «по счёту» — тогда исход фиксируем по
+    // текущему перевесу и помечаем его как незакрытый.
+    var decided = status.state === 'final';
+    var winner = abs ? (lead > 0 ? status.sideA : status.sideB) : '';
+    var scoreText = abs ? (remaining ? abs + ' & ' + remaining : abs + ' UP') : 'AS';
+    var label, icon;
+    if (!abs) {
+        icon = '⚖️';
+        label = en ? 'Halved' : 'Ничья';
+    } else if (decided) {
+        icon = '🏆';
+        label = (en ? 'Win — ' : 'Победа — ') + winner;
+    } else {
+        icon = '🏁';
+        label = (en ? 'Win on score — ' : 'Победа по счёту — ') + winner;
+    }
+    return {
+        result: abs ? 'win' : 'halve',
+        decided: decided,
+        winner: winner,
+        scoreText: scoreText,
+        label: label,
+        icon: icon,
+        names: pestovoMatchSideShortName(status.sideA) + ' / ' + pestovoMatchSideShortName(status.sideB),
+        fullNames: String(status.sideA || '') + ' — ' + String(status.sideB || ''),
+        holesCompleted: status.holesCompleted || 0,
+        holeCount: status.holeCount || 0
+    };
+}
+
+// Выделенная строка исхода матча для свёрнутой карточки раунда.
+// Только завершённые матчевые раунды: у активных на своём месте полоса
+// состояния (pestovoRoundStateStripHTML), дублировать её не нужно.
+function pestovoMatchOutcomeStripHTML(round) {
+    if (!round || !pestovoIsMatchFormat(round.format)) return '';
+    var isDone = (typeof isCompletedScorecard === 'function')
+        ? isCompletedScorecard(round)
+        : (round.status === 'completed' || !!round.completedAt);
+    if (!isDone) return '';
+    var matches = (typeof pestovoRoundMatches === 'function') ? pestovoRoundMatches(round) : [];
+    if (!matches.length) return '';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    return matches.map(function(m) {
+        var info = pestovoMatchOutcomeInfo(m.status);
+        // Раунд закрыт без единого введённого счёта — исхода нет, не рисуем
+        // «Ничья 0/18»: это выглядело бы как результат игры.
+        if (!info || !info.holesCompleted) return '';
+        return '<div class="mp-outcome" data-mp-result="' + escapeHtml(info.result) + '"' +
+                ' data-mp-decided="' + (info.decided ? '1' : '0') + '"' +
+                ' title="' + escapeHtml(info.fullNames + ' · ' + info.label + ' ' + info.scoreText) + '">' +
+            '<span class="mp-outcome__icon" aria-hidden="true">' + info.icon + '</span>' +
+            '<span class="mp-outcome__label">' + escapeHtml(info.label) + '</span>' +
+            '<span class="mp-outcome__score">' + escapeHtml(info.scoreText) + '</span>' +
+            '<span class="mp-outcome__holes">' + info.holesCompleted + '/' + info.holeCount + ' ' +
+                (en ? 'holes' : 'лунок') + '</span>' +
+            '<span class="mp-outcome__names">' + escapeHtml(info.names) + '</span>' +
+            '</div>';
+    }).join('');
+}
+
+// Исход матча с точки зрения конкретного игрока — попадает в запись истории
+// (users/<uid>/history), поэтому профиль умеет показать его и без чтения
+// rounds: «Победа · 3 & 2 · против Петров П.».
+function pestovoPlayerMatchOutcome(round, pid, p) {
+    if (!round || !pestovoIsMatchFormat(round.format)) return null;
+    var matches = (typeof pestovoRoundMatches === 'function') ? pestovoRoundMatches(round) : [];
+    if (!matches.length) return null;
+    var key = String(pid == null ? '' : pid);
+    var name = String((p && p.name) || '').replace(/\s+/g, ' ').trim();
+    var found = null, side = null;
+    for (var i = 0; i < matches.length && !found; i++) {
+        var m = matches[i];
+        var inA = m.a.some(function(x) { return String(x.pid) === key; });
+        var inB = m.b.some(function(x) { return String(x.pid) === key; });
+        // id мог измениться (гость резолвнут в профиль) — тогда ищем по ФИО.
+        if (!inA && !inB && name) {
+            var norm = function(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+            var target = norm(name);
+            inA = m.a.some(function(x) { return norm(x.name) === target; });
+            inB = inB || m.b.some(function(x) { return norm(x.name) === target; });
+        }
+        if (inA || inB) { found = m; side = inA ? 'A' : 'B'; }
+    }
+    if (!found) return null;
+    var st = found.status || {};
+    // Ни одной сыгранной лунки — исхода нет (см. pestovoMatchOutcomeStripHTML).
+    if (!(st.holesCompleted > 0)) return null;
+    var lead = parseInt(st.lead, 10) || 0;
+    var myLead = side === 'A' ? lead : -lead;
+    var abs = Math.abs(myLead);
+    var remaining = st.remaining == null ? 0 : parseInt(st.remaining, 10) || 0;
+    var decided = st.state === 'final';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var scoreText = abs ? (remaining ? abs + ' & ' + remaining : abs + ' UP') : 'AS';
+    var result = !abs ? 'halve' : (myLead > 0 ? 'win' : 'loss');
+    var label = result === 'win' ? (en ? 'Win' : 'Победа')
+        : result === 'loss' ? (en ? 'Loss' : 'Поражение')
+            : (en ? 'Halved' : 'Ничья');
+    var opponent = side === 'A' ? (st.sideB || '') : (st.sideA || '');
+    return {
+        result: result,
+        decided: decided,
+        label: label,
+        scoreText: scoreText,
+        opponent: opponent,
+        side: side,
+        winner: abs ? (lead > 0 ? (st.sideA || '') : (st.sideB || '')) : '',
+        holesCompleted: st.holesCompleted || 0,
+        holeCount: st.holeCount || 0,
+        format: round.format || ''
+    };
+}
+
+// Исход матча в карточке истории профиля: первая выделенная строка карточки.
+function renderPlayerMatchOutcomeHTML(match) {
+    if (!match || !match.result) return '';
+    var en = (typeof currentLang !== 'undefined' && currentLang === 'en');
+    var icon = match.result === 'win' ? '🏆' : (match.result === 'loss' ? '🏳️' : '⚖️');
+    var aside = match.opponent
+        ? ((en ? ' vs ' : ' против ') + escapeHtml(match.opponent))
+        : '';
+    return '<div class="mp-outcome" data-mp-result="' + escapeHtml(match.result) + '"' +
+            ' data-mp-decided="' + (match.decided ? '1' : '0') + '">' +
+        '<span class="mp-outcome__icon" aria-hidden="true">' + icon + '</span>' +
+        '<span class="mp-outcome__label">' + escapeHtml(match.label) + '</span>' +
+        '<span class="mp-outcome__score">' + escapeHtml(match.scoreText || '') + '</span>' +
+        (aside ? '<span class="mp-outcome__names">' + aside + '</span>' : '') +
+        '</div>';
 }
 
 // Командные итоги группы за раунд (для скрембла и аналогов):
@@ -10233,6 +10405,10 @@ if (typeof window !== 'undefined') {
     window.renderTeamRoundStripHTML = renderTeamRoundStripHTML;
     window.pestovoRoundStateStripHTML = pestovoRoundStateStripHTML;
     window.pestovoRoundStateText = pestovoRoundStateText;
+    window.pestovoMatchOutcomeStripHTML = pestovoMatchOutcomeStripHTML;
+    window.pestovoMatchOutcomeInfo = pestovoMatchOutcomeInfo;
+    window.pestovoPlayerMatchOutcome = pestovoPlayerMatchOutcome;
+    window.renderPlayerMatchOutcomeHTML = renderPlayerMatchOutcomeHTML;
     window.pestovoShortMatchScore = pestovoShortMatchScore;
     window.pestovoStartRow = pestovoStartRow;
     window.pestovoStartRows = pestovoStartRows;

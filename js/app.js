@@ -1342,7 +1342,12 @@ function buildRecentRowHTML(id, r) {
             : '') +
         '</div>';
 
+    // Завершённый матчевый раунд: исход — первой строкой карточки (v1.195.0).
+    // В свёрнутом виде он и должен читаться первым, до даты и имён.
+    var outcomeHtml = (typeof pestovoMatchOutcomeStripHTML === 'function') ? pestovoMatchOutcomeStripHTML(r) : '';
+
     return '<div class="lwl-row recent-row' + (open ? ' is-open' : '') + '" data-round-id="' + escapeHtml(id) + '" data-panel-id="' + escapeHtml(panelId) + '">' +
+        (outcomeHtml ? '<div class="lwl-outcome">' + outcomeHtml + '</div>' : '') +
         '<div class="lwl-toggle" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '" ' +
         'data-act="toggleRecentRound" data-arg="' + escapeHtml(id) + '" data-kd-act="recentKey" data-kd-ev="1" data-kd-arg="' + escapeHtml(id) + '">' +
         '<span class="lwl-name"><i class="fas fa-flag-checkered"></i><span class="lwl-name-txt">' + dateStr + '</span></span>' +

@@ -297,8 +297,8 @@ async function main() {
     const pageSrc = fs.readFileSync(path.join(ROOT, 'js/player-page.js'), 'utf8');
     check(pageSrc.indexOf('pestovoRoundPlayerStats(r, playerId, p)') !== -1,
         'профиль: раунд читается по фактической карточке участника');
-    check(pageSrc.indexOf('roundHistoryEntry(rid, r, p, stats, scores)') !== -1,
-        'профиль: в запись попадают счёта карточки');
+    check(pageSrc.indexOf('roundHistoryEntry(rid, r, p, stats, scores, playerId)') !== -1,
+        'профиль: в запись попадают счёта карточки и исход матча');
     const liveSrc = fs.readFileSync(path.join(ROOT, 'js/live.js'), 'utf8');
     const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
     check(liveSrc.indexOf('pestovoPlayerRoundScores(r, pid, p)') !== -1, 'живой список: счёта маркера читаются из карточки игрока');

@@ -108,7 +108,7 @@ function loadPlayerHistoryFromRounds(playerId) {
             if (!stats || !stats.gross) return;
             // Тот же формат, что и при записи истории. ID раунда не является
             // push-ключом в users/$uid/history и не годится для удаления.
-            var entry = roundHistoryEntry(rid, r, p, stats, scores);
+            var entry = roundHistoryEntry(rid, r, p, stats, scores, playerId);
             entry.date = r.completedAt || r.startTime || r.createdAt || 0;
             history.push(entry);
         });
@@ -192,9 +192,13 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
         html += '<div class="card pp-section" style="padding:16px 18px;">';
         html += '<h3><i class="fas fa-table"></i> ' + (en ? 'Round Scorecard' : 'Счётная карточка раунда') +
             ' (' + pestovoRoundFormatBadge(rd, 'Stroke') + ' · ' + t('tee_select') + ': ' + fmtTeePill(roundPlayerTee) + ')</h3>';
-        // Текущее состояние матча/команды одной строкой (v1.193.0):
-        // в профиле по ссылке ?round=… раунд известен целиком.
-        if (typeof pestovoRoundStateStripHTML === 'function') {
+        // Матч/команда одной строкой: у ЗАВЕРШЁННОГО матчевого раунда первой
+        // строкой идёт исход (v1.195.0), у идущего — состояние матча. В профиле
+        // по ссылке ?round=… раунд известен целиком.
+        var ppOutcome = (typeof pestovoMatchOutcomeStripHTML === 'function') ? pestovoMatchOutcomeStripHTML(rd) : '';
+        if (ppOutcome) {
+            html += '<div class="pp-outcome" style="margin:6px 0 10px;">' + ppOutcome + '</div>';
+        } else if (typeof pestovoRoundStateStripHTML === 'function') {
             var ppStrip = pestovoRoundStateStripHTML(rd);
             if (ppStrip) html += '<div class="lwl-mp-strip" style="margin:6px 0 10px;">' + ppStrip + '</div>';
         }

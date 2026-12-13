@@ -3,21 +3,19 @@ name: Deploy
 # Прод всегда собирается с ветки arena/01a02acd-livescoring (default branch),
 # даже если workflow запустили с другой arena-ветки.
 #
-# Запуск:
-#   • автоматически — push в arena/01a02acd-livescoring (цель hosting);
-#   • вручную — Actions → Deploy → Run workflow (ветка в UI не важна:
-#     checkout всё равно этой ветки). Ручной запуск нужен для functions.
+# Запуск — ТОЛЬКО вручную: Actions → Deploy → Run workflow (ветка в UI не
+# важна: checkout всё равно этой ветки).
 #
-# workflow_dispatch из Arena часто даёт 403: GH_TOKEN интеграции без
-# actions:write. Автодеплой на push это обходит.
+# Почему без push (v1.196.1): каждый коммит в прод-ветку поднимал проверку
+# `Deploy / deploy (push)` в PR. Проверка красная не из-за кода — падал деплой
+# Cloud Functions (нужны роли сервисного аккаунта и Blaze), и шум в PR ничего
+# не сообщал о качестве изменений. Сайт публикуется отдельным workflow
+# pages.yml, поэтому автодеплой на push больше не нужен.
 #
 # Правила БД здесь НЕ деплоятся. Для них:
 #   firebase deploy --only database --project livescore-b77e4
 
 on:
-  push:
-    branches:
-      - arena/01a02acd-livescoring
   workflow_dispatch:
     inputs:
       target:

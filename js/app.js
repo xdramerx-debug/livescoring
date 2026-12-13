@@ -1365,6 +1365,13 @@ function buildRecentRowHTML(id, r) {
 // flex/grid-строка, и вложенная полоса там сжималась до нуля.
 // Ничего не рисует для раундов на удары (у них состояния нет).
 function lwlMatchStateStripHtml(r) {
+    // Матч уже решён, хотя раунд ещё идёт (один игрок закрыл карточку
+    // досрочно): показываем исход — так же, как в списках раундов, а не
+    // только полосу состояния (v1.196.1).
+    if (typeof pestovoMatchOutcomeStripHTML === 'function') {
+        var outcome = pestovoMatchOutcomeStripHTML(r);
+        if (outcome) return '<div class="lwl-outcome">' + outcome + '</div>';
+    }
     if (typeof pestovoRoundStateStripHTML !== 'function') return '';
     var strip = pestovoRoundStateStripHTML(r);
     return strip ? '<div class="lwl-mp-strip">' + strip + '</div>' : '';

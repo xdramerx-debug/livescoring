@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="css/product-ux.css?v=ad3d977a">
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/pr164.css?v=a5317bf8">
-    <link rel="stylesheet" href="css/pr164-adapter.css?v=27431fc8">
+    <link rel="stylesheet" href="css/pr164-adapter.css?v=5d2f0060">
 </head>
 <body class="pv-ux pv-has-bottomnav">
 <a class="pv-skip-link" href="#pv-main" data-i18n="pv_skip_content">К содержимому</a>
@@ -55,7 +55,7 @@
     <div id="pp-body"><div class="loading"><div class="spinner"></div></div></div>
 </main>
 
-<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.195.0</span></p></div></div></footer>
+<footer class="footer"><div class="container"><div class="footer-bottom"><p data-i18n="footer_club">&copy; 2024 Пестово</p><p class="site-version"><span data-i18n="ui_2449e9a501">Версия сайта:</span> <span class="version-number">1.196.0</span></p></div></div></footer>
 <script src="js/vendor/firebase-app-compat.js?v=3d08dff5"></script>
 <script src="js/vendor/firebase-database-compat.js?v=5d5044fc"></script>
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
@@ -63,9 +63,14 @@
 <script defer src="js/log-center.js?v=85b44cac"></script>
 <script type="module" src="dist/livescoring-modules.js?v=72467b6a"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
-<script defer src="js/utils.js?v=6e00f120"></script>
+<script defer src="js/utils.js?v=e4dab890"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
-<script defer src="js/player-page.js?v=2ae1747b"></script>
+<!-- База клуба (ночная пересборка): профиль сам подтягивает из неё свежий
+     гандикап и показывает изменение «было → стало» (v1.196.0). Файл базы —
+     23 КБ, поэтому на странице профиля он допустим. -->
+<script defer src="js/agr-registry.js?v=bfc940ff"></script>
+<script defer src="js/club-store.js?v=c61f6394"></script>
+<script defer src="js/player-page.js?v=2a9a94c4"></script>
 <script defer src="js/pwa.js?v=e550edbf"></script>
 <script defer src="js/product-ux.js?v=7e3a34bc"></script>
 </body>

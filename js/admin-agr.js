@@ -483,11 +483,11 @@ function rgPropagateHcpEverywhere(userId, r, playerData) {
     var remoteLast = String(r.lastName || '').trim();
     var hasOfficialName = !!(remoteFirst && remoteLast);
     var officialName = hasOfficialName ? rgAgrNameSiteOrder(r) : '';
-    var updates = {
-        handicap: hcp,
-        hcpUpdatedAt: Date.now(),
-        hcpSource: 'rusgolf'
-    };
+    // Через общий помощник (js/utils.js): рядом с новым значением он пишет
+    // hcpPrev/hcpPrevAt, и в профиле игрока видно «было → стало» (v1.196.0).
+    var updates = (typeof pestovoHcpUpdateFields === 'function')
+        ? pestovoHcpUpdateFields({ handicap: rgPrevHcp }, hcp, { source: 'rusgolf' })
+        : { handicap: hcp, hcpUpdatedAt: Date.now(), hcpSource: 'rusgolf' };
     if (r.number) updates.rusgolfNumber = r.number;
     if (r.hcpDate) updates.rusgolfHcpDate = r.hcpDate;
 
@@ -915,7 +915,10 @@ function rgChangeDuplicateHcp(userId, inputId) {
     var dupCached = typeof cachedRegisteredUsers !== 'undefined' && cachedRegisteredUsers[userId] ? cachedRegisteredUsers[userId] : {};
     var dupPrevHcp = dupCached.handicap != null ? dupCached.handicap : null;
     var dupName = dupCached.name || userId;
-    db.ref('users/' + userId).update({ handicap: newHcp, hcpUpdatedAt: Date.now(), hcpSource: 'manual' }).then(function(){
+    var manualFields = (typeof pestovoHcpUpdateFields === 'function')
+        ? pestovoHcpUpdateFields({ handicap: dupPrevHcp }, newHcp, { source: 'manual' })
+        : { handicap: newHcp, hcpUpdatedAt: Date.now(), hcpSource: 'manual' };
+    db.ref('users/' + userId).update(manualFields).then(function(){
         return db.ref('rounds').once('value');
     }).then(function(sn){
         var rounds = sn.val() || {};

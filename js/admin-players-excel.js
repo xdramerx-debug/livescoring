@@ -483,12 +483,13 @@ function confirmPlayersImport() {
                 }
             } catch (e) { console.warn("[silent]", e); }
             if (typeof db !== 'undefined' && db) {
-                db.ref('users/' + r.dup.id).update({
-                    handicap: r.hcp,
-                    gender: r.gender,
-                    hcpUpdatedAt: Date.now(),
-                    hcpSource: 'excel'
-                }).then(function() {
+                // hcpPrev/hcpPrevAt — из общего помощника: профиль покажет
+                // «было → стало» (v1.196.0).
+                var impFields = (typeof pestovoHcpUpdateFields === 'function')
+                    ? pestovoHcpUpdateFields(r.dup, r.hcp, { source: 'excel' })
+                    : { handicap: r.hcp, hcpUpdatedAt: Date.now(), hcpSource: 'excel' };
+                impFields.gender = r.gender;
+                db.ref('users/' + r.dup.id).update(impFields).then(function() {
                     if (typeof pestovoLogHcpChange === 'function') {
                         pestovoLogHcpChange({ playerUid: r.dup.id, playerName: r.dup.name || r.name, oldHcp: r.dup.handicap, newHcp: r.hcp, source: 'excel-import' });
                     }

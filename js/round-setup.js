@@ -745,18 +745,17 @@ function applySetupRusgolfRow(idx, row) {
         return logIt().then(function () { return { hcp: hcp, saved: false }; });
     }
 
-    if (typeof currentUserData !== 'undefined' && currentUserData) {
-        currentUserData.handicap = hcp;
-        currentUserData.hcpSource = 'rusgolf';
-        currentUserData.hcpUpdatedAt = Date.now();
-        if (row.number) currentUserData.rusgolfNumber = row.number;
-        if (row.hcpDate) currentUserData.rusgolfHcpDate = row.hcpDate;
-    }
-    var stamp = Date.now();
-    var fields = { handicap: hcp, hcpSource: 'rusgolf', hcpUpdatedAt: stamp };
+    // Запись через общий помощник (js/utils.js): он же кладёт в профиль
+    // hcpPrev/hcpPrevAt, чтобы в профиле было видно изменение «было → стало»
+    // (v1.196.0). Для ручного обновления из базы hcpAuto не ставим.
+    var prevData = (typeof currentUserData !== 'undefined' && currentUserData) ? currentUserData : null;
+    var fields = (typeof pestovoHcpUpdateFields === 'function')
+        ? pestovoHcpUpdateFields(prevData, hcp, { source: 'rusgolf' })
+        : { handicap: hcp, hcpSource: 'rusgolf', hcpUpdatedAt: Date.now() };
     if (row.number) fields.rusgolfNumber = row.number;
     if (row.hcpDate) fields.rusgolfHcpDate = row.hcpDate;
     if (middleName) fields.middleName = middleName;
+    if (prevData) Object.keys(fields).forEach(function (key) { prevData[key] = fields[key]; });
     return db.ref('users/' + myUid).update(fields).then(function () {
         // Публичный профиль — best effort: старые записи без usersPublic не блокируют обновление.
         return db.ref('usersPublic/' + myUid).once('value').then(function (snapshot) {

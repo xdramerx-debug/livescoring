@@ -58,6 +58,11 @@ function loadPlayerProfilePage(playerId, roundId) {
         // Читаем историю раундов напрямую из rounds (открыт для гостей),
         // а не из users/$uid/history (требует авторизации).
         return loadPlayerHistoryFromRounds(playerId).then(function(allRounds) {
+            // Тихий ремонт собственной истории: раунд уже виден в профиле
+            // (список собран из rounds), а записи в users/<uid>/history могло не
+            // быть — так выглядели групповые раунды, где за игрока вводил
+            // маркер. Счётчики «Раундов»/лучшие результаты подтягиваются туда же.
+            try { pestovoSyncPlayerHistoryEntries(playerId, allRounds); } catch (e) { console.warn('[silent]', e); }
             renderPlayerProfilePage(root, playerId, u, rd, allRounds);
             if (allRounds.length > 0 && typeof pestovoInitProfileHistory === 'function') {
                 pestovoInitProfileHistory(playerId, u, allRounds);
@@ -89,15 +94,21 @@ function loadPlayerHistoryFromRounds(playerId) {
             if (!r || !r.players || !r.players[playerId]) return;
             if (r.status !== 'completed') return;
             var p = r.players[playerId];
-            if (!p || !p.scores) return;
+            if (!p) return;
+            // Карточку участника мог вести маркер: тогда своих счётов у него нет,
+            // а введённые маркером лежат в p.markerScores[markedBy]. Раунд
+            // обязан попасть в профиль КАЖДОМУ участнику, поэтому считаем по
+            // фактически заполненной карточке (pestovoRoundPlayerStats).
+            var eff = (typeof pestovoRoundPlayerStats === 'function') ? pestovoRoundPlayerStats(r, playerId, p) : null;
+            var scores = eff ? eff.scores : (p.scores || {});
             var order = (typeof getRoundOrder === 'function') ? getRoundOrder(r) : undefined;
-            var stats = (typeof calcRoundStats === 'function')
-                ? calcRoundStats(p.scores || {}, p.fieldHcp || 0, p.exactHcp || 0, order)
-                : null;
+            var stats = eff ? eff.stats : ((typeof calcRoundStats === 'function')
+                ? calcRoundStats(scores, p.fieldHcp || 0, p.exactHcp || 0, order)
+                : null);
             if (!stats || !stats.gross) return;
             // Тот же формат, что и при записи истории. ID раунда не является
             // push-ключом в users/$uid/history и не годится для удаления.
-            var entry = roundHistoryEntry(rid, r, p, stats);
+            var entry = roundHistoryEntry(rid, r, p, stats, scores);
             entry.date = r.completedAt || r.startTime || r.createdAt || 0;
             history.push(entry);
         });
@@ -132,7 +143,11 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
     html += '<div class="pp-meta">';
     html += hcpSync.meta !== null ? hcpSync.meta : plainHcpSpan;
     if (u.defaultTee) html += '<span><i class="fas fa-golf-ball-tee"></i> Tee: ' + fmtTeePill(u.defaultTee) + '</span>';
-    html += '<span><i class="fas fa-flag"></i> ' + (u.roundsPlayed || 0) + ' ' + roundsWord + '</span>';
+    // Счётчик не может быть меньше числа раундов, реально показанных в профиле:
+    // у второго участника группового раунда usersPublic.roundsPlayed мог
+    // остаться старым (агрегаты чужого аккаунта правилами не пишутся).
+    var shownRounds = allRounds.length;
+    html += '<span><i class="fas fa-flag"></i> ' + Math.max(u.roundsPlayed || 0, shownRounds) + ' ' + roundsWord + '</span>';
     if (u.bestGross) html += '<span><i class="fas fa-trophy"></i> Gross (18' + hTag + '): ' + u.bestGross + '</span>';
     html += '</div>';
     if (hcpSync.banner) html += hcpSync.banner;
@@ -212,4 +227,61 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
         var nameForTitle = (typeof privacyDisplayName === 'function') ? privacyDisplayName(u, playerId) : (u.name || '');
         document.title = nameForTitle + ' — ' + t('brand_name');
     } catch (e) { console.warn('[silent]', e); }
+}
+
+
+// ==========================================
+// РЕМОНТ ИСТОРИИ ПРОФИЛЯ
+// ==========================================
+// Список раундов профиля собирается из rounds (открыты на чтение всем), а
+// счётчики и «лучшие» результаты живут в users/<uid>. Групповой раунд, где
+// карточку игрока вёл маркер, мог попасть в список, но не в users/<uid>/history:
+// запись истории не создавалась вовсе (см. pestovoPlayerRoundScores в
+// js/utils.js). Тогда же расходятся и счётчики.
+//
+// Дописываем недостающие записи — идемпотентно, по roundId. Писать можно
+// только в свой профиль (владелец) или админу; для чужого не-админского
+// профиля чтение истории правилами не разрешено, поэтому функция просто
+// ничего не делает (ошибка гасится).
+function pestovoSyncPlayerHistoryEntries(playerId, entries) {
+    if (typeof db === 'undefined' || !db) return Promise.resolve(false);
+    var isMe = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid === playerId);
+    var isAdmin = (typeof pestovoIsAdminViewer === 'function') ? !!pestovoIsAdminViewer() : false;
+    if (!isMe && !isAdmin) return Promise.resolve(false);
+    if (!entries || !entries.length) return Promise.resolve(false);
+    return db.ref('users/' + playerId + '/history').once('value').then(function (sn) {
+        var hist = (sn && sn.val()) || {};
+        var known = {};
+        var bestG = null, bestS = null;
+        Object.keys(hist).forEach(function (k) {
+            var r = hist[k];
+            if (!r || typeof r !== 'object') return;
+            if (r.roundId) known[r.roundId] = true;
+            if (r.holes !== 18) return;
+            if (!r.pickups && r.gross) { if (bestG === null || r.gross < bestG) bestG = r.gross; }
+            if (r.stablefordField) { if (bestS === null || r.stablefordField > bestS) bestS = r.stablefordField; }
+        });
+        var missing = entries.filter(function (e) { return e && e.roundId && !known[e.roundId]; });
+        if (!missing.length) return false;
+        var updates = {};
+        missing.forEach(function (e) {
+            var key = db.ref('users/' + playerId + '/history').push().key;
+            updates['users/' + playerId + '/history/' + key] = e;
+            known[e.roundId] = true;
+            if (e.holes === 18) {
+                if (!e.pickups && e.gross && (bestG === null || e.gross < bestG)) bestG = e.gross;
+                if (e.stablefordField && (bestS === null || e.stablefordField > bestS)) bestS = e.stablefordField;
+            }
+        });
+        var total = Object.keys(known).length;
+        updates['users/' + playerId + '/roundsPlayed'] = total;
+        updates['users/' + playerId + '/bestGross'] = bestG;
+        updates['users/' + playerId + '/bestStableford'] = bestS;
+        return db.ref().update(updates).then(function () {
+            // Зеркало usersPublic: карточки игроков читают агрегаты оттуда.
+            return db.ref('usersPublic/' + playerId).update({
+                roundsPlayed: total, bestGross: bestG, bestStableford: bestS
+            }).catch(function () {}).then(function () { return true; });
+        }).catch(function () { return false; });
+    }).catch(function () { return false; });
 }

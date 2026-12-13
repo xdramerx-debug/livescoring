@@ -556,19 +556,22 @@ function buildLiveWhoRowHTML(id, r, pid, p, players, isMyRound, forceOpen) {
     var order = getRoundOrder(r);
 
     // Для отображения используем собственные счёта игрока.
-    // Если их нет, но есть счёта маркера — показываем их (с пометкой).
-    var scores = p.scores || {};
-    var hasOwnScores = Object.values(scores).some(function(v) { return parseInt(v) >= 1; });
-    var displayScores = scores;
+    // Если их нет, но маркер ввёл счёт ЗА него — показываем их (с пометкой).
+    // Счёта маркера лежат в карточке самого игрока: p.markerScores[markedBy]
+    // (см. pestovoPlayerRoundScores в js/utils.js). Раньше читалась карточка
+    // маркера (players[markedBy].markerScores[pid]) — такого узла в базе нет,
+    // поэтому запасной вариант не срабатывал никогда.
+    var displayScores = (typeof pestovoPlayerRoundScores === 'function')
+        ? pestovoPlayerRoundScores(r, pid, p)
+        : (p.scores || {});
+    var hasOwnScores = Object.keys(p.scores || {}).some(function(h) { return parseInt((p.scores || {})[h]) >= 1; });
     var markerNote = '';
-    if (!hasOwnScores && p.markedBy && players[p.markedBy]) {
-        var mkScores = players[p.markedBy].markerScores && players[p.markedBy].markerScores[pid];
-        if (mkScores && Object.values(mkScores).some(function(v) { return parseInt(v) >= 1; })) {
-            displayScores = mkScores;
-            var mkName = privacyDisplayName(players[p.markedBy], p.markedBy) || '';
-            // Имя маркера — пользовательская строка: экранируем (вставляется в HTML).
-            markerNote = currentLang === 'en' ? ' (marker: ' + escapeHtml(mkName) + ')' : ' (маркер: ' + escapeHtml(mkName) + ')';
-        }
+    if (!hasOwnScores && p.markedBy && Object.keys(displayScores).length) {
+        var mkName = (players[p.markedBy] && typeof privacyDisplayName === 'function')
+            ? (privacyDisplayName(players[p.markedBy], p.markedBy) || '')
+            : '';
+        // Имя маркера — пользовательская строка: экранируем (вставляется в HTML).
+        markerNote = currentLang === 'en' ? ' (marker: ' + escapeHtml(mkName) + ')' : ' (маркер: ' + escapeHtml(mkName) + ')';
     }
     var stats = calcRoundStats(displayScores, p.fieldHcp || 0, p.exactHcp || 0, order);
     // «Лунка №N» только для тех, кто ещё играет. Сдавший карточку (в том числе

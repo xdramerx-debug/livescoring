@@ -5446,6 +5446,69 @@ function downloadScorecard(roundId) {
 // ==========================================
 // ИСТОРИЯ
 // ==========================================
+// Счёт участника раунда для истории и профиля.
+//
+// Свои счёта игрока (p.scores) — основной источник. Но в групповом раунде
+// карточку участника часто ведёт МАРКЕР: за второго игрока счёт вводит первый
+// со своего устройства (saveHoleScores в js/live.js), и тогда у участника нет
+// ни одного своего счёта — значения лежат в его же карточке как
+// p.markerScores[markedBy][hole] (см. getPlayerMarkerScoreForHole).
+//
+// Без этого запасного варианта групповой раунд на двоих попадал в историю и в
+// профиль только у создателя: у второго игрока p.scores пустой, статистика
+// нулевая, запись истории не создавалась, а профиль (player.html) отбрасывал
+// раунд по «нет счёта».
+//
+// Возвращает объект { hole: score } (свои счёта + добор от маркера по лункам,
+// которых у игрока нет). pid нужен, чтобы найти запись в раунде; p передают,
+// когда id игрока после резолва гостя не совпадает с ключом в раунде.
+function pestovoPlayerRoundScores(rd, pid, p) {
+    if (!p && rd && rd.players) p = rd.players[pid];
+    if (!p || typeof p !== 'object') return {};
+    var own = p.scores || {};
+    var out = {};
+    Object.keys(own).forEach(function (h) {
+        var raw = own[h];
+        var str = String(raw == null ? '' : raw).trim();
+        // Забор с лунки («X», «0», «-») — тоже сыгранная лунка.
+        var isPickup = (str === 'X' || str === 'x' || str === '0' || str === '-');
+        if (isPickup || parseInt(str, 10) >= 1) out[h] = raw;
+    });
+    var hasMarkerData = !!(p.markedBy || (p.markerScores && Object.keys(p.markerScores).length));
+    if (!hasMarkerData || typeof getPlayerMarkerScoreForHole !== 'function') return out;
+    var holes = (rd && typeof getRoundOrder === 'function') ? getRoundOrder(rd).slice() : [];
+    if (!holes.length) {
+        for (var i = 1; i <= 18; i++) holes.push(i);
+    }
+    // Лунки, которые маркер ввёл, но которых нет в порядке раунда (9 лунок,
+    // нестандартный диапазон) — тоже учитываем.
+    Object.keys(p.markerScores || {}).forEach(function (mk) {
+        Object.keys((p.markerScores[mk] || {})).forEach(function (h) {
+            var hn = parseInt(h, 10);
+            if (!isNaN(hn) && holes.indexOf(hn) < 0) holes.push(hn);
+        });
+    });
+    holes.forEach(function (h) {
+        var cur = out[h];
+        if (cur != null && String(cur).trim() !== '') return;
+        var mk = getPlayerMarkerScoreForHole(p, h);
+        if (mk && mk.score >= 1) out[h] = mk.score;
+    });
+    return out;
+}
+
+// Запись игрока + статистика по его фактически заполненной карточке
+// (свои счёта, а при их отсутствии — счёта маркера). Одна точка правды для
+// истории, профиля и списков раундов.
+function pestovoRoundPlayerStats(rd, pid, p) {
+    if (!p && rd && rd.players) p = rd.players[pid];
+    if (!p || typeof p !== 'object') return null;
+    var scores = pestovoPlayerRoundScores(rd, pid, p);
+    var order = (rd && typeof getRoundOrder === 'function') ? getRoundOrder(rd) : undefined;
+    var stats = calcRoundStats(scores, p.fieldHcp || 0, p.exactHcp || 0, order);
+    return { player: p, scores: scores, stats: stats };
+}
+
 // Сохраняет историю одного игрока за раунд. Для гостя (guest_*) сначала
 // резолвит/создаёт запись в справочнике игроков (usersPublic), чтобы игрок
 // сразу появился в players.html и его следующие раунды привязывались к тому же
@@ -5454,6 +5517,17 @@ function downloadScorecard(roundId) {
 // Возвращает Promise (никогда не reject-ит наружу).
 function savePlayerRoundHistory(pid, roundId, rd, p, stats) {
     try {
+        // Статистику могли посчитать по одним «своим» счётам участника, а их у
+        // него нет: карточку вёл маркер. Тогда добором считаем счёта маркера —
+        // иначе раунд не попадал в историю второго участника группы.
+        if ((!stats || !(stats.gross > 0)) && rd && rd.players && (p || rd.players[pid]) &&
+            typeof pestovoRoundPlayerStats === 'function') {
+            var eff = pestovoRoundPlayerStats(rd, pid, p);
+            if (eff && eff.stats && eff.stats.gross > 0) {
+                stats = eff.stats;
+                if (!p) p = eff.player;
+            }
+        }
         var isGuestPlayer = String(pid).indexOf('guest_') === 0;
         var hasScore = !!(stats && stats.gross > 0);
         if (!hasScore && !(isGuestPlayer && typeof resolveOrCreatePlayerUser === 'function')) {
@@ -5541,15 +5615,20 @@ function savePlayerRoundHistory(pid, roundId, rd, p, stats) {
 function saveHistory(roundId,rd){
     var players=rd.players||{};
     var promises = [];
+    // История пишется КАЖДОМУ участнику раунда, у кого есть заполненная
+    // карточка: свои счёта либо счёта, введённые маркером (см.
+    // pestovoRoundPlayerStats). Раньше статистика считалась только по p.scores,
+    // поэтому второй игрок группового раунда оставался без истории.
     Object.entries(players).forEach(function(pe){
-        var pid=pe[0],p=pe[1],sc=p.scores||{},fH=p.fieldHcp||0,eH=p.exactHcp||0;
-        var stats=calcRoundStats(sc,fH,eH,getRoundOrder(rd));
+        var pid=pe[0],p=pe[1];
+        var eff=pestovoRoundPlayerStats(rd,pid,p);
+        var stats=eff ? eff.stats : calcRoundStats(p.scores||{},p.fieldHcp||0,p.exactHcp||0,getRoundOrder(rd));
         promises.push(savePlayerRoundHistory(pid, roundId, rd, p, stats));
     });
     return Promise.all(promises);
 }
 
-function roundHistoryEntry(roundId,rd,p,stats){
+function roundHistoryEntry(roundId,rd,p,stats,scores){
     // Турнирные раунды помечаем турниром: в профиле игрока показываем название
     // турнира и дату (без дублирования «Пестово · Пестово»). Для раундов,
     // заведённых через протокол турнира (без tournamentId), название берём
@@ -5562,7 +5641,7 @@ function roundHistoryEntry(roundId,rd,p,stats){
         roundId:roundId,date:rd.completedAt||Date.now(),tee:(p&&p.tee)||rd.tee||'wh',format:rd.format||'Stroke Play',
         mode:rd.mode||'group',startHole:rd.startHole||1,holeRange:rd.holeRange||'1-18',gross:stats.gross,toPar:stats.toPar,
         net:stats.net,netToPar:stats.netToPar,stablefordField:stats.stablefordField,stablefordExact:stats.stablefordExact,
-        holes:stats.holesPlayed,pickups:stats.pickups||0,scores:p.scores||{},birdies:stats.birdies,eagles:stats.eagles,
+        holes:stats.holesPlayed,pickups:stats.pickups||0,scores:(scores||(p&&p.scores)||{}),birdies:stats.birdies,eagles:stats.eagles,
         pars:stats.pars,bogeys:stats.bogeys,doubles:stats.doubles,holeInOne:stats.holeInOne,exactHcp:p.exactHcp||0,
         exactHcpRaw:(p.exactHcpRaw!=null&&p.exactHcpRaw!=='')?p.exactHcpRaw:(p.exactHcp||0),
         fieldHcp:p.fieldHcp||0,gender:p.gender||'men',status:'completed'
@@ -5577,7 +5656,16 @@ function roundHistoryEntry(roundId,rd,p,stats){
 }
 
 function saveHistoryEntry(userId,roundId,rd,p,stats){
-    var entry = roundHistoryEntry(roundId, rd, p, stats);
+    // Счёта маркера тоже считаются карточкой игрока — в записи истории они
+    // должны быть видны целиком, иначе профиль показывает пустую карточку.
+    var entryScores = null;
+    try {
+        if (rd && rd.players && (rd.players[userId] || p) && typeof pestovoPlayerRoundScores === 'function') {
+            entryScores = pestovoPlayerRoundScores(rd, userId, p);
+            if (!Object.keys(entryScores).length) entryScores = null;
+        }
+    } catch (e) { console.warn('[silent]', e); }
+    var entry = roundHistoryEntry(roundId, rd, p, stats, entryScores);
     function writeEntry() {
         var writes = [];
         var ensurePub = Promise.resolve();

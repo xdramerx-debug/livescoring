@@ -2428,19 +2428,22 @@ function renderGVPlayers(r) {
             var pid = pe[0], p = pe[1];
             // Удалённые и навсегда заблокированные демо-игроки не показываются
             if (typeof isPlayerDeleted === 'function' && isPlayerDeleted(pid, p && p.name)) return;
-            // Для отображения: если нет своих счётов, берём счёты маркера
-            var scores = p.scores || {};
-            var hasOwnScores = Object.values(scores).some(function(v) { return parseInt(v) >= 1; });
-            var displayScores = scores;
+            // Для отображения: если своих счётов нет, берём счёта маркера —
+            // они лежат в карточке самого игрока (p.markerScores[markedBy]),
+            // см. pestovoPlayerRoundScores в js/utils.js. Раньше читалась
+            // карточка маркера (players[markedBy].markerScores[pid]) — такого
+            // узла в базе нет, поэтому запасной вариант не срабатывал никогда.
+            var displayScores = (typeof pestovoPlayerRoundScores === 'function')
+                ? pestovoPlayerRoundScores(r, pid, p)
+                : (p.scores || {});
+            var hasOwnScores = Object.keys(p.scores || {}).some(function(h) { return parseInt((p.scores || {})[h]) >= 1; });
             var markerNote = '';
-            if (!hasOwnScores && p.markedBy && allPlayers[p.markedBy]) {
-                var mkScores = allPlayers[p.markedBy].markerScores && allPlayers[p.markedBy].markerScores[pid];
-                if (mkScores && Object.values(mkScores).some(function(v) { return parseInt(v) >= 1; })) {
-                    displayScores = mkScores;
-                    var mkName = privacyDisplayName(allPlayers[p.markedBy], p.markedBy);
-                    // Имя маркера — пользовательская строка: экранируем (вставляется в HTML).
-                    markerNote = currentLang === 'en' ? ' (marker: ' + escapeHtml(mkName) + ')' : ' (маркер: ' + escapeHtml(mkName) + ')';
-                }
+            if (!hasOwnScores && p.markedBy && Object.keys(displayScores).length) {
+                var mkName = (allPlayers[p.markedBy] && typeof privacyDisplayName === 'function')
+                    ? (privacyDisplayName(allPlayers[p.markedBy], p.markedBy) || '')
+                    : '';
+                // Имя маркера — пользовательская строка: экранируем (вставляется в HTML).
+                markerNote = currentLang === 'en' ? ' (marker: ' + escapeHtml(mkName) + ')' : ' (маркер: ' + escapeHtml(mkName) + ')';
             }
             var stats = calcRoundStats(displayScores, p.fieldHcp || 0, p.exactHcp || 0, order);
             // Только для зрителей: сдавший карточку (в т.ч. досрочно) больше не

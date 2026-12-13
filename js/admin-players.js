@@ -377,7 +377,7 @@ function loadAdmPlayers() {
 // любых правках пользователей в админке (вручную, Excel-импорт, AGR, слияния).
 // Читатели без прав админа видят только этот узел (database.rules.json).
 var _pubMirrorTimer = null;
-var PUB_MIRROR_FIELDS = ['name', 'firstName', 'lastName', 'middleName', 'gender', 'handicap', 'exactHcp', 'defaultTee', 'avatar', 'avatarUrl', 'photoURL', 'photoUrl', 'isGuest', 'deleted', 'deletedAt', 'createdAt', 'roundsPlayed', 'bestGross', 'bestStableford', 'hcpUpdatedAt', 'hcpSource'];
+var PUB_MIRROR_FIELDS = ['name', 'firstName', 'lastName', 'middleName', 'gender', 'handicap', 'exactHcp', 'defaultTee', 'avatar', 'avatarUrl', 'photoURL', 'photoUrl', 'isGuest', 'deleted', 'deletedAt', 'createdAt', 'roundsPlayed', 'bestGross', 'bestStableford', 'hcpUpdatedAt', 'hcpSource', 'hcpPrev', 'hcpPrevAt', 'hcpAuto'];
 function pubMirrorFromUser(u) {
     var out = {};
     PUB_MIRROR_FIELDS.forEach(function (f) { if (u && u[f] !== undefined) out[f] = u[f]; });
@@ -750,7 +750,10 @@ function createPlayerInAdmin() {
     if (foundDupId) {
         // Уже есть игрок с таким ФИО — обновляем гандикап и добавляем отчество если не было
         if (typeof db !== 'undefined') {
-            var upd = { handicap: parsedHcp, hcpUpdatedAt: Date.now(), hcpSource: 'manual' };
+            // hcpPrev/hcpPrevAt из общего помощника: профиль покажет «было → стало».
+            var upd = (typeof pestovoHcpUpdateFields === 'function')
+                ? pestovoHcpUpdateFields(foundDupData, parsedHcp, { source: 'manual' })
+                : { handicap: parsedHcp, hcpUpdatedAt: Date.now(), hcpSource: 'manual' };
             if (middleName && !(foundDupData && foundDupData.middleName)) {
                 upd.middleName = middleName;
                 upd.firstName = firstName;

@@ -1404,3 +1404,48 @@ body.sun-mode .gs-compact-row { border-bottom-color: var(--border); }
     .mp-strip { font-size: 12px; padding: 5px 8px; gap: 6px; }
     .mp-strip__holes { margin-left: 0; }
 }
+
+/* ── Гандикап изменился: «было → стало» в шапке профиля (v1.196.0) ──────
+   Ночная база клуба обновляет HI сама, и игрок должен видеть, что значение
+   поменялось: 12,4 ↓ 12,1 · 13.12.26 · ночная база клуба. Вниз (зелёный) —
+   гандикап стал лучше, вверх (золотой) — вырос. Заметка держится до
+   следующего изменения значения. */
+.hcp-change-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+    max-width: 100%;
+    margin: 10px 0 0;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(46, 204, 113, 0.45);
+    background: linear-gradient(90deg, rgba(46, 204, 113, 0.14), rgba(46, 204, 113, 0.04));
+}
+.hcp-change-note__icon {
+    flex: 0 0 auto;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #2ecc71;
+}
+.hcp-change-note__body { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.hcp-change-note__title { font-size: 12px; font-weight: 800; color: #2ecc71; }
+.hcp-change-note__value {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text, #eaeaea);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.hcp-change-note__value b { font-size: 13.5px; }
+.hcp-change-note__value i { font-size: 11px; margin: 0 1px; color: #2ecc71; }
+.hcp-change-note__meta { font-size: 11px; font-weight: 600; color: var(--muted, #9aa0a6); }
+.hcp-change-note--worse { border-color: rgba(201, 168, 76, 0.5); background: linear-gradient(90deg, rgba(201, 168, 76, 0.14), rgba(201, 168, 76, 0.04)); }
+.hcp-change-note--worse .hcp-change-note__icon,
+.hcp-change-note--worse .hcp-change-note__title,
+.hcp-change-note--worse .hcp-change-note__value i { color: var(--gold, #c9a84c); }
+@media(max-width: 380px) {
+    .hcp-change-note { padding: 7px 9px; gap: 7px; }
+    .hcp-change-note__title { font-size: 11px; }
+    .hcp-change-note__value { font-size: 12px; }
+}

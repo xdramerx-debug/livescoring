@@ -1042,7 +1042,8 @@ var TnMgrData = (function (root) {
     }
 
     var DIRECTORY_PUBLIC_FIELDS = ['name', 'firstName', 'lastName', 'middleName', 'gender', 'handicap',
-        'defaultTee', 'isGuest', 'createdAt', 'roundsPlayed', 'hcpUpdatedAt', 'hcpSource'];
+        'defaultTee', 'isGuest', 'createdAt', 'roundsPlayed', 'hcpUpdatedAt', 'hcpSource',
+        'hcpPrev', 'hcpPrevAt', 'hcpAuto'];
 
     function publicMirrorOf(record) {
         var out = {};
@@ -1081,10 +1082,24 @@ var TnMgrData = (function (root) {
             record.hcpUpdatedAt = now();
             // АГР — первоисточник: его отметку не перебиваем.
             record.hcpSource = prev.hcpSource === 'rusgolf' ? 'rusgolf' : 'tournament';
+            // «Было → стало» для профиля игрока (v1.196.0): заметка переживает
+            // повторную запись того же значения.
+            if (prevHcp != null && Math.abs(prevHcp - ownHcp) > 0.0001) {
+                record.hcpPrev = prevHcp;
+                record.hcpPrevAt = record.hcpUpdatedAt;
+                record.hcpAuto = false;
+            } else if (prev.hcpPrev !== undefined) {
+                record.hcpPrev = prev.hcpPrev;
+                if (prev.hcpPrevAt !== undefined) record.hcpPrevAt = prev.hcpPrevAt;
+                if (prev.hcpAuto !== undefined) record.hcpAuto = prev.hcpAuto;
+            }
         } else if (prevHcp != null) {
             record.handicap = prevHcp;
             if (prev.hcpUpdatedAt) record.hcpUpdatedAt = prev.hcpUpdatedAt;
             if (prev.hcpSource) record.hcpSource = prev.hcpSource;
+            if (prev.hcpPrev !== undefined) record.hcpPrev = prev.hcpPrev;
+            if (prev.hcpPrevAt !== undefined) record.hcpPrevAt = prev.hcpPrevAt;
+            if (prev.hcpAuto !== undefined) record.hcpAuto = prev.hcpAuto;
         }
         return record;
     }

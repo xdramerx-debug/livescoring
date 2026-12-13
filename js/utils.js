@@ -3775,6 +3775,305 @@ function buildHcpProfileSyncHtml(u) {
     };
 }
 
+// ── ИЗМЕНЕНИЕ ГАНДИКАПА: «было → стало» в профиле игрока ────────────────
+// Ночная сборка базы клуба (workflow agr-club-registry.yml → js/agr-registry.js)
+// обновляет HI сама, но профиль игрока об этом молчал: в шапке было видно
+// только «HCP 12,4 · обновлён 13.12.26», без того, что значение изменилось.
+// Поэтому каждое обновление гандикапа пишет рядом с новым значением:
+//   hcpPrev   — значение ДО изменения;
+//   hcpPrevAt — когда значение изменилось;
+//   hcpAuto   — true, если обновилось само из базы клуба (без действий игрока).
+// Повторная запись ТОГО ЖЕ значения эти поля не трогает: заметка в профиле
+// продолжает рассказывать про последнее реальное изменение, а не исчезает
+// при следующем открытии страницы.
+//
+// Возвращает только те поля, которые нужно записать в users/<uid>.
+function pestovoHcpUpdateFields(prevData, nextHcp, opts) {
+    opts = opts || {};
+    var prev = prevData || {};
+    var next = Number(nextHcp);
+    var at = Number(opts.at) || Date.now();
+    var fields = {
+        handicap: next,
+        hcpUpdatedAt: at,
+        hcpSource: opts.source || 'manual'
+    };
+    var old = Number(prev.handicap);
+    var hasOld = prev.handicap !== null && prev.handicap !== undefined && prev.handicap !== '' && isFinite(old);
+    if (hasOld && isFinite(next) && Math.abs(old - next) > 0.0001) {
+        fields.hcpPrev = old;
+        fields.hcpPrevAt = at;
+        fields.hcpAuto = opts.auto === true;
+    }
+    return fields;
+}
+
+// Дата гандикапа из базы АГР: '11.12.2026' или '2026-12-11' → миллисекунды
+// (полдень UTC — чтобы дата не съезжала при печати в любом часовом поясе).
+function pestovoHcpDateMs(value) {
+    var s = String(value == null ? '' : value).trim();
+    var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(s);
+    if (m) return Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12, 0, 0);
+    m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+    if (m) return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+    return 0;
+}
+
+// Что показать в профиле: { ok, from, to, improved, at, dateStr, auto, sourceLabel }.
+// improved — гандикап стал ниже (для гольфиста это улучшение).
+function getHcpChangeInfo(u) {
+    u = u || {};
+    if (u.hcpPrev === null || u.hcpPrev === undefined || u.hcpPrev === '') return { ok: false };
+    var from = Number(u.hcpPrev);
+    var to = Number(u.handicap);
+    if (!isFinite(from) || !isFinite(to) || Math.abs(from - to) < 0.0005) return { ok: false };
+    var at = Number(u.hcpPrevAt) || Number(u.hcpUpdatedAt) || 0;
+    return {
+        ok: true,
+        from: from,
+        to: to,
+        improved: to < from,
+        at: at,
+        dateStr: at ? fmtDate(at) : '',
+        auto: u.hcpAuto === true,
+        sourceLabel: hcpSourceLabel(u.hcpSource)
+    };
+}
+
+// Разметка заметки «гандикап изменился» для профиля игрока (player.html).
+// Стрелка и цвет показывают направление: вниз = гандикап стал лучше.
+function buildHcpChangeHtml(u) {
+    var info = getHcpChangeInfo(u);
+    if (!info.ok) return '';
+    var isEn = currentLang === 'en';
+    var head = info.auto
+        ? (isEn ? 'Handicap updated automatically' : 'Гандикап обновлён автоматически')
+        : (isEn ? 'Handicap updated' : 'Гандикап обновлён');
+    var meta = [];
+    if (info.dateStr) meta.push(escapeHtml(info.dateStr));
+    meta.push(escapeHtml(info.auto
+        ? (isEn ? 'nightly club base' : 'ночная база клуба')
+        : (info.sourceLabel || '')));
+    var cls = 'hcp-change-note ' + (info.improved ? 'hcp-change-note--better' : 'hcp-change-note--worse');
+    return '<div class="' + cls + '" role="status">' +
+        '<span class="hcp-change-note__icon"><i class="fas fa-arrows-rotate"></i></span>' +
+        '<span class="hcp-change-note__body">' +
+        '<span class="hcp-change-note__title">' + head + '</span>' +
+        '<span class="hcp-change-note__value">' + fmtExactHcp(info.from) +
+        ' <i class="fas ' + (info.improved ? 'fa-arrow-down' : 'fa-arrow-up') + '"></i> <b>' +
+        fmtExactHcp(info.to) + '</b></span>' +
+        '<span class="hcp-change-note__meta">' + meta.join(' · ') + '</span>' +
+        '</span></div>';
+}
+
+// ── АВТОМАТИЧЕСКОЕ ОБНОВЛЕНИЕ ГАНДИКАПА ИЗ БАЗЫ КЛУБА ─────────────────
+// Ночная пересборка базы обновляет HI в файле, но профиль игрока сам не
+// менялся: человек видел старый HCP, пока не нажмёт «Обновить гандикап из АГР»
+// в создании раунда. Теперь профиль забирает свежий HI сам — как только база
+// клуба загружена и игрок опознан:
+//   • по номеру карты АГР (rusgolfNumber) — надёжно;
+//   • иначе по ФИО — только когда совпадение единственное.
+// Чужие профили не трогаем: пишем только users/<свой uid> и usersPublic/<свой uid>.
+
+/** Все люди из загруженных баз клубов (без повторов клуба). */
+function pestovoRegistryPeople() {
+    var root = (typeof window !== 'undefined') ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+    var people = [];
+    var seen = {};
+    var add = function (reg, key) {
+        if (!reg || !reg.people || !reg.people.length) return;
+        var k = key || reg.key || reg.club || ('#' + people.length);
+        if (seen[k]) return;
+        seen[k] = true;
+        people = people.concat(reg.people);
+    };
+    var map = root.PestovoAgrRegistries || {};
+    Object.keys(map).forEach(function (key) { add(map[key], key); });
+    if (!people.length) add(root.PestovoAgrRegistry, 'pestovo');
+    return people;
+}
+
+/** Номер карты АГР к сравнимому виду: 'ru 012726' → 'RU012726'. */
+function pestovoRgNumber(value) {
+    return String(value == null ? '' : value).replace(/\s+/g, '').toUpperCase();
+}
+
+/** HI из базы ('12,4', '+2,2', 12.4) → число; NaN, если значения нет. */
+function pestovoRgHcpValue(raw) {
+    if (raw === null || raw === undefined) return NaN;
+    if (typeof raw === 'number') return isFinite(raw) ? raw : NaN;
+    var s = String(raw).replace(/\s+/g, '').replace(',', '.');
+    if (!s || s === '-' || s === '—') return NaN;
+    var n = Number(s);
+    return isFinite(n) ? n : NaN;
+}
+
+/** Слова ФИО в нижнем регистре без ё/знаков: 'Анохина Анна' → ['анохина','анна']. */
+function pestovoHcpNameTokens(value) {
+    return String(value || '').toLowerCase().replace(/ё/g, 'е')
+        .replace(/[^a-zа-я0-9]+/gi, ' ').split(' ').filter(Boolean);
+}
+
+/**
+ * Человек из базы клуба для профиля: по номеру карты, иначе по ФИО.
+ * Возвращает null, если не нашли или совпадений несколько (угадывать нельзя —
+ * чужой гандикап поехал бы в профиль).
+ */
+function pestovoFindRegistryPerson(profile, people) {
+    profile = profile || {};
+    people = people || [];
+    var number = pestovoRgNumber(profile.rusgolfNumber);
+    if (number) {
+        for (var i = 0; i < people.length; i++) {
+            if (pestovoRgNumber(people[i].number) === number) return people[i];
+        }
+    }
+    var name = String(profile.name || '').trim() ||
+        [profile.lastName, profile.firstName, profile.middleName].filter(Boolean).join(' ');
+    var tokens = pestovoHcpNameTokens(name);
+    if (tokens.length < 2) return null;
+    var hits = [];
+    people.forEach(function (person) {
+        var rowTokens = pestovoHcpNameTokens(person && person.fio);
+        if (!rowTokens.length) return;
+        var all = tokens.every(function (t) { return rowTokens.indexOf(t) !== -1; });
+        if (all) hits.push(person);
+    });
+    return hits.length === 1 ? hits[0] : null;
+}
+
+var pestovoAutoHcpSyncRunning = null;
+// Что уже применили на этой странице: повторный вызов с тем же профилем не
+// должен второй раз писать в базу, в журнал и показывать тост.
+var pestovoAutoHcpDone = {};
+
+/**
+ * Подтянуть свой гандикап из свежей базы клуба и записать изменение в профиль.
+ * opts.baseSync — false, чтобы не сверять файл с сервером (по умолчанию сверяем).
+ * Возвращает Promise<{ applied, from, to, user, reason }>; не отклоняется.
+ */
+function pestovoAutoSyncHcp(opts) {
+    opts = opts || {};
+    var no = function (reason) { return { applied: false, reason: reason }; };
+    var root = (typeof window !== 'undefined') ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+    if (pestovoAutoHcpSyncRunning) return pestovoAutoHcpSyncRunning;
+    var self = null;
+    try {
+        self = (typeof currentUser !== 'undefined' && currentUser) ? currentUser
+            : (typeof auth !== 'undefined' && auth ? auth.currentUser : null);
+    } catch (e) { self = null; }
+    var uid = self && self.uid ? String(self.uid) : '';
+    if (!uid || uid === 'tournament-master') return Promise.resolve(no('no-auth'));
+    if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') return Promise.resolve(no('no-db'));
+    var profile = opts.profile || (typeof currentUserData !== 'undefined' ? currentUserData : null);
+    if (!profile || typeof profile !== 'object') return Promise.resolve(no('no-profile'));
+    if (profile.isGuest === true || profile.deleted === true) return Promise.resolve(no('guest'));
+    if (Object.prototype.hasOwnProperty.call(pestovoAutoHcpDone, uid) &&
+        Number(profile.handicap) === pestovoAutoHcpDone[uid]) {
+        return Promise.resolve(no('already'));
+    }
+    // Нет локальной базы — не тянем её с сервера только ради гандикапа:
+    // профиль обновится на странице, где база уже загружена.
+    if (!pestovoRegistryPeople().length && !root.PestovoAgrRegistry) return Promise.resolve(no('no-base'));
+
+    var store = root.ClubBaseStore;
+    var ensure = (opts.baseSync !== false && store && typeof store.sync === 'function')
+        ? Promise.resolve(store.sync('pestovo'))
+        : Promise.resolve(null);
+
+    pestovoAutoHcpSyncRunning = ensure.catch(function () { return null; }).then(function () {
+        var people = pestovoRegistryPeople();
+        if (!people.length) return no('no-base');
+        var person = pestovoFindRegistryPerson(profile, people);
+        if (!person) return no('no-match');
+        var fresh = pestovoRgHcpValue(person.hcpRaw);
+        if (!isFinite(fresh)) return no('no-hcp');
+        // База не должна откатывать профиль к более старой дате HI: если у
+        // игрока уже стоит более свежая дата (обновляли вручную), не трогаем.
+        var baseDate = pestovoHcpDateMs(person.hcpDate);
+        var profileDate = pestovoHcpDateMs(profile.rusgolfHcpDate);
+        if (baseDate && profileDate && baseDate < profileDate) return no('older-base');
+        var current = Number(profile.handicap);
+        var hasCurrent = profile.handicap !== null && profile.handicap !== undefined &&
+            profile.handicap !== '' && isFinite(current);
+        var same = hasCurrent && Math.abs(current - fresh) < 0.0005;
+        if (same) {
+            // Значение совпадает — дописываем только номер карты и дату HI,
+            // чтобы следующее обновление опознавало игрока без ФИО.
+            var extra = {};
+            if (person.number && pestovoRgNumber(profile.rusgolfNumber) !== pestovoRgNumber(person.number)) {
+                extra.rusgolfNumber = person.number;
+            }
+            if (person.hcpDate && profile.rusgolfHcpDate !== person.hcpDate) extra.rusgolfHcpDate = person.hcpDate;
+            if (!Object.keys(extra).length) return no('same');
+            return db.ref('users/' + uid).update(extra).then(function () {
+                if (typeof currentUserData !== 'undefined' && currentUserData) {
+                    Object.keys(extra).forEach(function (k) { currentUserData[k] = extra[k]; });
+                }
+                var patchedSame = Object.assign({}, profile, extra);
+                return { applied: false, reason: 'same', user: patchedSame };
+            }).catch(function () { return no('same'); });
+        }
+
+        var fields = pestovoHcpUpdateFields(profile, fresh, { source: 'rusgolf', auto: true });
+        if (person.number) fields.rusgolfNumber = person.number;
+        if (person.hcpDate) fields.rusgolfHcpDate = person.hcpDate;
+        return db.ref('users/' + uid).update(fields).then(function () {
+            // Публичный профиль — best effort (старые записи без usersPublic
+            // не должны блокировать обновление).
+            return db.ref('usersPublic/' + uid).once('value').then(function (sn) {
+                if (!sn || typeof sn.exists !== 'function' || !sn.exists()) return null;
+                return db.ref('usersPublic/' + uid).update(fields);
+            }).catch(function (error) { console.warn('[hcp auto public]', error); });
+        }).then(function () {
+            var patched = Object.assign({}, profile, fields);
+            try {
+                if (typeof currentUserData !== 'undefined' && currentUserData) {
+                    Object.keys(fields).forEach(function (k) { currentUserData[k] = fields[k]; });
+                }
+            } catch (e) { console.warn('[silent]', e); }
+            if (typeof pestovoLogHcpChange === 'function') {
+                pestovoLogHcpChange({
+                    playerUid: uid,
+                    playerName: patched.name || '',
+                    oldHcp: hasCurrent ? current : null,
+                    newHcp: fresh,
+                    source: 'rusgolf-auto',
+                    note: 'Ночная база клуба'
+                });
+            }
+            if (typeof toast === 'function') {
+                var isEn = currentLang === 'en';
+                toast((isEn ? '⚡ Handicap updated automatically: ' : '⚡ Гандикап обновлён автоматически: ') +
+                    fmtExactHcp(hasCurrent ? current : fresh) + ' → ' + fmtExactHcp(fresh), 'success');
+            }
+            return { applied: true, from: hasCurrent ? current : null, to: fresh, user: patched, person: person };
+        });
+    }).catch(function (error) {
+        console.warn('[hcp auto sync]', error && error.message || error);
+        return no('error');
+    }).then(function (result) {
+        pestovoAutoHcpSyncRunning = null;
+        if (result && result.applied) pestovoAutoHcpDone[uid] = result.to;
+        return result;
+    }, function (error) {
+        pestovoAutoHcpSyncRunning = null;
+        console.warn('[hcp auto sync]', error && error.message || error);
+        return no('error');
+    });
+    return pestovoAutoHcpSyncRunning;
+}
+
+// На страницах, где база клуба уже загружена (создание раунда, турниры,
+// профиль), синхронизация запускается сразу после авторизации. Без базы
+// функция выходит на первом шаге, поэтому хук безопасен на любой странице.
+if (typeof pestovoOnAuthReady === 'function') {
+    pestovoOnAuthReady(function (u, d) {
+        if (!u || !d) return;
+        pestovoAutoSyncHcp({ profile: d }).catch(function () { /* молча: не мешаем странице */ });
+    });
+}
+
 // ==========================================
 // УНИВЕРСАЛЬНОЕ МОДАЛЬНОЕ ОКНО ПРОФИЛЯ И СЧЁТНОЙ КАРТОЧКИ
 // ==========================================

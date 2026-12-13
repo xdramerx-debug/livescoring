@@ -16,6 +16,24 @@ document.addEventListener('DOMContentLoaded', function () {
     loadPlayerProfilePage(params.get('id') || '', params.get('round') || '');
 });
 
+// Firebase отвечает асинхронно, а страница рисуется сразу: свой профиль нужно
+// перечитать после авторизации. Иначе не сработает автоматическое обновление
+// гандикапа (pestovoAutoSyncHcp пишет только свой uid) и «Редактировать».
+if (typeof pestovoOnAuthReady === 'function') {
+    pestovoOnAuthReady(function (u, d) {
+        if (!u || !d) return;
+        var params = new URLSearchParams(window.location.search || '');
+        var id = params.get('id') || '';
+        if (!id || String(u.uid) !== String(id)) return;
+        // Гандикап мог только что обновиться из базы: перерисовываем профиль
+        // ПОСЛЕ записи, иначе на экране осталось бы старое значение.
+        var wait = (typeof pestovoAutoSyncHcp === 'function')
+            ? pestovoAutoSyncHcp({ profile: Object.assign({}, d) }).catch(function () { return null; })
+            : Promise.resolve(null);
+        wait.then(function () { loadPlayerProfilePage(id, params.get('round') || ''); });
+    });
+}
+
 // Назад: на страницу, с которой пришли (иначе — на «Игроки»).
 function ppGoBack() {
     if (window.history && window.history.length > 1) window.history.back();
@@ -55,9 +73,26 @@ function loadPlayerProfilePage(playerId, roundId) {
 
         if (!u) { renderPlayerProfileError(root); return; }
 
+        // Свой профиль: сначала подтягиваем свежий гандикап из базы клуба.
+        // Ночная пересборка обновляет HI в базе, а профиль раньше оставался
+        // старым, пока игрок сам не нажмёт «Обновить гандикап из АГР». Теперь
+        // профиль забирает значение сам и показывает изменение «было → стало»
+        // (v1.196.0). Чужой профиль не трогаем — пишем только свой uid.
+        var meId = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? String(currentUser.uid) : '';
+        var selfSync = (meId && meId === String(playerId) && typeof pestovoAutoSyncHcp === 'function')
+            ? pestovoAutoSyncHcp({
+                profile: Object.assign({}, u, (typeof currentUserData !== 'undefined' && currentUserData) || {})
+            }).then(function (res) {
+                return (res && res.user) ? res.user : u;
+            }).catch(function () { return u; })
+            : Promise.resolve(u);
+
         // Читаем историю раундов напрямую из rounds (открыт для гостей),
         // а не из users/$uid/history (требует авторизации).
-        return loadPlayerHistoryFromRounds(playerId).then(function(allRounds) {
+        return selfSync.then(function (merged) {
+            u = merged || u;
+            return loadPlayerHistoryFromRounds(playerId);
+        }).then(function(allRounds) {
             // Тихий ремонт собственной истории: раунд уже виден в профиле
             // (список собран из rounds), а записи в users/<uid>/history могло не
             // быть — так выглядели групповые раунды, где за игрока вводил
@@ -151,6 +186,12 @@ function renderPlayerProfilePage(root, playerId, u, rd, allRounds) {
     if (u.bestGross) html += '<span><i class="fas fa-trophy"></i> Gross (18' + hTag + '): ' + u.bestGross + '</span>';
     html += '</div>';
     if (hcpSync.banner) html += hcpSync.banner;
+    // Изменение гандикапа: «12,4 ↓ 12,1 · 13.12.26 · ночная база клуба».
+    // Живёт в профиле до следующего изменения значения (v1.196.0).
+    if (typeof buildHcpChangeHtml === 'function') {
+        var hcpChange = buildHcpChangeHtml(u);
+        if (hcpChange) html += hcpChange;
+    }
     if (isMe) {
         html += '<div class="pp-actions">' +
             '<button type="button" class="btn btn-og btn-sm" data-act="renderProfileEditForm" data-arg="' + escapeHtml(playerId) + '"><i class="fas fa-user-pen"></i> ' + t('edit_profile') + '</button>' +

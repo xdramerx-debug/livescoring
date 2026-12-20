@@ -155,7 +155,7 @@ function be(e, a) {
     return !(!o || a.from !== null && o < a.from || a.to !== null && o > a.to);
   });
 }
-function j(e, a, r, o, n) {
+function z(e, a, r, o, n) {
   if (e) {
     var i = typeof currentLang < "u" && currentLang === "en", s = '<i class="fas fa-calendar-check"></i> ';
     if (a && a.active) {
@@ -217,7 +217,7 @@ function me(e) {
     renderPresets: d,
     lastSummary: null,
     renderSummary: function(p, g, v) {
-      u.lastSummary = { count: p, total: g, opts: v || null }, j(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, g, v);
+      u.lastSummary = { count: p, total: g, opts: v || null }, z(e.summaryId ? document.getElementById(e.summaryId) : null, u.getRange(), p, g, v);
     },
     rerenderSummary: function() {
       u.lastSummary && u.renderSummary(u.lastSummary.count, u.lastSummary.total, u.lastSummary.opts);
@@ -252,28 +252,28 @@ function ye() {
     a && (a.renderPresets(), a.rerenderSummary());
   });
 }
-typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: C, dateInputToStartTs: V, dateInputToEndTs: U, tsToDateInputValue: P, getRoundFilterTs: q, datePresetRange: I, readDateRange: A, filterEntriesByDateRange: be, renderRoundsPeriodSummary: j, dateRangeFilters: T, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
-function z(e) {
+typeof window < "u" && Object.assign(window, { DATE_RANGE_PRESETS: C, dateInputToStartTs: V, dateInputToEndTs: U, tsToDateInputValue: P, getRoundFilterTs: q, datePresetRange: I, readDateRange: A, filterEntriesByDateRange: be, renderRoundsPeriodSummary: z, dateRangeFilters: T, initDateRangeFilter: me, getDateRangeFilter: ge, refreshDateRangeFilters: ye });
+function j(e) {
   return e == null ? "" : String(e).replace(/[&<>"']/g, function(a) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
 function ve() {
   for (var e = arguments[0], a = Array.prototype.slice.call(arguments, 1), r = "", o = 0; o < e.length; o++)
-    r += e[o], o < a.length && (r += z(a[o]));
+    r += e[o], o < a.length && (r += j(a[o]));
   return r;
 }
 function we(e, a) {
   e && (e.innerHTML = a == null ? "" : String(a));
 }
-typeof window < "u" && Object.assign(window, { esc: z, html: ve, setSafeHtml: we });
+typeof window < "u" && Object.assign(window, { esc: j, html: ve, setSafeHtml: we });
 var L = 3e3;
-function K() {
+function W() {
   if (typeof document > "u" || !document.body) return null;
   var e = document.getElementById("toast-root");
   return e || (e = document.createElement("div"), e.id = "toast-root", e.className = "toast-root", e.setAttribute("aria-live", "polite"), document.body.appendChild(e)), e;
 }
-function W(e) {
+function K(e) {
   return e === "error" ? '<i class="fas fa-triangle-exclamation"></i>' : e === "warn" ? '<i class="fas fa-bell"></i>' : e === "info" ? '<i class="fas fa-circle-info"></i>' : '<i class="fas fa-circle-check"></i>';
 }
 function M(e, a, r) {
@@ -281,7 +281,7 @@ function M(e, a, r) {
   var o = parseInt(r.duration) > 0 ? parseInt(r.duration) : L;
   try {
     if (typeof document > "u" || !document.body) return null;
-    var n = K();
+    var n = W();
     if (!n) return null;
     for (; n.children.length >= 3; )
       try {
@@ -294,7 +294,7 @@ function M(e, a, r) {
     var s = document.createElement("div");
     s.className = "toast t-" + a + (r.clubNotification ? " t-club" : ""), s.setAttribute("role", "status");
     var f = r.html ? e == null ? "" : String(e) : Y(e);
-    s.innerHTML = '<span class="toast-ico">' + W(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + o + 'ms"></span></span>';
+    s.innerHTML = '<span class="toast-ico">' + K(a) + '</span><span class="toast-msg">' + f + '</span><button type="button" class="toast-x" aria-label="×">×</button><span class="toast-bar"><span style="animation-duration:' + o + 'ms"></span></span>';
     var c = !1, d = function(_) {
       if (!c) {
         c = !0;
@@ -370,7 +370,7 @@ function Y(e) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[a];
   });
 }
-typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: K, toastIconFor: W, toast: M, toastSequence: Se, isPlayerModeEnabled: Q, vib: ke, escapeHtml: Y });
+typeof window < "u" && Object.assign(window, { TOAST_DURATION_MS: L, ensureToastRoot: W, toastIconFor: K, toast: M, toastSequence: Se, isPlayerModeEnabled: Q, vib: ke, escapeHtml: Y });
 var h = function() {
   try {
     return localStorage.getItem("pestovo_lang") === "en" ? "en" : "ru";
@@ -828,6 +828,12 @@ var h = function() {
     hero_title: "Лайв-скоринг и электронные карточки Пестово",
     hero_desc: "18 лунок · Пар 72",
     btn_start_game: "Начать игру",
+    view_classic: "Классика",
+    view_3d: "3D-вид",
+    h3d_overview: "Обзор",
+    h3d_open_round: "Открыть раунд",
+    h3d_drag_hint: "Перетащите — вращение · колесо — масштаб · тап по лунке — быстрый переход",
+    h3d_webgl_error: "3D-режим недоступен: браузер не поддерживает WebGL",
     sec_now_playing: "Сейчас на поле",
     sec_active_tournament: "Активный турнир",
     sec_my_active: "Мои активные раунды",
@@ -2035,6 +2041,12 @@ Catalina = Natalia`,
     hero_title: "Pestovo Live Scoring & Digital Scorecards",
     hero_desc: "18 Holes · Par 72",
     btn_start_game: "Start Game",
+    view_classic: "Classic",
+    view_3d: "3D view",
+    h3d_overview: "Overview",
+    h3d_open_round: "Open round",
+    h3d_drag_hint: "Drag to orbit · scroll to zoom · tap a hole for quick nav",
+    h3d_webgl_error: "3D mode unavailable: this browser does not support WebGL",
     sec_now_playing: "Currently Playing",
     sec_active_tournament: "Active tournament",
     sec_my_active: "My Active Rounds",
@@ -3122,8 +3134,8 @@ export {
   V as dateInputToStartTs,
   I as datePresetRange,
   T as dateRangeFilters,
-  K as ensureToastRoot,
-  z as esc,
+  W as ensureToastRoot,
+  j as esc,
   Y as escapeHtml,
   be as filterEntriesByDateRange,
   pe as fmtDate,
@@ -3147,7 +3159,7 @@ export {
   Z as pestovoRecordClientDelivery,
   A as readDateRange,
   ye as refreshDateRangeFilters,
-  j as renderRoundsPeriodSummary,
+  z as renderRoundsPeriodSummary,
   ue as scoreClass,
   Te as sendTelegramDirectAlert,
   Re as sendTelegramOfficialAlert,
@@ -3159,7 +3171,7 @@ export {
   J as t,
   B as tnDateTs,
   M as toast,
-  W as toastIconFor,
+  K as toastIconFor,
   Se as toastSequence,
   Pe as toggleLang,
   P as tsToDateInputValue,

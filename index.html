@@ -20,11 +20,12 @@
     <script src="js/ui-events.js?v=8298adf3"></script>
     <script src="js/design-system.js?v=b78132a0"></script>
     <link rel="stylesheet" href="css/fonts-local.css?v=8523462a">
-    <link rel="stylesheet" href="css/fontawesome-subset.css?v=a5c3fbc0">
+    <link rel="stylesheet" href="css/fontawesome-subset.css?v=0ad77e6b">
     <script defer src="js/clarity.js?v=2804c967"></script>
     <link rel="stylesheet" href="css/clarity.css?v=e5b0c97a">
     <link rel="stylesheet" href="css/pr164.css?v=a5317bf8">
     <link rel="stylesheet" href="css/pr164-adapter.css?v=d65ac4b1">
+    <link rel="stylesheet" href="css/home-3d.css?v=8a3438e8">
 </head>
 <body class="pv-ux pv-home pv-has-bottomnav">
 <a class="pv-skip-link" href="#pv-main" data-i18n="pv_skip_content">К содержимому</a>
@@ -49,6 +50,36 @@
     </div>
 </div></nav>
 <main id="pv-main" tabindex="-1">
+
+<!-- ВКЛАДКИ ВИДА ГЛАВНОЙ: «Классика» (весь существующий вид ниже, без
+     изменений) и «3D-вид» (three.js). При переключении js-модуль
+     dist/home-3d.js оборачивает классические секции в #home-view-classic
+     и прячет их — сама разметка классического вида не меняется. -->
+<div class="h3d-tabbar" id="home-view-tabs" role="tablist" aria-label="Вид главной" data-h3d-ui>
+    <button type="button" class="h3d-tab is-active" id="h3d-tab-classic" role="tab" aria-selected="true"
+            aria-controls="home-view-classic" data-act="setHomeView" data-arg="classic">
+        <i class="fas fa-table-cells-large" aria-hidden="true"></i>
+        <span data-i18n="view_classic">Классика</span>
+    </button>
+    <button type="button" class="h3d-tab" id="h3d-tab-3d" role="tab" aria-selected="false"
+            aria-controls="home-3d" data-act="setHomeView" data-arg="3d">
+        <i class="fas fa-cube" aria-hidden="true"></i>
+        <span data-i18n="view_3d">3D-вид</span>
+    </button>
+</div>
+
+<!-- Контейнер 3D-вида: сцена, панели и HUD строятся модулем dist/home-3d.js -->
+<section id="home-3d" class="h3d hidden" data-h3d-ui aria-label="3D-вид главной">
+    <div class="h3d-stage" id="h3d-stage">
+        <div class="h3d-layer h3d-canvas-layer" id="h3d-canvas-layer"></div>
+        <div class="h3d-layer h3d-marker-layer" id="h3d-marker-layer" aria-hidden="true"></div>
+        <div class="h3d-layer h3d-panel-layer" id="h3d-panel-layer"></div>
+        <div class="h3d-layer h3d-hud-layer" id="h3d-hud-layer"></div>
+        <div class="h3d-loading" id="h3d-loading"><span class="h3d-spinner" aria-hidden="true"></span></div>
+        <div class="h3d-fallback hidden" id="h3d-fallback" role="alert"></div>
+        <div class="h3d-modal hidden" id="h3d-modal" data-act="h3dModalBackdrop" data-ev="1" role="dialog" aria-modal="true"></div>
+    </div>
+</section>
 
 <section class="hero">
     <div class="hero-content">
@@ -186,7 +217,7 @@
 <script src="js/vendor/firebase-auth-compat.js?v=00a09fb2"></script>
 <script defer src="js/firebase-config.js?v=347cb8d0"></script>
 <script defer src="js/log-center.js?v=85b44cac"></script>
-<script type="module" src="dist/livescoring-modules.js?v=72467b6a"></script>
+<script type="module" src="dist/livescoring-modules.js?v=c4851921"></script>
 <script defer src="js/qr-url.js?v=fb4a1649"></script>
 <script defer src="js/utils.js?v=df396adc"></script>
 <script defer src="js/utils-scorecards.js?v=ddd77c34"></script>
@@ -194,5 +225,8 @@
 <script defer src="js/score-write.js?v=6417a1c8"></script>
 <script defer src="js/pwa.js?v=e550edbf"></script>
 <script defer src="js/product-ux.js?v=7e3a34bc"></script>
+<!-- 3D-вид главной (three.js): грузится последним, когда все классические
+     модули уже определили свои глобальные функции. -->
+<script type="module" src="dist/home-3d.js?v=f946dc92"></script>
 </body>
 </html>

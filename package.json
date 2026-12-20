@@ -14,7 +14,8 @@
         "check:design": "node tools/test-design-tokens.js",
         "assets": "node tools/rev-assets.js",
         "dev": "vite",
-        "build": "vite build",
+        "build": "vite build && npm run build:3d",
+        "build:3d": "esbuild src/home-3d/main.js --bundle --format=esm --minify --target=es2020 --outfile=dist/home-3d.js --log-level=warning",
         "build:public": "node tools/build-public.js",
         "build:fonts": "node tools/build-fontawesome.js",
         "preview": "vite preview",
@@ -32,7 +33,7 @@
         "check:entry-preview": "node tools/check-entry-preview-mobile.js",
         "check:scorecard-pwa": "node tools/check-scorecard-realtime-pwa.js",
         "check:score-entry-layouts": "node tools/check-score-entry-layouts.js",
-    "check:match-strip": "node tools/check-match-state-strip.js"
+        "check:match-strip": "node tools/check-match-state-strip.js"
     },
     "engines": {
         "node": ">=18"
@@ -49,5 +50,8 @@
         "prettier": "^3.2.5",
         "subset-font": "2.3.0",
         "vite": "^5.4.21"
+    },
+    "dependencies": {
+        "three": "^0.187.0"
     }
 }
